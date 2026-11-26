@@ -1,0 +1,78 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Keen.VRage.Library.Diagnostics;
+
+namespace ClientPlugin.Probe;
+
+/// <summary>
+/// Writes every line to the game log (prefix [LwAutoMiner]) and to LwAutoMiner-probe.log in the plugin's data folder.
+/// The file is started again each time the game starts.
+/// </summary>
+internal static class ProbeLog
+{
+    private static string path;
+    private static readonly HashSet<string> Failures = new();
+
+    public static void Open(string dataDir)
+    {
+        if (string.IsNullOrEmpty(dataDir)) return;
+        try
+        {
+            Directory.CreateDirectory(dataDir);
+            path = Path.Combine(dataDir, "LwAutoMiner-probe.log");
+            File.WriteAllText(path, "");
+            Info("Probe log file: " + path);
+        }
+        catch (Exception e)
+        {
+            path = null;
+            Warn("Cannot write the probe log file, using the game log only: " + e.Message);
+        }
+    }
+
+    public static void Info(string message)
+    {
+        Log.Default.WriteLine($"[{Plugin.Name}] {message}");
+        ToFile("INFO ", message);
+    }
+
+    public static void Warn(string message)
+    {
+        Log.Default.WriteLine(LogSeverity.Warning, $"[{Plugin.Name}] {message}");
+        ToFile("WARN ", message);
+    }
+
+    public static void Error(string message)
+    {
+        Log.Default.WriteLine(LogSeverity.Error, $"[{Plugin.Name}] {message}");
+        ToFile("ERROR", message);
+    }
+
+    /// <summary>Runs one probe. A failure is logged (once per probe and error type) and the other probes continue.</summary>
+    public static void Try(string probe, Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception e)
+        {
+            Info($"    {probe}: FAILED {e.GetType().Name}: {e.Message}");
+            if (Failures.Add(probe + e.GetType().Name)) Error($"Probe '{probe}' failed: {e}");
+        }
+    }
+
+    private static void ToFile(string level, string message)
+    {
+        if (path == null) return;
+        try
+        {
+            File.AppendAllText(path, $"{DateTime.Now:HH:mm:ss.fff} {level} {message}{Environment.NewLine}");
+        }
+        catch (IOException)
+        {
+            path = null;
+        }
+    }
+}

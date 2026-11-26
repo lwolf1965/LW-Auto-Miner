@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<PluginData xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="GitHubPlugin">
+
+    <!-- The ID of your plugin, never change this -->
+    <Id>7C1D4E52-9B3A-4F0E-8A61-2D5C9E7B4A18</Id>
+
+    <!-- GitHub repository ID (repository not created yet) -->
+    <RepoId>lwolf1965/LW-Auto-Miner</RepoId>
+
+    <FriendlyName>LW Auto Miner (probe)</FriendlyName>
+
+    <Author>LoneWolf2K</Author>
+
+    <Tooltip>Test build: flies miner [M1] a short straight line out of its dock.</Tooltip>
+
+    <Description>Test build, not for release. Flies miner [M1] towards an ore marker. F3 stops it. Use a test world.</Description>
+
+    <SourceDirectories>
+        <Directory>ClientPlugin</Directory>
+    </SourceDirectories>
+
+    <Hidden>false</Hidden>
+
+</PluginData>
