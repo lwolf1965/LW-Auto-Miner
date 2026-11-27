@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace ClientPlugin.Probe;
 
-/// <summary>The name tags that tell the plugin which grid is what (no game types).</summary>
+/// <summary>The name tags that tell which grid is what.</summary>
 internal static class NameTags
 {
     /// <summary>A grid whose name, or one of whose block names, contains one of these is a mother ship.</summary>
@@ -14,10 +14,15 @@ internal static class NameTags
     /// <summary>A grid whose name, or one of whose block names, contains [M1], [M2] ... is a miner.</summary>
     private static readonly Regex MinerPattern = new(@"\[M\d+\]", RegexOptions.IgnoreCase);
 
+    /// <summary>A light block of a miner with this in its name shows what the miner is doing.</summary>
+    public const string StatusLight = "[AM STAT]";
+
+    public static bool IsStatusLight(string name) => name.Contains(StatusLight, StringComparison.OrdinalIgnoreCase);
+
     public static bool IsMother(string name) =>
         Mother.Any(tag => name.Contains(tag, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>The first miner tag in the names, in upper case, or null.</summary>
+    /// <summary>In upper case.</summary>
     public static string FindMiner(IEnumerable<string> names)
     {
         foreach (var name in names)

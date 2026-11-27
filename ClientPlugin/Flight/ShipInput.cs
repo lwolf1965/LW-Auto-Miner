@@ -3,7 +3,7 @@ using Keen.VRage.Library.Mathematics;
 
 namespace ClientPlugin.Flight;
 
-/// <summary>The thrust input of one flight: remembers what was written, to see whether something else changes it.</summary>
+/// <summary>Remembers what was written, to see whether something else changes it.</summary>
 internal sealed class ShipInput
 {
     private const int LoggedDifferences = 20;
@@ -26,15 +26,15 @@ internal sealed class ShipInput
         Remember(movement);
     }
 
-    /// <summary>A turn has no thrust input.</summary>
-    public bool WriteTurn(Vector3 localAngularVelocity)
+    public bool WriteTurn(Vector3 localAngularVelocity) => WriteMoveAndTurn(Vector3.Zero, localAngularVelocity);
+
+    public bool WriteMoveAndTurn(Vector3 movement, Vector3 localAngularVelocity)
     {
-        if (!ShipAccess.WriteTurn(Grid, localAngularVelocity)) return false;
-        Remember(Vector3.Zero);
+        if (!ShipAccess.WriteMoveAndTurn(Grid, movement, localAngularVelocity)) return false;
+        Remember(movement);
         return true;
     }
 
-    /// <summary>Reads the input back and counts a difference from the last write.</summary>
     public Vector3 Check()
     {
         var readBack = ShipAccess.ReadMovement(Grid);

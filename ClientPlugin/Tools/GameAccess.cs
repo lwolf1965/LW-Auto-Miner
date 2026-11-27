@@ -7,8 +7,7 @@ using Keen.VRage.Library.Utils;
 namespace ClientPlugin.Tools;
 
 /// <summary>
-/// Reaches the game's SharedUIComponent (same code as LW Cargo Manager).
-/// Keen.Game2.GameAppComponent is internal and GetSharedUI() is private, so both need reflection.
+/// Reaches the game's SharedUIComponent. GameAppComponent is internal and GetSharedUI() private, hence reflection.
 /// </summary>
 internal static class GameAccess
 {

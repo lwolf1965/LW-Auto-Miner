@@ -6,12 +6,12 @@ using Keen.VRage.Library.Diagnostics;
 namespace ClientPlugin.Probe;
 
 /// <summary>
-/// Writes every line to the game log (prefix [LwAutoMiner]) and to LwAutoMiner-probe.log in the plugin's data folder.
-/// The file is started again each time the game starts.
+/// Writes to the game log (prefix [LwAutoMiner]) and to LwAutoMiner-probe.log, which starts again with each game start.
 /// </summary>
 internal static class ProbeLog
 {
     private static string path;
+    private static readonly object Gate = new(); // the dialog logs its errors from the UI thread
     private static readonly HashSet<string> Failures = new();
 
     public static void Open(string dataDir)
@@ -49,7 +49,7 @@ internal static class ProbeLog
         ToFile("ERROR", message);
     }
 
-    /// <summary>Runs one probe. A failure is logged (once per probe and error type) and the other probes continue.</summary>
+    /// <summary>A failure is logged once per probe and error type; the other probes continue.</summary>
     public static void Try(string probe, Action action)
     {
         try
@@ -68,11 +68,12 @@ internal static class ProbeLog
         if (path == null) return;
         try
         {
-            File.AppendAllText(path, $"{DateTime.Now:HH:mm:ss.fff} {level} {message}{Environment.NewLine}");
+            lock (Gate) File.AppendAllText(path, $"{DateTime.Now:HH:mm:ss.fff} {level} {message}{Environment.NewLine}");
         }
-        catch (IOException)
+        catch (Exception e)
         {
-            path = null;
+            path = null; // logging must never stop the caller
+            Log.Default.WriteLine(LogSeverity.Warning, $"[{Plugin.Name}] Probe log file closed: {e.Message}");
         }
     }
 }

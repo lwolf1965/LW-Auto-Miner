@@ -18,7 +18,6 @@ using Keen.VRage.Physics.Data;
 
 namespace ClientPlugin.Flight;
 
-/// <summary>The few reads and writes the flight code makes on a grid.</summary>
 internal static class ShipAccess
 {
     public static WorldTransform Transform(CubeGridComponent grid) => Transform(grid.Entity);
@@ -51,8 +50,8 @@ internal static class ShipAccess
     public static Vector3 ReadMovement(CubeGridComponent grid) => grid.Entity.Data.Get<ControlData>().Movement;
 
     /// <summary>
-    /// The only place the plugin writes ship input. Rotation is always zero: gyroscopes hold the ship still.
-    /// The value stays in the game until it is written again.
+    /// Writes thrust input and sets the turn rate to zero. Only this method and <see cref="WriteMoveAndTurn"/> write
+    /// ship input. The game keeps the value until it is written again.
     /// </summary>
     public static void WriteMovement(CubeGridComponent grid, Vector3 movement)
     {
@@ -63,14 +62,13 @@ internal static class ShipAccess
     }
 
     /// <summary>
-    /// Asks the gyroscopes for a turn rate (rad/s, in grid axes) with no thrust input. False when the grid has no
-    /// gyroscope control data. The value stays until written again; <see cref="WriteMovement"/> sets it to zero.
+    /// Thrust input and turn rate (rad/s), both in grid axes. False when the grid has no gyroscope control data.
     /// </summary>
-    public static bool WriteTurn(CubeGridComponent grid, Vector3 localAngularVelocity)
+    public static bool WriteMoveAndTurn(CubeGridComponent grid, Vector3 movement, Vector3 localAngularVelocity)
     {
         var data = grid.Entity.Data;
         if (!data.Has<AngularControlData>()) return false;
-        data.Set<ControlData>(new ControlData { Movement = Vector3.Zero, Rotation = Vector3.Zero });
+        data.Set<ControlData>(new ControlData { Movement = movement, Rotation = Vector3.Zero });
         data.Set<AngularControlData>(new AngularControlData { TargetAngularVelocity = localAngularVelocity });
         return true;
     }
@@ -82,7 +80,7 @@ internal static class ShipAccess
         return data.Has<RigidBodyData>() ? data.Get<RigidBodyData>().AngularVelocity : Vector3.Zero;
     }
 
-    /// <summary>The middle of the ship box in the world (the grid origin if there is no box).</summary>
+    /// <summary>The grid origin if there is no box.</summary>
     public static Vector3D BoxCentre(CubeGridComponent grid)
     {
         var pose = Transform(grid);
@@ -97,7 +95,7 @@ internal static class ShipAccess
         return data.GetDampenerState() == DampenerState.Absolute;
     }
 
-    /// <summary>Sets absolute dampeners (also replaces "relative to target" damping). Left on afterwards (Lone).</summary>
+    /// <summary>Absolute dampeners, also in place of "relative to target". Left on afterwards.</summary>
     public static void EnsureDampenersOn(CubeGridComponent grid)
     {
         var data = grid.Entity.Data;
@@ -124,7 +122,6 @@ internal static class ShipAccess
         return forward > 0 && back > 0 && mass > 0;
     }
 
-    /// <summary>Normal thrust in all six grid directions, and the ship's mass.</summary>
     public static bool TryAllThrust(CubeGridComponent grid, out ShipThrust thrust, out double mass)
     {
         thrust = default;
@@ -142,8 +139,7 @@ internal static class ShipAccess
     }
 
     /// <summary>
-    /// The ship's cargo and its maximum: the smaller of the safe thrust limit (see <see cref="LoadLimits.MaxCargo"/>)
-    /// and the storage space.
+    /// The maximum is the smaller of the safe thrust limit (<see cref="LoadLimits.MaxCargo"/>) and the storage space.
     /// </summary>
     public static CargoLoad ReadCargoLoad(GridInfo info)
     {
@@ -176,7 +172,7 @@ internal static class ShipAccess
         return grids;
     }
 
-    /// <summary>The grid axis that leads straight out of the dock: opposite to where the connector points.</summary>
+    /// <summary>Opposite to where the connector points.</summary>
     public static bool TryDepartureAxis(CubeGridComponent grid, ConnectorComponent connector, out Vector3 axis, out string name)
     {
         var orientation = Transform(grid).Orientation;

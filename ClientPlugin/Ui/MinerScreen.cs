@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
@@ -7,15 +7,13 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using ClientPlugin.Flight;
+using ClientPlugin.Localization;
 using ClientPlugin.Tools;
 using Keen.VRage.UI.Screens;
 
 namespace ClientPlugin.Ui;
 
-/// <summary>
-/// The "LW Auto Miner" dialog, layout approved by Lone:
-/// Miner (status below) | Resources | Cargo | Ore | Start | Stop; footer Stop all, Close.
-/// </summary>
+/// <summary>Miner (status below) | Resources | Cargo | Ore | Start | Stop; footer Stop all, Close.</summary>
 internal sealed class MinerScreen : ScreenView
 {
     private const string Columns = "260,150,110,160,90,90";
@@ -94,16 +92,17 @@ internal sealed class MinerScreen : ScreenView
 
     private void Build()
     {
-        var title = Text("LW Auto Miner", 25);
+        var texts = UiTexts.Current;
+        var title = Text(UiTexts.PluginTitle, 25);
         title.HorizontalAlignment = HorizontalAlignment.Center;
 
         var header = NewGrid();
-        string[] names = { "Miner", "Resources", "Cargo", "Ore" };
+        string[] names = { texts.MinerColumn, texts.ResourcesColumn, texts.CargoColumn, texts.OreColumn };
         for (var i = 0; i < names.Length; i++) Add(header, Text(names[i], 15, Brushes.LightGray), i);
 
-        var stopAll = NewButton("Stop all", 130);
+        var stopAll = NewButton(texts.StopAllButton, 130);
         stopAll.Click += (_, _) => FlightControl.RequestStopAll();
-        var close = NewButton("Close", 130);
+        var close = NewButton(texts.CloseButton, 130);
         close.Click += (_, _) => Dispose();
         var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, HorizontalAlignment = HorizontalAlignment.Right };
         footer.Children.Add(stopAll);
@@ -170,9 +169,15 @@ internal sealed class MinerScreen : ScreenView
         private readonly TextBlock hydrogen = Text("", 13);
         private readonly TextBlock cargo = Text("", 15);
         private readonly ComboBox ore = new() { Width = 150, VerticalAlignment = VerticalAlignment.Center };
-        private readonly Button start = NewButton("Start", 80);
-        private readonly Button stop = NewButton("Stop", 80);
+        private readonly Button start = NewButton(UiTexts.Current.StartButton, 80);
+        private readonly Button stop = NewButton(UiTexts.Current.StopButton, 80);
         private string oreKeys;
+        private bool filling, mining;
+
+        /// <summary>Last picked ore per miner tag, until the game closes. UI thread only.</summary>
+        private static readonly Dictionary<string, string> Picked = new();
+
+        private readonly string tag;
 
         public Row(string tag)
         {
@@ -184,6 +189,11 @@ internal sealed class MinerScreen : ScreenView
                 FlightControl.RequestStart(tag, selected);
             };
             stop.Click += (_, _) => FlightControl.RequestStop(tag);
+            ore.SelectionChanged += (_, _) =>
+            {
+                if (!filling && !mining && ore.SelectedItem is string value && value != OreChoice.None) Picked[tag] = value;
+            };
+            this.tag = tag;
 
             var miner = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             miner.Children.Add(name);
@@ -205,22 +215,25 @@ internal sealed class MinerScreen : ScreenView
             // The grid name usually carries the tag already.
             Set(name, miner.Name.Contains(miner.Tag, StringComparison.OrdinalIgnoreCase) ? miner.Name : $"{miner.Tag} {miner.Name}");
             Set(status, miner.Status);
-            Set(battery, "Battery " + miner.Battery);
-            Set(hydrogen, "Hydrogen " + miner.Hydrogen);
+            Set(battery, UiTexts.Current.Battery(miner.Battery));
+            Set(hydrogen, UiTexts.Current.Hydrogen(miner.Hydrogen));
             Set(cargo, miner.Cargo);
-            var cargoColor = miner.CargoOver ? Brushes.Red : Brushes.White; // red: over the safe maximum (Lone)
+            var cargoColor = miner.CargoOver ? Brushes.Red : Brushes.White; // red: over the safe maximum
             if (!ReferenceEquals(cargo.Foreground, cargoColor)) cargo.Foreground = cargoColor;
             if (start.IsEnabled != miner.CanStart) start.IsEnabled = miner.CanStart;
 
-            var keys = string.Join('|', miner.Ores);
-            if (keys == oreKeys) return;
-            oreKeys = keys;
-            var selected = ore.SelectedItem as string;
-            ore.Items.Clear();
-            foreach (var item in miner.Ores) ore.Items.Add(item);
-            if (miner.Ores.Count == 0) ore.Items.Add("–");
-            var index = ore.Items.IndexOf(selected);
-            ore.SelectedIndex = index >= 0 ? index : 0;
+            mining = miner.MiningOre != null;
+            var (items, index) = OreChoice.For(miner.Ores, miner.MiningOre, Picked.GetValueOrDefault(tag));
+            var keys = string.Join('|', items);
+            filling = true; // changes made here are not the player's pick
+            if (keys != oreKeys)
+            {
+                oreKeys = keys;
+                ore.Items.Clear();
+                foreach (var item in items) ore.Items.Add(item);
+            }
+            if (ore.SelectedIndex != index) ore.SelectedIndex = index;
+            filling = false;
         }
 
         private static void Set(TextBlock block, string text)

@@ -1,49 +1,49 @@
+﻿using System;
+using ClientPlugin.Localization;
+
 namespace ClientPlugin.Flight;
 
-/// <summary>All texts the player sees for a miner's state.</summary>
+/// <summary>
+/// A miner's status text: picks the words from <see cref="UiTexts"/> and keeps the numbers in range. The flight log
+/// shows the same texts.
+/// </summary>
 internal static class FlightText
 {
-    public const string Ready = "Ready";
-    public const string UnloadWaiting = "Unload waiting";
-    // The numbers are the steps of the MiningScenario (Lone: progress counts the steps).
-    public const string Undocking = "1/4 Undocking";
-    public const string Turning = "2/4 Turning";
-    public const string Braking = "4/4 Braking";
-    public const string Done = "Done, holding";
+    private static UiTexts Texts => UiTexts.Current;
 
-    public static string NotReady(string reason) => "Not ready: " + reason;
+    public static string Ready => Texts.Ready;
+    public static string UnloadWaiting => Texts.UnloadWaiting;
+    public static string Undocking => Texts.Undocking;
+    public static string Turning => Texts.Turning;
+    public static string Braking => Texts.Braking;
+    public static string Docking => Texts.Docking;
+    public static string Done => Texts.Done;
+    public static string FindWayHome => Texts.FindWayHome;
+    public static string FindWayHomeNoSignal => Texts.FindWayHomeNoSignal;
+    public static string FindWayHomeMotherMoving => Texts.FindWayHomeMotherMoving;
 
-    public static string Departing(double along, double length) => "1/4 " + Moving(along, length);
+    /// <summary>Departure, approach and crossing a gap. In a gap the distances are along the drill line.</summary>
+    public static string Travelling(double along, double length) => Texts.Moving(Within(along, length), length);
 
-    public static string Approaching(double along, double length) => "3/4 " + Moving(along, length);
+    /// <summary>The way home, to the point straight out from the dock.</summary>
+    public static string Returning(double along, double length) => Texts.Returning(Within(along, length), length);
 
-    private static string Moving(double along, double length) =>
-        $"Moving {System.Math.Clamp(along, 0, length):0} / {length:0} m";
+    // Drilling and backing out count from the point where drilling started.
+    public static string Drilling(double depth, double length) => Texts.Drilling(Within(depth, length), length);
 
-    public static string Stopped(StopReason reason, string detail = null) => "Stopped: " + (detail ?? Describe(reason));
+    public static string BackingOut(double depth, double length) => Texts.BackingOut(Within(depth, length), length);
 
-    public static string Describe(StopReason reason) => reason switch
-    {
-        StopReason.Emergency => "emergency stop (" + KeySettings.EmergencyStopName + ")",
-        StopReason.StopButton => "stop button",
-        StopReason.OffLine => "off the line",
-        StopReason.Rotated => "ship rotated",
-        StopReason.TooFast => "too fast",
-        StopReason.WrongWay => "wrong direction",
-        StopReason.MotherMoved => "mother ship moved",
-        StopReason.PilotInCockpit => "someone in cockpit",
-        StopReason.TimeLimit => "time limit",
-        StopReason.Obstacle => "obstacle",
-        StopReason.DisconnectFailed => "disconnect failed",
-        StopReason.ParkingBrakeOn => "parking brake still on",
-        StopReason.SteeringModeActive => "mouse-aim steering active",
-        StopReason.DampenersOff => "dampeners off",
-        StopReason.NoThrust => "no thrust",
-        StopReason.GyroLost => "no working gyroscope",
-        StopReason.ShipLost => "ship lost",
-        StopReason.WorldSaving => "world is saving",
-        StopReason.WorldClosing => "world is closing",
-        StopReason.TurnFailed => "turn failed",
-        _ => "error (see log)",
-    };
+    /// <summary>Forward drilling could not go on; shown after the ship got back.</summary>
+    public static string Stuck(bool inOre, double depth, double length) => Texts.Stuck(inOre, Within(depth, length), length);
+
+    public static string Refused(in StartRefusal refusal) =>
+        refusal.Problem == StartProblem.CargoOverMaximum ? Texts.UnloadWaiting : Texts.NotReady(Texts.Describe(refusal));
+
+    public static string Obstacle(string name) => Texts.ObstacleNamed(name);
+
+    public static string Stopped(StopReason reason, string detail = null) => Texts.Stopped(detail ?? Describe(reason));
+
+    public static string Describe(StopReason reason) => Texts.Describe(reason, KeySettings.EmergencyStopName);
+
+    private static double Within(double value, double length) => Math.Clamp(value, 0, length);
 }

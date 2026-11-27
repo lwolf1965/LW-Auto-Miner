@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using ClientPlugin.Localization;
 using ClientPlugin.Probe;
 using Keen.Game2.Simulation.WorldObjects.CubeBlocks.Detectors;
 using Keen.Game2.Simulation.WorldObjects.CubeBlocks.ResourceDistribution.Resources;
@@ -7,10 +8,10 @@ using Keen.Game2.Simulation.WorldObjects.Items;
 
 namespace ClientPlugin.Flight;
 
-/// <summary>One miner as the dialog shows it. Immutable: made on the server thread, read by the UI thread.</summary>
+/// <summary>One dialog row. Immutable: made on the server thread, read by the UI thread.</summary>
 internal sealed record MinerRow(
     string Tag, string Name, string Status, string Battery, string Hydrogen, string Cargo, bool CargoOver,
-    IReadOnlyList<string> Ores, bool CanStart);
+    IReadOnlyList<string> Ores, bool CanStart, string MiningOre);
 
 internal static class MinerRows
 {
@@ -41,11 +42,9 @@ internal static class MinerRows
         return Percent(now, max);
     }
 
-    /// <summary>"cargo now / safe maximum", in tonnes (Lone, layout 2). The maximum is a dash if it cannot be worked out.</summary>
-    public static string Cargo(in CargoLoad load) =>
-        $"{load.Tonnes:0} / {load.MaxTonnes?.ToString("0") ?? "–"} t";
+    public static string Cargo(in CargoLoad load) => UiTexts.Current.Cargo(load.Tonnes, load.MaxTonnes);
 
-    /// <summary>Ore names the miner can use now: from its own detectors and the mother ship's shared ones.</summary>
+    /// <summary>From the miner's own detectors and the mother ship's shared ones.</summary>
     public static IReadOnlyList<string> Ores(ShipScan scan, GridInfo grid, OreProbe ore)
     {
         var names = new SortedSet<string>();
@@ -59,5 +58,6 @@ internal static class MinerRows
 
     private static bool IsResource(string resource, string name) => resource != null && resource.Contains(name);
 
-    private static string Percent(double now, double max) => max > 0 ? $"{100 * now / max:0}%" : "–";
+    private static string Percent(double now, double max) =>
+        max > 0 ? UiTexts.Current.Percent(100 * now / max) : UiTexts.NoValue;
 }

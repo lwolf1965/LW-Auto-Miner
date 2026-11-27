@@ -49,6 +49,9 @@ public static class Assert
 
     public static void False(bool condition, string message = "expected false") => True(!condition, message);
 
+    public static void Near(double expected, double actual, string what = "") =>
+        True(Math.Abs(expected - actual) < 0.001, $"{what} expected about <{expected}> but was <{actual}>");
+
     public static void Equal<T>(T expected, T actual, string what = "")
     {
         Count++;

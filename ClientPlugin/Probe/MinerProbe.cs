@@ -1,4 +1,5 @@
 using ClientPlugin.Flight;
+using ClientPlugin.Record;
 using System;
 using System.Linq;
 using Keen.Game2.Simulation.WorldObjects.CubeBlocks.Detectors;
@@ -20,7 +21,7 @@ using static ClientPlugin.Probe.ProbeLog;
 
 namespace ClientPlugin.Probe;
 
-/// <summary>Read-only probes. Each method writes the raw values the Auto Miner design depends on.</summary>
+/// <summary>Read only: logs the raw values the design depends on.</summary>
 internal static class MinerProbe
 {
     public static void Grid(GridInfo info)
@@ -64,7 +65,6 @@ internal static class MinerProbe
         Info($"  OTHER (not directly docked) '{grid.Name}': functionalBlocks={grid.Blocks.Count} distance={Vector3D.Distance(m, p):0.0} m");
     }
 
-    /// <summary>Data a flight controller would read: pilot input, thrust per direction, mass, dock-to-static flag.</summary>
     public static void Movement(GridInfo info)
     {
         var data = info.Grid.Entity.Data;
@@ -143,10 +143,14 @@ internal static class MinerProbe
             Info($"    nose (where the drills look): " +
                  (DrillNose.TryFind(info, out _, out var nose) ? "ship-" + nose : "unclear"));
         });
+        Try("drill cuts", () =>
+        {
+            foreach (var line in DrillReport.Lines(info))
+                Info("    " + line);
+        });
         Info($"    totals: thrusters={thrustersWorking}/{thrusters} working, gyros={gyrosWorking}/{gyros} working, drills={drills}, oreDetectors={detectors}");
     }
 
-    /// <summary>The ore detectors of one grid (used for the mother ship) and whether it can share them.</summary>
     public static void OreDetectors(GridInfo info, OreProbe ore)
     {
         var count = 0;

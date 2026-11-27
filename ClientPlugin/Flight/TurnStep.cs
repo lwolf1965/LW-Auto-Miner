@@ -5,8 +5,8 @@ using Keen.VRage.Library.Mathematics;
 namespace ClientPlugin.Flight;
 
 /// <summary>
-/// Turns the ship on the spot until the nose points at a world position. No thrust input: the dampeners hold the
-/// ship. The shortest turn is used; roll is left as it comes.
+/// Turns the ship on the spot until the nose points at a position, the shortest way; roll stays as it comes. No thrust
+/// input: the dampeners hold the ship.
 /// </summary>
 internal sealed class TurnStep
 {

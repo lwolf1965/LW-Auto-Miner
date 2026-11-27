@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using ClientPlugin.Localization;
 using ClientPlugin.Probe;
+using Keen.Game2.Simulation.WorldObjects.Characters;
 using Keen.Game2.Simulation.WorldObjects.CubeGrids;
+using Keen.Game2.Simulation.WorldObjects.FloatingObjects;
 using Keen.VRage.Core.Game.Data;
 using Keen.VRage.Core.Game.GameSystems.Queries;
 using Keen.VRage.DCS.Scenes;
@@ -17,11 +20,17 @@ using Keen.VRage.Physics.Queries;
 
 namespace ClientPlugin.Flight;
 
-internal readonly record struct Obstacle(string Name, double Distance, bool IsRock);
+internal readonly record struct Obstacle(string Name, double Distance, bool IsRock, string Parts);
 
 /// <summary>
-/// A 3 x 3 pattern of thin rays from the leading face of the ship box along the flight line. Something thin can
-/// pass between the rays. The ship-box cast of the probe is not used (it returned wrong distances next to the dock).
+/// One look ahead: the nearest thing that can be in the way (rock, grid or unknown), the nearest rock, loose item and
+/// player. Players and loose items are never in the way.
+/// </summary>
+internal readonly record struct Sighting(Obstacle? InTheWay, double? Rock, double? Loose, double? Player);
+
+/// <summary>
+/// 3 x 3 thin rays from the leading face of the ship box. Something thin can pass between them. The probe's box cast is
+/// not used: it gave wrong distances next to the dock.
 /// </summary>
 internal sealed class ObstacleCheck
 {
@@ -39,10 +48,10 @@ internal sealed class ObstacleCheck
     }
 
     /// <summary>
-    /// The nearest thing within <paramref name="range"/> metres of the face that points along
-    /// <paramref name="localAxis"/>, looking in <paramref name="worldDirection"/>, or null.
+    /// What is within <paramref name="range"/> metres of the face that points along <paramref name="localAxis"/>,
+    /// looking in <paramref name="worldDirection"/>.
     /// </summary>
-    public Obstacle? Find(Vector3 localAxis, Vector3 worldDirection, double range)
+    public Sighting Find(Vector3 localAxis, Vector3 worldDirection, double range)
     {
         var data = miner.Entity.Data;
         if (!data.Has<BoundingBoxData>()) throw new System.InvalidOperationException("miner has no bounding box");
@@ -54,18 +63,18 @@ internal sealed class ObstacleCheck
         var face = bounds.Center + localAxis * System.MathF.Abs(Vector3.Dot(half, localAxis));
         var path = worldDirection * (float)range;
 
-        Obstacle? nearest = null;
+        var seen = new Sighting();
         for (var a = -1; a <= 1; a++)
         for (var b = -1; b <= 1; b++)
         {
             var offset = sideA * (Vector3.Dot(half, sideA) * a * 0.95f) + sideB * (Vector3.Dot(half, sideB) * b * 0.95f);
             var start = transform.Position + (Vector3D)Vector3.Transform(face + offset, transform.Orientation);
-            Cast(start, path, range, ref nearest);
+            Cast(start, path, range, ref seen);
         }
-        return nearest;
+        return seen;
     }
 
-    private void Cast(Vector3D from, Vector3 path, double range, ref Obstacle? nearest)
+    private void Cast(Vector3D from, Vector3 path, double range, ref Sighting seen)
     {
         var hits = new Buffer<SweepQueryHit>();
         var skip = new Buffer<DEntity>();
@@ -79,12 +88,25 @@ internal sealed class ObstacleCheck
             {
                 if (hit.Fraction < 0) continue;
                 var distance = hit.Fraction * range;
-                if (nearest.HasValue && distance >= nearest.Value.Distance) continue;
                 var entity = Entity.TryGetFromDataEntity((session.Scene, hit.Body));
                 var grid = entity?.TryGet<CubeGridComponent>();
                 if (grid != null && ignored.Contains(grid)) continue;
-                var name = grid != null ? grid.DisplayName.EvaluateText() : entity == null ? "unknown object" : "terrain or object";
-                nearest = new Obstacle(name, distance, RockRay.IsRock(entity));
+                if (grid == null && (Has<CharacterPhysicsEntityComponent>(entity) || Has<CharacterComponent>(entity)))
+                {
+                    seen = seen with { Player = GapRules.Nearer(seen.Player, distance) };
+                    continue;
+                }
+                if (grid == null && Has<FloatingObjectComponent>(entity))
+                {
+                    seen = seen with { Loose = GapRules.Nearer(seen.Loose, distance) };
+                    continue;
+                }
+                var isRock = grid == null && RockRay.IsRock(entity);
+                if (isRock) seen = seen with { Rock = GapRules.Nearer(seen.Rock, distance) };
+                if (seen.InTheWay is { } nearer && distance >= nearer.Distance) continue;
+                var name = grid != null ? grid.DisplayName.EvaluateText()
+                    : entity == null ? UiTexts.Current.UnknownObject : UiTexts.Current.TerrainOrObject;
+                seen = seen with { InTheWay = new Obstacle(name, distance, isRock, Parts(entity)) };
             }
         }
         finally
@@ -92,5 +114,28 @@ internal sealed class ObstacleCheck
             skip.Dispose();
             hits.Dispose();
         }
+    }
+
+    private static bool Has<TComponent>(Entity entity)
+    {
+        if (entity == null) return false;
+        foreach (var component in entity.Components)
+        {
+            if (component is TComponent) return true;
+        }
+        return false;
+    }
+
+    /// <summary>For the log, so an unexpected obstacle can be named later.</summary>
+    private static string Parts(Entity entity)
+    {
+        if (entity == null) return "no entity";
+        var types = new List<string>();
+        foreach (var component in entity.Components)
+        {
+            types.Add(component.GetType().Name);
+            if (types.Count == 8) break;
+        }
+        return string.Join(",", types);
     }
 }

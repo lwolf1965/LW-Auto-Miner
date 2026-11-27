@@ -89,7 +89,9 @@ public static class FlightMathTests
     /// </summary>
     public static void ControllerArrivesOnAnIdealLine()
     {
-        foreach (var leg in new[] { MiningScenario.Departure, MiningScenario.Approach(370), MiningScenario.Approach(1_000) })
+        foreach (var leg in new[] { MiningScenario.Departure, MiningScenario.Approach(370), MiningScenario.Approach(1_000),
+                     MiningScenario.BackOut(15), MiningScenario.BackOut(1), MiningScenario.BackOut(90),
+                     MiningScenario.Drilling(115), MiningScenario.Drilling(2) })
         foreach (var mass in new[] { 15_000.0, 70_000.0 })
         {
             const double thrust = 53_702, dt = FlightLimits.SimulationStep;
@@ -122,23 +124,25 @@ public static class ScenarioAndTextTests
         Assert.Equal(10.0, MiningScenario.ApproachSpeedCap, "speed Lone chose");
         Assert.Equal(10.0, MiningScenario.RockStandOff, "stop before rock");
         Assert.True(MiningScenario.ApproachAbortSpeed < 20, "no collision damage below 20 m/s (Lone)");
-        Assert.Equal(4, MiningScenario.Steps);
     }
 
     public static void ProgressTextsStayInsideTheLeg()
     {
-        Assert.Equal("1/4 Moving 0 / 20 m", FlightText.Departing(-0.2, 20));
-        Assert.Equal("3/4 Moving 120 / 418 m", FlightText.Approaching(120.2, 418));
-        Assert.Equal("3/4 Moving 418 / 418 m", FlightText.Approaching(500, 418));
+        Assert.Equal("Moving 0 / 20 m", FlightText.Travelling(-0.2, 20));
+        Assert.Equal("Moving 120 / 418 m", FlightText.Travelling(120.2, 418));
+        Assert.Equal("Moving 418 / 418 m", FlightText.Travelling(500, 418));
     }
 
     public static void ApprovedTexts()
     {
-        Assert.Equal("Not ready: drill direction unclear", FlightText.NotReady("drill direction unclear"));
+        Assert.Equal("Not ready: drill direction unclear", FlightText.Refused(new StartRefusal(StartProblem.DrillDirectionUnclear)));
         Assert.Equal("Stopped: obstacle - Asteroid", FlightText.Stopped(StopReason.Obstacle, "obstacle - Asteroid"));
         Assert.Equal("Stopped: emergency stop (F3)", FlightText.Stopped(StopReason.Emergency));
         Assert.Equal("Unload waiting", FlightText.UnloadWaiting);
-        Assert.Equal("Done, holding", FlightText.Done);
+        Assert.Equal("Done, docked", FlightText.Done);
+        Assert.Equal("Docking", FlightText.Docking);
+        Assert.Equal("Returning 70 / 400 m", FlightText.Returning(70.2, 400));
+        Assert.Equal("Stopped: docking failed", FlightText.Stopped(StopReason.DockingFailed));
     }
 
     /// <summary>A new stop reason without its own text would show as "error".</summary>

@@ -11,13 +11,13 @@ public static class LoadLimitsTests
 
     public static void FirstMissingDirectionInAgreedOrder()
     {
-        Assert.Equal(null, All(100).FirstMissingDirection);
-        Assert.Equal("forward", All(0).FirstMissingDirection);
-        Assert.Equal("back", new ShipThrust(100, 0, 0, 100, 100, 100).FirstMissingDirection);
-        Assert.Equal("left", new ShipThrust(100, 100, 0.5, 100, 100, 100).FirstMissingDirection, "under 1 N is none");
-        Assert.Equal("right", (All(100) with { Right = 0 }).FirstMissingDirection);
-        Assert.Equal("up", (All(100) with { Up = 0 }).FirstMissingDirection);
-        Assert.Equal("down", (All(100) with { Down = 0 }).FirstMissingDirection);
+        Assert.Equal<ShipDirection?>(null, All(100).FirstMissingDirection);
+        Assert.Equal<ShipDirection?>(ShipDirection.Forward, All(0).FirstMissingDirection);
+        Assert.Equal<ShipDirection?>(ShipDirection.Back, new ShipThrust(100, 0, 0, 100, 100, 100).FirstMissingDirection);
+        Assert.Equal<ShipDirection?>(ShipDirection.Left, new ShipThrust(100, 100, 0.5, 100, 100, 100).FirstMissingDirection, "under 1 N is none");
+        Assert.Equal<ShipDirection?>(ShipDirection.Right, (All(100) with { Right = 0 }).FirstMissingDirection);
+        Assert.Equal<ShipDirection?>(ShipDirection.Up, (All(100) with { Up = 0 }).FirstMissingDirection);
+        Assert.Equal<ShipDirection?>(ShipDirection.Down, (All(100) with { Down = 0 }).FirstMissingDirection);
     }
 
     /// <summary>Numbers of Lone's miner as logged in game: weakest thrust 53,702, ship weight 14,358.</summary>

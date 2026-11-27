@@ -6,12 +6,13 @@ using ClientPlugin.Probe;
 namespace ClientPlugin.Flight;
 
 /// <summary>
-/// LwAutoMiner-flight.log: events (also in the probe log and game log) and 10 position samples per second.
-/// The previous file is kept as LwAutoMiner-flight.previous.log.
+/// LwAutoMiner-flight.log: events (also in the probe and game logs) and 10 position samples per second. The previous
+/// file is kept.
 /// </summary>
 internal static class FlightLog
 {
     private static StreamWriter writer;
+    private static readonly object Gate = new(); // the dialog logs its errors from the UI thread
 
     public static void Open(string dataDir)
     {
@@ -38,7 +39,7 @@ internal static class FlightLog
     {
         try
         {
-            writer?.WriteLine($"{DateTime.Now:HH:mm:ss.fff} {level} {message}");
+            lock (Gate) writer?.WriteLine($"{DateTime.Now:HH:mm:ss.fff} {level} {message}");
         }
         catch (Exception e)
         {

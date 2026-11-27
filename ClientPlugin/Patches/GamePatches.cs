@@ -1,6 +1,7 @@
 using System;
 using ClientPlugin.Flight;
 using ClientPlugin.Probe;
+using ClientPlugin.Record;
 using ClientPlugin.Ui;
 using HarmonyLib;
 using Keen.Game2.Client.Input;
@@ -28,5 +29,6 @@ internal static class SessionUpdatePatch
         Hotkeys.Poll(__instance);
         FlightControl.OnUpdate(__instance, __0);
         ProbeEngine.OnUpdate(__instance, __0);
+        ManualRecorder.OnUpdate(__instance, __0);
     }
 }

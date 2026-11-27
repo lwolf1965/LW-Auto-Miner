@@ -8,8 +8,8 @@ using Keen.VRage.Voxels.Components;
 namespace ClientPlugin.Probe;
 
 /// <summary>
-/// The only thing the probe switches on: it subscribes to the ore detectors of the miners and the mother ship, the
-/// same way an Event Controller does, so they scan with nobody on board. Nothing else in the world is changed.
+/// Subscribes to the ore detectors of the miners and the mother ship as an Event Controller does, so they scan with
+/// nobody on board. The flight depends on this.
 /// </summary>
 internal sealed class OreProbe
 {
@@ -24,7 +24,6 @@ internal sealed class OreProbe
 
     private readonly ConditionalWeakTable<OreDetectorComponent, Watch> watches = new();
 
-    /// <summary>Subscribes to detectors on every tagged miner and on the mother ship.</summary>
     public void Attach(ShipScan scan)
     {
         foreach (var grid in scan.Miners.Concat(scan.Mothers.Select(m => m.Grid)))

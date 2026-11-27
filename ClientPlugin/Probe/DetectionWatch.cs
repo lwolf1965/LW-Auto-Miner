@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -6,10 +7,7 @@ using Keen.VRage.Core.Game.Systems;
 
 namespace ClientPlugin.Probe;
 
-/// <summary>
-/// Runs the obstacle probes for every tagged miner on each scan. Writes a DETECT block as soon as the result changes,
-/// so moving a grid in front of a miner shows up within one scan.
-/// </summary>
+/// <summary>Obstacle probes for every tagged miner on each scan; logs a DETECT block when the result changes.</summary>
 internal sealed class DetectionWatch
 {
     private sealed class State
@@ -39,5 +37,5 @@ internal sealed class DetectionWatch
     }
 
     public IReadOnlyList<string> Latest(GridInfo miner) =>
-        states.TryGetValue(miner.Grid, out var state) ? state.Lines : Enumerable.Empty<string>().ToList();
+        states.TryGetValue(miner.Grid, out var state) ? state.Lines : Array.Empty<string>();
 }

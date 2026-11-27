@@ -34,7 +34,6 @@ internal sealed class RockRay
     /// </summary>
     internal readonly record struct Result(double? Rock, int AllHits, int RockHits);
 
-    /// <summary>Casts from <paramref name="from"/> to <paramref name="to"/>.</summary>
     public Result Cast(Vector3D from, Vector3D to)
     {
         var path = (Vector3)(to - from);
@@ -67,8 +66,7 @@ internal sealed class RockRay
     }
 
     /// <summary>
-    /// Looks through the entity's component list, as the older obstacle probe does when it names a body. The first
-    /// version asked the entity for the component by type and reported no rock at all, even next to rock.
+    /// Looks through the component list: asking the entity for the component by type found no rock, even next to rock.
     /// </summary>
     public static bool IsRock(Entity entity)
     {

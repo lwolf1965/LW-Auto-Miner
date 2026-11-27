@@ -4,14 +4,13 @@ using Keen.VRage.Library.Mathematics;
 namespace ClientPlugin.Flight;
 
 /// <summary>
-/// An ore marker: the centre of a deposit box reported by a detector (see <see cref="OreSources"/>). It is a
-/// direction to fly, not proof that there is ore at that point (Lone).
+/// An ore marker: the centre of a detector's deposit box. A direction to fly, not proof of ore at that point.
+/// <c>BoxSize</c> is on the world axes; the box as it was at Start says how far to drill.
 /// </summary>
-internal readonly record struct OreTarget(string Ore, Vector3D Position, string Source);
+internal readonly record struct OreTarget(string Ore, Vector3D Position, Vector3D BoxSize, string Source);
 
 internal static class OreTargets
 {
-    /// <summary>The nearest marker of the named ore that the miner can use now, or null.</summary>
     public static OreTarget? Nearest(ShipScan scan, GridInfo miner, OreProbe probe, string ore, Vector3D from)
     {
         OreTarget? nearest = null;
@@ -23,7 +22,7 @@ internal static class OreTargets
             var distance = Vector3D.Distance(from, centre);
             if (distance >= best) continue;
             best = distance;
-            nearest = new OreTarget(ore, centre, finding.Source);
+            nearest = new OreTarget(ore, centre, finding.Deposit.Bounds.Size, finding.Source);
         }
         return nearest;
     }

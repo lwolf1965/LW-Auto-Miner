@@ -13,21 +13,20 @@ using Keen.VRage.DCS.Components;
 namespace ClientPlugin.Flight;
 
 /// <summary>
-/// What a ship's item inventories hold, in kg. Capacity and Stored count the storage blocks only;
-/// OtherStored is the mass in all other inventories (batteries and so on), which is weight but not storage space.
+/// A ship's item inventories in kg. Capacity and Stored: storage blocks only. OtherStored: all other inventories
+/// (batteries and so on), which are weight but not storage space.
 /// </summary>
 internal readonly record struct CargoSpace(double Capacity, double Stored, double OtherStored)
 {
     public double TotalMass => Stored + OtherStored;
 
-    /// <summary>The most cargo mass that fits: full storage plus what is already in the other inventories.</summary>
     public double MaxTotalMass => Capacity + OtherStored;
 }
 
-/// <summary>Which blocks count as storage space (Lone): drills, containers, cockpit and connectors.</summary>
+/// <summary>Which blocks count as storage space: drills, containers, cockpit and connectors.</summary>
 internal static class CargoStorage
 {
-    /// <summary>The game's cargo container block kind (as used by LW Cargo Manager).</summary>
+    /// <summary>The game's cargo container block kind.</summary>
     private static readonly Guid CargoContainerKind = new("39699122-1fe4-4ed4-a9e2-9f2797067398");
 
     public static bool IsStorage(BlockInfo block) =>

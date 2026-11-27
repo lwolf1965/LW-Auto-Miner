@@ -22,10 +22,7 @@ using static ClientPlugin.Probe.ProbeLog;
 namespace ClientPlugin.Probe;
 
 /// <summary>
-/// "Can the miner see what is in its way?" Two ways are compared:
-/// the game's Sensor block (what it reports and what is inside its box), and the plugin's own physics queries
-/// along the miner's six directions (a thin ray, and a box as large as the ship swept along the path).
-/// Queries only read the world.
+/// Read only. Compares two ways to see obstacles: the game's Sensor block and the plugin's own ray and box queries.
 /// </summary>
 internal static class ObstacleProbe
 {
@@ -39,7 +36,6 @@ internal static class ObstacleProbe
         ("up", new Vector3(0, 1, 0)), ("down", new Vector3(0, -1, 0)),
     };
 
-    /// <summary>Which way the ship is turned, and which of its directions each connector faces.</summary>
     public static void Orientation(GridInfo miner)
     {
         var transform = EntityTransformFunctions.GetWorldTransform(miner.Grid.Entity.Data);
@@ -85,7 +81,6 @@ internal static class ObstacleProbe
         return lines;
     }
 
-    /// <summary>For each ship direction: what a thin ray and a ship-sized box would hit within the range.</summary>
     public static List<string> Paths(Session session, GridInfo miner)
     {
         var lines = new List<string>();
@@ -151,7 +146,6 @@ internal static class ObstacleProbe
         }
     }
 
-    /// <summary>The nearest hit of each distinct thing, closest first.</summary>
     private static string Summarize(Session session, GridInfo miner, ReadOnlySpan<SweepQueryHit> hits)
     {
         var nearest = new Dictionary<string, double>();

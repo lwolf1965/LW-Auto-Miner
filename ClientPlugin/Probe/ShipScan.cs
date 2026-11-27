@@ -22,7 +22,7 @@ internal sealed class GridInfo
     public CubeGridComponent Grid;
     public string Name;
     public readonly List<BlockInfo> Blocks = new();
-    /// <summary>"[M1]", "[M2]" ... when the grid is tagged as a miner, otherwise null.</summary>
+    /// <summary>"[M1]", "[M2]" ...; null if not tagged as a miner.</summary>
     public string MinerTag;
 }
 
@@ -36,7 +36,6 @@ internal sealed class ShipScan
     public readonly List<DockLink> Links = new();
     public readonly List<(GridInfo Grid, string TaggedBy)> Mothers = new();
 
-    /// <summary>Tagged miners, docked or not, ordered by tag.</summary>
     public IEnumerable<GridInfo> Miners => Grids.Where(g => g.MinerTag != null).OrderBy(g => g.MinerTag, StringComparer.Ordinal);
 
     public static ShipScan Build(Session session)

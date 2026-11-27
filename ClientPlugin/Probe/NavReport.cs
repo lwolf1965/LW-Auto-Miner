@@ -16,8 +16,8 @@ using ClientPlugin.Flight;
 namespace ClientPlugin.Probe;
 
 /// <summary>
-/// Read-only navigation numbers for one miner: place relative to the mother ship, mother connectors, detected ores
-/// and the antenna link. Directions are in ship axes (right / up / forward of the grid they are measured from).
+/// Read only: one miner's place relative to the mother ship, her connectors, ores and antenna link. Directions are in
+/// ship axes (right / up / forward).
 /// </summary>
 internal static class NavReport
 {
@@ -121,7 +121,7 @@ internal static class NavReport
              $"gameLinkMotherToMiner={connections.IsConnected(mother.Grid.Entity, miner.Grid.Entity)}");
     }
 
-    /// <summary>To compare with the game's ship marker, which points at the mother ship's antenna (Lone).</summary>
+    /// <summary>To compare with the game's ship marker, which points at the mother ship's antenna.</summary>
     private static void AntennaDistances(GridInfo mother, WorldTransform minerPose, Vector3D centre)
     {
         foreach (var block in mother.Blocks.Where(b => b.Entity.TryGet<AntennaComponent>() != null))
@@ -140,7 +140,6 @@ internal static class NavReport
         return pose.Position + (Vector3D)Vector3.Transform(local, pose.Orientation);
     }
 
-    /// <summary>A world offset as distance plus right / up / forward parts of the given ship.</summary>
     private static string Describe(WorldTransform frame, Vector3D offset)
     {
         var local = Vector3.Transform((Vector3)offset, Quaternion.Inverse(frame.Orientation));

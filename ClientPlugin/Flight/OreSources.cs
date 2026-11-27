@@ -8,17 +8,14 @@ using Keen.VRage.Voxels.Components;
 
 namespace ClientPlugin.Flight;
 
-/// <summary>A deposit marker and the detector that reports it.</summary>
 internal readonly record struct OreFinding(VoxelMaterialDeposit Deposit, string Source, bool FromMother);
 
 /// <summary>
-/// The ore findings a miner can use: its own detectors, and the mother ship's detectors that are shared. "Shared" is
-/// the rule the game uses for the player's HUD away from the mother ship (read in the game code): the detector's
-/// broadcast switch is on and its grid has an antenna. That rule has no antenna range check.
+/// Findings of the miner's own detectors and of the mother ship's shared ones. "Shared" is the game's rule for the HUD
+/// away from the mother ship: broadcast on and an antenna on the grid, with no range check.
 /// </summary>
 internal static class OreSources
 {
-    /// <summary>The detector block's broadcast switch is on.</summary>
     public static bool Broadcasts(BlockInfo block) => block.Entity.Data.Has<OreDetectorBroadcastTag>();
 
     public static bool HasAntenna(GridInfo grid) => grid.Blocks.Any(b => b.Entity.TryGet<AntennaComponent>() != null);

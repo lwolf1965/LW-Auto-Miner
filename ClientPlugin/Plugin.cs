@@ -2,6 +2,7 @@ using System;
 using System.Reflection;
 using ClientPlugin.Flight;
 using ClientPlugin.Probe;
+using ClientPlugin.Record;
 using HarmonyLib;
 using Keen.VRage.Core.Plugins;
 
@@ -20,9 +21,12 @@ public class Plugin : IPlugin
 
     public Plugin()
     {
-        ProbeLog.Open(GetConfigPath?.Invoke(Name, null));
+        var dataDir = GetConfigPath?.Invoke(Name, null); // the plugin's own data folder, from Pulsar
+        ProbeLog.Open(dataDir);
         ProbeLog.Info($"Loaded {Name} {Version} (probe and flight test 1). {BuildInfo()}");
-        FlightLog.Open(GetConfigPath?.Invoke(Name, null));
+        FlightLog.Open(dataDir);
+        ManualRecorder.Open(dataDir);
+        MotherLog.Open(dataDir);
         FlightLog.Info($"{Name} {Version}. {BuildInfo()}");
         try
         {

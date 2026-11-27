@@ -1,0 +1,85 @@
+using Keen.VRage.Library.Mathematics;
+
+namespace ClientPlugin.Flight;
+
+/// <summary>
+/// The last stretch into the dock, asking to connect near the end. If that does not connect, the game's own connector
+/// pull (its parking magnet) is asked after a short wait.
+/// </summary>
+internal sealed class DockState : IFlightState
+{
+    private readonly FlightContext context;
+    private StraightLeg leg;
+    private ProgressWatch progress;
+    private double captureSeconds;
+    private bool capturing, magnet;
+
+    public DockState(FlightContext context) => this.context = context;
+
+    public string Status => FlightText.Docking;
+
+    public StatusLight Light => StatusLights.Return;
+
+    public void Resumed() => leg?.Resumed();
+
+    public StateOutcome Enter()
+    {
+        var way = (Vector3)(context.HomePlace().Pivot - context.PivotNow());
+        var length = way.Length();
+        FlightLog.Info($"{context.Tag} DOCK final stretch {length:0.000} m. {context.DescribeDocking()}");
+        if (length <= FlightLimits.ArriveDistance) return BeginCapture();
+        leg = new StraightLeg(context.Tag, context.Input, context.DockCheck(), -context.Plan.Axis, way / length,
+            MiningScenario.Docking(length), rockStandOff: null);
+        progress = new ProgressWatch(FlightLimits.ProgressDistance, FlightLimits.NoProgressSeconds);
+        return leg.TryBegin() ? StateOutcome.Running : StateOutcome.Fail(StopReason.NoThrust);
+    }
+
+    public StateOutcome Tick(double dt)
+    {
+        if (context.DockedOnMother) return Connected();
+        if (capturing) return Capture(dt);
+
+        var left = leg.Length - leg.Along;
+        if (left <= MiningScenario.ConnectTryDistance) context.Plan.Connector.RequestConnect();
+        if (!leg.Braking && progress.Stalled(leg.Along, dt))
+        {
+            if (left > MiningScenario.ConnectTryDistance)
+                return StateOutcome.Fail(StopReason.DockingFailed);
+            leg.EndHere($"no progress for {FlightLimits.NoProgressSeconds:0} s, {left:0.000} m before the dock point");
+        }
+        var step = leg.Tick(dt, context.MotherSpeed);
+        return step.Arrived ? BeginCapture() : StateOutcome.From(step);
+    }
+
+    private StateOutcome BeginCapture()
+    {
+        capturing = true;
+        context.Input.Write(Vector3.Zero);
+        FlightLog.Info($"{context.Tag} DOCK at the dock point, not connected yet. {context.DescribeDocking()}");
+        return StateOutcome.Running;
+    }
+
+    private StateOutcome Capture(double dt)
+    {
+        captureSeconds += dt;
+        context.Plan.Connector.RequestConnect();
+        if (!magnet && captureSeconds >= MiningScenario.MagnetAfter)
+        {
+            magnet = true;
+            var started = context.Magnet(true);
+            FlightLog.Info($"{context.Tag} DOCK asking the game's connector pull: {(started ? "asked" : "the connector has none")}. " +
+                           context.DescribeDocking());
+        }
+        if (captureSeconds < MiningScenario.CaptureSeconds) return StateOutcome.Running;
+        if (magnet) context.Magnet(false);
+        FlightLog.Warn($"{context.Tag} DOCK failed. {context.DescribeDocking()}");
+        return StateOutcome.Fail(StopReason.DockingFailed);
+    }
+
+    private StateOutcome Connected()
+    {
+        context.Input.Write(Vector3.Zero);
+        FlightLog.Info($"{context.Tag} DOCKED{(magnet ? " after asking the connector pull" : "")}. {context.DescribeDocking()}");
+        return StateOutcome.Completed;
+    }
+}

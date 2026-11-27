@@ -13,8 +13,8 @@ using Keen.VRage.Core.Game.Systems;
 namespace ClientPlugin.Flight;
 
 /// <summary>
-/// Connects the dialog and the keys with the flights. The dialog only queues commands and reads
-/// <see cref="Rows"/>; all game access happens in <see cref="OnUpdate"/> on the server update thread.
+/// Connects the dialog and keys with the flights. The dialog only queues commands and reads <see cref="Rows"/>; all
+/// game access happens in <see cref="OnUpdate"/>, on the server update thread.
 /// </summary>
 internal static class FlightControl
 {
@@ -34,6 +34,7 @@ internal static class FlightControl
     private static WeakReference<Session> current;
     private static MinerFlight flight;
     private static long lastStep, nextRows;
+    private static readonly CostMeter scanCost = new(), rowCost = new();
     /// <summary>The last result per miner tag, shown until that miner is docked again or started again.</summary>
     private static readonly Dictionary<string, (string Text, bool LeftDock)> Results = new();
 
@@ -44,7 +45,10 @@ internal static class FlightControl
     public static void RequestStopAll() => Commands.Enqueue(new StopAllCommand());
     public static void RequestEmergencyStop() => Interlocked.Exchange(ref emergency, 1);
 
-    /// <summary>The dialog calls this while open, so that rows are only built when someone looks.</summary>
+    /// <summary>Server update thread only.</summary>
+    public static bool IsAtRock(CubeGridComponent grid) => flight is { AtRock: true } && flight.Grid == grid;
+
+    /// <summary>Called by the open dialog, so that rows are built only when someone looks.</summary>
     public static void KeepRowsFresh() => Interlocked.Exchange(ref lastViewRequest, Stopwatch.GetTimestamp());
 
     public static void OnUpdate(Session session, bool updateLifetime)
@@ -80,7 +84,7 @@ internal static class FlightControl
                 Commands.Clear();
                 flight?.Finish(StopReason.Emergency);
             }
-            if (world.IsSaving) flight?.Finish(StopReason.WorldSaving);
+            if (world.IsSaving) flight?.Hold();
 
             var now = Stopwatch.GetTimestamp();
             var dt = Math.Min(MaxStepSeconds, (now - lastStep) / (double)Stopwatch.Frequency);
@@ -92,14 +96,23 @@ internal static class FlightControl
             var rowsDue = viewed && now >= nextRows;
             if (Commands.IsEmpty && flight is not { Active: true } && !rowsDue) return;
 
+            var scanStart = Stopwatch.GetTimestamp();
             var scan = ShipScan.Build(session);
+            if (flight is { Active: true }) scanCost.Add(Stopwatch.GetElapsedTime(scanStart));
             RunCommands(session, scan, paused || world.IsSaving);
-            if (!paused && !world.IsSaving) flight?.Tick(dt, scan);
-            CollectResult(scan);
-            if (rowsDue || flight != null)
+            if (!paused && !world.IsSaving)
             {
-                nextRows = now + (long)(RowSeconds * Stopwatch.Frequency);
+                flight?.Continue();
+                flight?.Tick(dt, scan);
+            }
+            CollectResult(scan);
+            // While the dialog is open a flight updates it on every step; else twice a second is enough.
+            if (rowsDue || viewed && flight != null)
+            {
+                nextRows = now + (long)(RowSeconds * Stopwatch.Frequency); // first: a failure must not retry every step
+                var rowsStart = Stopwatch.GetTimestamp();
                 Volatile.Write(ref rows, BuildRows(scan));
+                if (flight != null) rowCost.Add(Stopwatch.GetElapsedTime(rowsStart));
             }
         }
         catch (Exception e)
@@ -116,10 +129,10 @@ internal static class FlightControl
             switch (command)
             {
                 case StopAllCommand:
-                    flight?.Finish(StopReason.StopButton);
+                    flight?.Recall();
                     break;
                 case StopCommand stop when flight?.Tag == stop.Tag:
-                    flight.Finish(StopReason.StopButton);
+                    flight.Recall();
                     break;
                 case StartCommand start when !cannotStart && flight is not { Active: true }:
                     Start(session, scan, start);
@@ -135,10 +148,10 @@ internal static class FlightControl
     {
         var miner = scan.Miners.FirstOrDefault(m => m.MinerTag == command.Tag);
         if (miner == null) return;
-        var plan = Preflight.Check(scan, miner, ProbeEngine.Ore, out var problem);
+        var plan = Preflight.Check(scan, miner, ProbeEngine.Ore, out var refusal);
         if (plan == null)
         {
-            FlightLog.Info($"Start of {command.Tag} refused: {problem}");
+            FlightLog.Info($"Start of {command.Tag} refused: {FlightText.Refused(refusal)}");
             return;
         }
         var target = OreTargets.Nearest(scan, miner, ProbeEngine.Ore, command.Ore, ShipAccess.BoxCentre(miner.Grid));
@@ -148,6 +161,8 @@ internal static class FlightControl
             return;
         }
         Results.Remove(command.Tag);
+        scanCost.Reset();
+        rowCost.Reset();
         flight = new MinerFlight(session, plan, marker);
         flight.Start(); // an exception here goes to OnUpdate, which finishes the flight
     }
@@ -156,7 +171,9 @@ internal static class FlightControl
     {
         if (flight is { Active: false })
         {
-            Results[flight.Tag] = (flight.Status, false);
+            FlightLog.Info($"{flight.Tag} COST on the game thread during the flight: ship scan {scanCost.Describe()}; " +
+                           $"dialog rows {rowCost.Describe()}");
+            if (flight.KeepResult) Results[flight.Tag] = (flight.Status, false);
             flight = null;
             nextRows = 0;
         }
@@ -175,16 +192,17 @@ internal static class FlightControl
         var list = new List<MinerRow>();
         foreach (var miner in scan.Miners)
         {
-            var plan = Preflight.Check(scan, miner, ProbeEngine.Ore, out var problem);
+            var plan = Preflight.Check(scan, miner, ProbeEngine.Ore, out var refusal);
             var flying = flight is { Active: true } && flight.Grid == miner.Grid;
             var status = flying ? flight.Status
                 : Results.TryGetValue(miner.MinerTag, out var result) ? result.Text
                 : plan != null ? FlightText.Ready
-                : problem;
+                : FlightText.Refused(refusal);
             var load = ShipAccess.ReadCargoLoad(miner);
             list.Add(new MinerRow(miner.MinerTag, miner.Name, status,
                 MinerRows.Battery(miner), MinerRows.Hydrogen(miner), MinerRows.Cargo(load), load.OverMax,
-                MinerRows.Ores(scan, miner, ProbeEngine.Ore), CanStart: plan != null && flight is not { Active: true }));
+                MinerRows.Ores(scan, miner, ProbeEngine.Ore), CanStart: plan != null && flight is not { Active: true },
+                MiningOre: flying ? flight.Ore : null));
         }
         return list;
     }

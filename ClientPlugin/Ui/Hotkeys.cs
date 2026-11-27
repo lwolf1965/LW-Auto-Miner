@@ -11,8 +11,8 @@ using Keen.VRage.Library.Utils;
 namespace ClientPlugin.Ui;
 
 /// <summary>
-/// Reads the keyboard device directly, so the stop key does not depend on which screen has the input focus.
-/// Stop key (see <see cref="KeySettings"/>) = stop all miners. Alt+Insert = open the dialog. Polled once per server update.
+/// Reads the keyboard device directly, so the stop key does not depend on input focus. Stop key (<see
+/// cref="KeySettings"/>) stops all miners; Alt+Insert opens the dialog.
 /// </summary>
 internal static class Hotkeys
 {

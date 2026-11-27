@@ -8,8 +8,8 @@ using Keen.VRage.DCS.Components;
 namespace ClientPlugin.Probe;
 
 /// <summary>
-/// Scans every 10 s on the in-process game server (single player / self-hosted).
-/// A full report is written when the ship layout or docking changes, and at least every 60 s.
+/// Scans every 10 s on the in-process game server. A full report follows a change of layout or docking, and at least
+/// every 60 s.
 /// </summary>
 internal static class ProbeEngine
 {
@@ -20,14 +20,13 @@ internal static class ProbeEngine
     public static Entity Host;
 
     private static WeakReference<Session> current;
-    private static OreProbe ore = new();
-    /// <summary>Ore detector subscriptions of the current world.</summary>
-    public static OreProbe Ore => ore;
+    public static OreProbe Ore { get; private set; } = new();
     private static DetectionWatch detection = new();
     private static long nextScan, nextReport;
     private static string lastLayout;
     private static int reportNumber;
     private static bool stopped, remoteWarned;
+    private static ShipScan lastScan;
 
     public static void OnUpdate(Session session, bool updateLifetime)
     {
@@ -55,14 +54,18 @@ internal static class ProbeEngine
             if (current == null || !current.TryGetTarget(out var known) || !ReferenceEquals(known, session))
             {
                 current = new WeakReference<Session>(session);
-                ore = new OreProbe(); // old subscriptions belong to the previous world's entities
+                Ore = new OreProbe(); // old subscriptions belong to the previous world's entities
                 detection = new DetectionWatch();
                 lastLayout = null;
+                lastScan = null;
+                MotherLog.Reset();
                 reportNumber = 0;
                 stopped = false;
                 nextScan = Stopwatch.GetTimestamp() + Ticks(ScanSeconds); // let the world settle first
                 ProbeLog.Info("World loaded. First scan in 10 s.");
             }
+
+            MotherLog.OnUpdate(session, lastScan); // its own errors never stop the probe
 
             var now = Stopwatch.GetTimestamp();
             if (stopped || now < nextScan) return;
@@ -72,8 +75,8 @@ internal static class ProbeEngine
                 throw new InvalidOperationException("Session.Update ran outside the DCS thread");
 
             var watch = Stopwatch.StartNew();
-            var scan = ShipScan.Build(session);
-            ore.Attach(scan);
+            var scan = lastScan = ShipScan.Build(session);
+            Ore.Attach(scan);
             detection.Update(session, scan); // logs on change, between full reports too
 
             var layout = scan.Layout();
@@ -81,7 +84,8 @@ internal static class ProbeEngine
             var reason = layout == lastLayout ? "periodic" : lastLayout == null ? "first scan" : "layout or docking changed";
             lastLayout = layout;
             nextReport = now + Ticks(ReportSeconds);
-            ShipReport.Write(session, scan, ore, detection, ++reportNumber, reason);
+            // On its own: the flight needs the ore subscriptions above even if the report fails.
+            ProbeLog.Try("report", () => ShipReport.Write(session, scan, Ore, detection, ++reportNumber, reason));
             ProbeLog.Info($"=== end of report {reportNumber} ({watch.Elapsed.TotalMilliseconds:0.0} ms)");
         }
         catch (Exception e)
