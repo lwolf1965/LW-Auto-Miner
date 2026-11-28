@@ -110,7 +110,7 @@ public static class StateTests
         Assert.Equal(trip + " Undock " + trip + " Done", Run(scripts, out _));
     }
 
-    public static void StopSendsTheMinerHome()
+    public static void DockSendsTheMinerHome()
     {
         foreach (var early in new[] { FlightState.Turn, FlightState.Approach })
             Assert.Equal(FlightState.FindWayHome, Transitions.Next(early, FlightSignal.Recall));
@@ -118,6 +118,51 @@ public static class StateTests
         Assert.Equal(FlightState.Done, Transitions.Next(FlightState.WaitUnload, FlightSignal.Completed));
         foreach (var home in new[] { FlightState.HomeTurn, FlightState.FlyHome, FlightState.Dock, FlightState.WaitUnload })
             Assert.False(Transitions.IsAtRock(home), home + " is away from the rock");
+    }
+
+    public static void AMovingMotherShipOnTheWayHomeStartsTheWayHomeAgain()
+    {
+        var wayHome = new[] { FlightState.HomeTurn, FlightState.FlyHome, FlightState.HomeAlign, FlightState.LineUp, FlightState.Dock };
+        foreach (var state in wayHome)
+        {
+            Assert.Equal(FlightState.FindWayHome, Transitions.Next(state, FlightSignal.MotherMoved), state.ToString());
+
+            var abandoned = new List<FlightState>();
+            var machine = new FlightMachine(s => new Left(s, abandoned));
+            machine.Start(state);
+            var outcome = machine.Interrupt(FlightSignal.MotherMoved);
+            Assert.Equal(FlightState.FindWayHome, machine.State, state.ToString());
+            Assert.Equal(StopReason.None, outcome.Failure);
+            Assert.Equal(state.ToString(), string.Join(" ", abandoned), "only the state that was left");
+        }
+    }
+
+    public static void AFlightThatEndsUndoesOnlyTheCurrentState()
+    {
+        var abandoned = new List<FlightState>();
+        var machine = new FlightMachine(s => new Left(s, abandoned));
+        machine.Start(FlightState.Dock);
+        machine.Abandon();
+        Assert.Equal("Dock", string.Join(" ", abandoned));
+
+        abandoned.Clear();
+        var done = new FlightMachine(s => new Left(s, abandoned));
+        done.Start(FlightState.Done);
+        done.Abandon();
+        Assert.Equal(0, abandoned.Count, "nothing is left on after Done");
+    }
+
+    /// <summary>A state that stays, and notes that it was left before it was over.</summary>
+    private sealed class Left : IFlightState
+    {
+        private readonly FlightState state;
+        private readonly List<FlightState> abandoned;
+        public Left(FlightState state, List<FlightState> abandoned) => (this.state, this.abandoned) = (state, abandoned);
+        public string Status => state.ToString();
+        public StatusLight Light => null;
+        public StateOutcome Enter() => StateOutcome.Running;
+        public StateOutcome Tick(double dt) => StateOutcome.Running;
+        public void Abandon() => abandoned.Add(state);
     }
 
     public static void AFailureStopsInAnyState()

@@ -47,14 +47,17 @@ public static class ContactTests
 
     public static void TheOreDropdownShowsTheMinedOreThenTheLastPickThenTheFirst()
     {
-        var detected = new[] { "CobaltOre", "CopperOre", "IceOre" };
+        OreName Ore(string key) => new(key, key.Replace("Ore", ""));
+        var detected = new[] { Ore("CobaltOre"), Ore("CopperOre"), Ore("IceOre") };
         Assert.Equal(0, OreChoice.For(detected, null, null).Index, "first");
         Assert.Equal(1, OreChoice.For(detected, null, "CopperOre").Index, "picked");
-        Assert.Equal(2, OreChoice.For(detected, "IceOre", "CopperOre").Index, "mined wins");
+        Assert.Equal(2, OreChoice.For(detected, new OreName("IceOre", "other label"), "CopperOre").Index, "mined wins");
+        Assert.Equal(3, OreChoice.For(detected, new OreName("IceOre", "other label"), null).Items.Count, "found by its key");
         Assert.Equal(0, OreChoice.For(detected, null, "GoldOre").Index, "picked ore not detected");
-        var gone = OreChoice.For(detected, "GoldOre", null);
-        Assert.Equal("GoldOre", gone.Items[gone.Index], "mined ore not detected any more");
-        var empty = OreChoice.For(Array.Empty<string>(), null, "IceOre");
+        var gone = OreChoice.For(detected, Ore("GoldOre"), null);
+        Assert.Equal("GoldOre", gone.Items[gone.Index].Key, "mined ore not detected any more");
+        Assert.Equal("Gold", gone.Items[gone.Index].ToString(), "the dropdown shows the label");
+        var empty = OreChoice.For(Array.Empty<OreName>(), null, "IceOre");
         Assert.Equal(OreChoice.None, empty.Items[empty.Index], "nothing detected");
     }
 }

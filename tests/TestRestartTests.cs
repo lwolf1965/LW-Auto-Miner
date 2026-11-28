@@ -40,7 +40,7 @@ public static class TestRestartTests
     {
         Assert.True(TestRestartRule.Repeats(true, false, false), "normal");
         Assert.False(TestRestartRule.Repeats(false, false, false), "no rock, never drilled");
-        Assert.False(TestRestartRule.Repeats(true, true, false), "stop");
+        Assert.False(TestRestartRule.Repeats(true, true, false), "dock");
         Assert.False(TestRestartRule.Repeats(true, false, true), "stuck");
         var rule = new TestRestartRule();
         rule.Ready(Load(0), true, 0.5);

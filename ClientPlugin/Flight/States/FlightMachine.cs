@@ -17,6 +17,9 @@ internal interface IFlightState
 
     /// <summary>After a world save: the ship may have stopped.</summary>
     void Resumed() { }
+
+    /// <summary>The state is left before it is over: undo what would stay on.</summary>
+    void Abandon() { }
 }
 
 /// <summary>
@@ -47,6 +50,20 @@ internal sealed class FlightMachine
     }
 
     public StateOutcome Start(FlightState first) => Follow(Enter(first));
+
+    /// <summary>Something outside the state ends it.</summary>
+    public StateOutcome Interrupt(FlightSignal signal)
+    {
+        if (State == FlightState.Done) return StateOutcome.Completed;
+        Abandon();
+        return Follow(StateOutcome.Raise(signal));
+    }
+
+    /// <summary>The state is left before it is over, also when the whole flight ends.</summary>
+    public void Abandon()
+    {
+        if (State != FlightState.Done) current?.Abandon();
+    }
 
     public StateOutcome Tick(double dt) => State == FlightState.Done ? StateOutcome.Completed : Follow(current.Tick(dt));
 

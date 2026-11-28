@@ -21,6 +21,7 @@ internal sealed class MinerFlight
     private readonly FlightMachine machine;
     private double flightSeconds;
     private string endStatus;
+    private StatusTone endTone;
     private bool held;
     private StatusLight shownLight;
     private readonly ClearanceLog room = new();
@@ -35,8 +36,14 @@ internal sealed class MinerFlight
     public string Tag => context.Tag;
     public CubeGridComponent Grid => context.Grid;
     public bool Active => endStatus == null;
-    public string Ore => context.Target.Ore;
+    public OreName Ore => context.Target.Name;
     public string Status => endStatus ?? machine.Status ?? FlightText.Undocking;
+    public StatusTone Tone => Active ? StatusLights.ToneOf(machine.Light) : endTone;
+
+    /// <summary>
+    /// Whether a Dock press still changes something. Also on the way home: it cancels the next trip.
+    /// </summary>
+    public bool CanDock => Active && !context.Recalled;
 
     /// <summary>The part of the run in or at the rock: the recorder keeps recording all through it.</summary>
     public bool AtRock => Active && Transitions.IsAtRock(machine.State);
@@ -96,7 +103,6 @@ internal sealed class MinerFlight
         if (machine.State != FlightState.WaitUnload)
         {
             if (ShipAccess.HasPilot(miner)) { Finish(StopReason.PilotInCockpit); return; }
-            if (!mayMove && motherSpeed > FlightLimits.MaxMotherSpeed) { Finish(StopReason.MotherMoved); return; }
             if (ShipAccess.SteeringModeActive(Grid)) { Finish(StopReason.SteeringModeActive); return; }
             if (!ShipAccess.DampenersOn(Grid)) { Finish(StopReason.DampenersOff); return; }
             if (!ShipAccess.HasWorkingGyro(miner)) { Finish(StopReason.GyroLost); return; }
@@ -108,19 +114,38 @@ internal sealed class MinerFlight
         context.MotherSeen = mother != null;
         context.RealMotherSpeed = motherSpeed;
         context.MotherSpeed = mayMove ? 0 : motherSpeed;
+        // A connection that is already made counts: then she may move.
+        if (!mayMove && motherSpeed > FlightLimits.MaxMotherSpeed &&
+            !(machine.State == FlightState.Dock && context.DockedOnMother))
+        {
+            FlightLog.Info($"{Tag} WAYHOME mother moves at {motherSpeed:0.000} m/s in {machine.State}: back to Find way home");
+            Follow(machine.Interrupt(FlightSignal.MotherMoved));
+            return;
+        }
         if (Transitions.IsAtRock(machine.State)) room.Tick(context, machine.State.ToString(), dt);
         Follow(machine.Tick(dt));
     }
 
     /// <summary>
-    /// The player's Stop: the miner goes home and the flight ends there. The states see the flag and cut short what
-    /// they do. The emergency stop is <see cref="Finish"/>.
+    /// The player's Dock: the miner goes home, docks and the flight ends there, with no next trip. The states see the
+    /// flag and cut short what they do.
     /// </summary>
     public void Recall()
     {
-        if (!Active || context.Recalled) return;
+        if (!CanDock) return;
         context.Recalled = true;
-        FlightLog.Info($"{Tag} RECALL stop pressed in state {machine.State}: going home");
+        FlightLog.Info($"{Tag} RECALL dock pressed in state {machine.State}: going home");
+    }
+
+    /// <summary>
+    /// The player's Stop: the flight ends at once and the miner stays where it is. The emergency stop key does the same
+    /// to every flight.
+    /// </summary>
+    public void Stop()
+    {
+        if (!Active) return;
+        FlightLog.Info($"{Tag} STOP pressed in state {machine.State}");
+        Finish(StopReason.StopButton);
     }
 
     /// <summary>False when the last status says nothing any more: the miner was taken from the dock.</summary>
@@ -204,10 +229,25 @@ internal sealed class MinerFlight
         if (!Active) return;
         var released = ReleaseControls(Grid, Tag);
         context.Drill?.Drills.Stop();
-        endStatus = reason == StopReason.None ? FlightText.Done : FlightText.Stopped(reason, detail);
+        if (reason != StopReason.WorldClosing) AbandonState();
+        endStatus = reason == StopReason.None ? FlightText.DoneAfter(context.DoneReason) : FlightText.Stopped(reason, detail);
+        endTone = StatusLights.ToneOf(StatusLights.ForEnd(reason));
         if (reason != StopReason.WorldClosing) ShowLight(StatusLights.ForEnd(reason));
         FlightLog.Info($"END {Tag}: {Status} (flight {flightSeconds:0.0} s, input released={released}, " +
                        $"input differences={context.Input.Differences})");
+    }
+
+    /// <summary>Undoes what the state would leave on, as the connector pull of a docking that is not done.</summary>
+    private void AbandonState()
+    {
+        try
+        {
+            machine.Abandon();
+        }
+        catch (Exception e)
+        {
+            FlightLog.Error($"{Tag} could not undo state {machine.State}: {e}");
+        }
     }
 
     /// <summary>Each step on its own, so one failure cannot skip the other.</summary>

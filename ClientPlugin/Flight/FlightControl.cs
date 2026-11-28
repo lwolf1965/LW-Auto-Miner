@@ -20,6 +20,8 @@ internal static class FlightControl
 {
     private abstract record Command;
     private sealed record StartCommand(string Tag, string Ore) : Command;
+    private sealed record DockCommand(string Tag) : Command;
+    private sealed record DockAllCommand : Command;
     private sealed record StopCommand(string Tag) : Command;
     private sealed record StopAllCommand : Command;
 
@@ -28,7 +30,7 @@ internal static class FlightControl
 
     private static readonly ConcurrentQueue<Command> Commands = new();
     private static int emergency;
-    private static IReadOnlyList<MinerRow> rows = Array.Empty<MinerRow>();
+    private static IReadOnlyList<MinerRow> rows;
     private static long lastViewRequest;
 
     private static WeakReference<Session> current;
@@ -36,11 +38,19 @@ internal static class FlightControl
     private static long lastStep, nextRows;
     private static readonly CostMeter scanCost = new(), rowCost = new();
     /// <summary>The last result per miner tag, shown until that miner is docked again or started again.</summary>
-    private static readonly Dictionary<string, (string Text, bool LeftDock)> Results = new();
+    private static readonly Dictionary<string, (string Text, StatusTone Tone, bool LeftDock)> Results = new();
+    private static volatile bool canDockAny, canStopAny;
 
+    /// <summary>Null until rows are built for this world; empty when no grid has a miner tag.</summary>
     public static IReadOnlyList<MinerRow> Rows => Volatile.Read(ref rows);
+    /// <summary>Whether Dock all changes something. As fresh as <see cref="Rows"/>.</summary>
+    public static bool CanDockAny => canDockAny;
+    /// <summary>Whether Stop all changes something. As fresh as <see cref="Rows"/>.</summary>
+    public static bool CanStopAny => canStopAny;
 
     public static void RequestStart(string tag, string ore) => Commands.Enqueue(new StartCommand(tag, ore));
+    public static void RequestDock(string tag) => Commands.Enqueue(new DockCommand(tag));
+    public static void RequestDockAll() => Commands.Enqueue(new DockAllCommand());
     public static void RequestStop(string tag) => Commands.Enqueue(new StopCommand(tag));
     public static void RequestStopAll() => Commands.Enqueue(new StopAllCommand());
     public static void RequestEmergencyStop() => Interlocked.Exchange(ref emergency, 1);
@@ -112,6 +122,8 @@ internal static class FlightControl
                 nextRows = now + (long)(RowSeconds * Stopwatch.Frequency); // first: a failure must not retry every step
                 var rowsStart = Stopwatch.GetTimestamp();
                 Volatile.Write(ref rows, BuildRows(scan));
+                canDockAny = flight is { CanDock: true };
+                canStopAny = flight is { Active: true };
                 if (flight != null) rowCost.Add(Stopwatch.GetElapsedTime(rowsStart));
             }
         }
@@ -128,11 +140,17 @@ internal static class FlightControl
         {
             switch (command)
             {
-                case StopAllCommand:
+                case DockAllCommand:
                     flight?.Recall();
                     break;
-                case StopCommand stop when flight?.Tag == stop.Tag:
+                case DockCommand dock when flight?.Tag == dock.Tag:
                     flight.Recall();
+                    break;
+                case StopAllCommand:
+                    flight?.Stop();
+                    break;
+                case StopCommand stop when flight?.Tag == stop.Tag:
+                    flight.Stop();
                     break;
                 case StartCommand start when !cannotStart && flight is not { Active: true }:
                     Start(session, scan, start);
@@ -173,7 +191,7 @@ internal static class FlightControl
         {
             FlightLog.Info($"{flight.Tag} COST on the game thread during the flight: ship scan {scanCost.Describe()}; " +
                            $"dialog rows {rowCost.Describe()}");
-            if (flight.KeepResult) Results[flight.Tag] = (flight.Status, false);
+            if (flight.KeepResult) Results[flight.Tag] = (flight.Status, flight.Tone, false);
             flight = null;
             nextRows = 0;
         }
@@ -181,8 +199,8 @@ internal static class FlightControl
         {
             var miner = scan.Miners.FirstOrDefault(m => m.MinerTag == tag);
             var docked = miner != null && scan.Links.Any(l => l.Grid == miner);
-            var (text, leftDock) = Results[tag];
-            if (!docked) Results[tag] = (text, true);
+            var (text, tone, leftDock) = Results[tag];
+            if (!docked) Results[tag] = (text, tone, true);
             else if (leftDock) Results.Remove(tag);
         }
     }
@@ -194,15 +212,17 @@ internal static class FlightControl
         {
             var plan = Preflight.Check(scan, miner, ProbeEngine.Ore, out var refusal);
             var flying = flight is { Active: true } && flight.Grid == miner.Grid;
-            var status = flying ? flight.Status
-                : Results.TryGetValue(miner.MinerTag, out var result) ? result.Text
-                : plan != null ? FlightText.Ready
-                : FlightText.Refused(refusal);
+            var (status, tone) = flying ? (flight.Status, flight.Tone)
+                : Results.TryGetValue(miner.MinerTag, out var result) ? (result.Text, result.Tone)
+                : plan != null ? (FlightText.Ready, StatusTone.Normal)
+                : (FlightText.Refused(refusal), refusal.Problem == StartProblem.CargoOverMaximum
+                    ? StatusTone.Waiting // its text is "Unload waiting"
+                    : StatusTone.Normal);
             var load = ShipAccess.ReadCargoLoad(miner);
-            list.Add(new MinerRow(miner.MinerTag, miner.Name, status,
+            list.Add(new MinerRow(miner.MinerTag, miner.Name, status, tone,
                 MinerRows.Battery(miner), MinerRows.Hydrogen(miner), MinerRows.Cargo(load), load.OverMax,
                 MinerRows.Ores(scan, miner, ProbeEngine.Ore), CanStart: plan != null && flight is not { Active: true },
-                MiningOre: flying ? flight.Ore : null));
+                CanDock: flying && flight.CanDock, CanStop: flying, MiningOre: flying ? flight.Ore : null));
         }
         return list;
     }
@@ -212,7 +232,8 @@ internal static class FlightControl
         flight = null;
         current = null;
         Results.Clear();
+        canDockAny = canStopAny = false;
         Commands.Clear();
-        Volatile.Write(ref rows, Array.Empty<MinerRow>());
+        Volatile.Write(ref rows, null);
     }
 }

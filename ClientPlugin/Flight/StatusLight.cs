@@ -3,6 +3,9 @@ namespace ClientPlugin.Flight;
 /// <summary>Colour in sRGB, as a colour picker shows it.</summary>
 internal sealed record StatusLight(string Name, bool On, byte Red = 0, byte Green = 0, byte Blue = 0);
 
+/// <summary>How the dialog colours a status text.</summary>
+internal enum StatusTone { Normal, Waiting, Failed }
+
 /// <summary>A colour belongs to a state and changes only with it: collect green, done off, failed red.</summary>
 internal static class StatusLights
 {
@@ -16,6 +19,10 @@ internal static class StatusLights
     public static readonly StatusLight Waiting = new("yellow", true, 255, 200, 0);
     public static readonly StatusLight Failed = new("red", true, 255, 0, 0);
     public static readonly StatusLight Off = new("off", false);
+
+    /// <summary>In the dialog only waiting and failed have a colour of their own.</summary>
+    public static StatusTone ToneOf(StatusLight look) =>
+        look == Waiting ? StatusTone.Waiting : look == Failed ? StatusTone.Failed : StatusTone.Normal;
 
     /// <summary>Failed means the miner had to abort; the player's own stop is not a failure.</summary>
     public static StatusLight ForEnd(StopReason reason) =>

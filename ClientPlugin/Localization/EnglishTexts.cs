@@ -10,9 +10,12 @@ internal sealed class EnglishTexts : UiTexts
     public override string CargoColumn => "Cargo";
     public override string OreColumn => "Ore";
     public override string StartButton => "Start";
+    public override string DockButton => "Dock";
     public override string StopButton => "Stop";
+    public override string DockAllButton => "Dock all";
     public override string StopAllButton => "Stop all";
     public override string CloseButton => "Close";
+    public override string NoMiners => "No tagged miners found";
     public override string Battery(string charge) => "Battery " + charge;
     public override string Hydrogen(string level) => "Hydrogen " + level;
     public override string Percent(double percent) => $"{percent:0}%";
@@ -24,7 +27,12 @@ internal sealed class EnglishTexts : UiTexts
     public override string Turning => "Turning";
     public override string Braking => "Braking";
     public override string Docking => "Docking";
+    public override string UnloadWaitingBecause(string why) => "Unload waiting: " + why;
     public override string Done => "Done, docked";
+    public override string DoneBecause(string why) => "Done, docked: " + why;
+    public override string Describe(DoneReason reason) => reason == DoneReason.NoRockAtMarker
+        ? "no rock at the marker"
+        : Describe(new StartRefusal(StartProblem.NoOreDetected));
     public override string FindWayHome => "Find way home";
     public override string FindWayHomeNoSignal => "Find way home: no signal";
     public override string FindWayHomeMotherMoving => "Find way home: mother moving";

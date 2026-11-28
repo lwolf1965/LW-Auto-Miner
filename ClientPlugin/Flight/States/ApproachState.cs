@@ -31,13 +31,14 @@ internal sealed class ApproachState : IFlightState
 
     public StateOutcome Tick(double dt)
     {
-        if (context.Recalled) leg.EndHere("stop button");
+        if (context.Recalled) leg.EndHere("dock button");
         var step = leg.Tick(dt, context.MotherSpeed);
         if (!step.Arrived) return StateOutcome.From(step);
         if (context.Recalled) return StateOutcome.Raise(FlightSignal.Recall);
         context.RockAhead = leg.RockAhead;
         if (context.RockAhead != null) return StateOutcome.Completed;
         FlightLog.Info($"{context.Tag} DRILL not started: the rays saw no rock on the way to the marker");
+        context.DoneReason = DoneReason.NoRockAtMarker;
         return StateOutcome.Raise(FlightSignal.NoRock);
     }
 }

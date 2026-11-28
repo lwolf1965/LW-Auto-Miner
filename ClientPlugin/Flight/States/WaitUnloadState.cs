@@ -20,10 +20,12 @@ internal sealed class WaitUnloadState : IFlightState
     private double checkAge = CheckInterval, emptySeconds, looseSeconds;
     private readonly TestRestartRule testRestart = new();
     private string shownContent, shownProblem;
+    private StartRefusal? blocked;
 
     public WaitUnloadState(FlightContext context) => this.context = context;
 
-    public string Status => FlightText.UnloadWaiting;
+    /// <summary>With the reason, once unloading is over and the next trip still cannot start.</summary>
+    public string Status => blocked is { } refusal ? FlightText.UnloadWaitingBecause(refusal) : FlightText.UnloadWaiting;
 
     public StatusLight Light => StatusLights.Waiting;
 
@@ -33,7 +35,7 @@ internal sealed class WaitUnloadState : IFlightState
         var repeat = MiningScenario.TestRestart
             ? TestRestartRule.Repeats(run != null, context.Recalled, run?.StuckText != null)
             : context.CargoFull && !context.Recalled && run?.StuckText == null;
-        FlightLog.Info($"{context.Tag} HOME trip over: cargoFull={context.CargoFull} stopPressed={context.Recalled} " +
+        FlightLog.Info($"{context.Tag} HOME trip over: cargoFull={context.CargoFull} dockPressed={context.Recalled} " +
                        $"stuck={run?.StuckText ?? "no"} testRestart={MiningScenario.TestRestart} " +
                        $"-> {(repeat ? "wait for unloading" : "finish")}");
         return repeat ? StateOutcome.Running : StateOutcome.Completed;
@@ -71,7 +73,9 @@ internal sealed class WaitUnloadState : IFlightState
         var ready = MiningScenario.TestRestart
             ? testRestart.Ready(load, looseSeconds == 0, step)
             : emptySeconds >= EmptySeconds;
-        return ready ? NextTrip() : StateOutcome.Running;
+        if (ready) return NextTrip();
+        blocked = null;
+        return StateOutcome.Running;
     }
 
     private StateOutcome NextTrip()
@@ -83,6 +87,7 @@ internal sealed class WaitUnloadState : IFlightState
             if (refusal.Problem == StartProblem.NoOreDetected) return NoOre(problem);
             if (problem != shownProblem) FlightLog.Info($"{context.Tag} WAIT ready, but cannot start: {problem}");
             shownProblem = problem;
+            blocked = refusal;
             return StateOutcome.Running;
         }
         var ore = context.Target.Ore;
@@ -96,6 +101,7 @@ internal sealed class WaitUnloadState : IFlightState
     private StateOutcome NoOre(string why)
     {
         FlightLog.Info($"{context.Tag} WAIT no next trip: {why}");
+        context.DoneReason = DoneReason.NoOre;
         return StateOutcome.Completed;
     }
 

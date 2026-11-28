@@ -22,6 +22,14 @@ internal sealed class DockState : IFlightState
 
     public void Resumed() => leg?.Resumed();
 
+    /// <summary>The connector pull must not stay on after a docking that is not done.</summary>
+    public void Abandon()
+    {
+        if (!magnet) return;
+        context.Magnet(false);
+        FlightLog.Info($"{context.Tag} DOCK connector pull switched off. {context.DescribeDocking()}");
+    }
+
     public StateOutcome Enter()
     {
         var way = (Vector3)(context.HomePlace().Pivot - context.PivotNow());
@@ -71,7 +79,6 @@ internal sealed class DockState : IFlightState
                            context.DescribeDocking());
         }
         if (captureSeconds < MiningScenario.CaptureSeconds) return StateOutcome.Running;
-        if (magnet) context.Magnet(false);
         FlightLog.Warn($"{context.Tag} DOCK failed. {context.DescribeDocking()}");
         return StateOutcome.Fail(StopReason.DockingFailed);
     }

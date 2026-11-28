@@ -61,7 +61,7 @@ internal sealed class NoseCircleState : IFlightState
         var depth = Run.Depth;
 
         string end = null;
-        if (context.Recalled) end = "stop button";
+        if (context.Recalled) end = "dock button";
         else if (depth >= Target) end = "target depth reached";
         else if (gap.Open(dt)) end = "open space ahead";
         else if (progress.Stalled(depth, dt)) end = $"no progress for {MiningScenario.CircleNoProgressSeconds:0} s";

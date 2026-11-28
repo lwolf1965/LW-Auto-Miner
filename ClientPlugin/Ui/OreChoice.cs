@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
+using ClientPlugin.Flight;
 using ClientPlugin.Localization;
 
 namespace ClientPlugin.Ui;
@@ -10,14 +11,15 @@ namespace ClientPlugin.Ui;
 /// </summary>
 internal static class OreChoice
 {
-    public const string None = UiTexts.NoValue;
+    public static readonly OreName None = new(UiTexts.NoValue, UiTexts.NoValue);
 
-    public static (IReadOnlyList<string> Items, int Index) For(IReadOnlyList<string> detected, string mining, string picked)
+    public static (IReadOnlyList<OreName> Items, int Index) For(IReadOnlyList<OreName> detected, OreName mining, string pickedKey)
     {
         var items = detected.ToList();
-        if (mining != null && !items.Contains(mining)) items.Add(mining);
+        if (mining != null && items.All(i => i.Key != mining.Key)) items.Add(mining);
         if (items.Count == 0) items.Add(None);
-        var index = items.IndexOf(mining ?? picked);
+        var key = mining?.Key ?? pickedKey;
+        var index = items.FindIndex(i => i.Key == key);
         return (items, index < 0 ? 0 : index);
     }
 }

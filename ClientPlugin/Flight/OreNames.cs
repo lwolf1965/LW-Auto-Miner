@@ -1,5 +1,11 @@
 namespace ClientPlugin.Flight;
 
+/// <summary>An ore as the code knows it (<c>Key</c>, the definition name) and as the player sees it.</summary>
+internal sealed record OreName(string Key, string Label)
+{
+    public override string ToString() => Label; // what the dropdown shows
+}
+
 /// <summary>The ore name inside a material's definition text (no game types).</summary>
 internal static class OreNames
 {

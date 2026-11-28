@@ -11,8 +11,8 @@ internal sealed class TestRestartRule
     private double? stillMass;
     private double still;
 
-    /// <summary>Normal: it drilled, was not stopped by the player and was not stuck.</summary>
-    public static bool Repeats(bool drilled, bool stopPressed, bool stuck) => drilled && !stopPressed && !stuck;
+    /// <summary>Normal: it drilled, was not called home by the player and was not stuck.</summary>
+    public static bool Repeats(bool drilled, bool dockPressed, bool stuck) => drilled && !dockPressed && !stuck;
 
     /// <summary>Whole tonnes, as the dialog shows them; null without a maximum.</summary>
     public static double? FreeTonnes(CargoLoad load) => load.MaxTonnes - load.Tonnes;

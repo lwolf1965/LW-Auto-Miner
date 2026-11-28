@@ -43,7 +43,7 @@ internal sealed class DepartState : IFlightState
 
     public StateOutcome Tick(double dt)
     {
-        if (context.Recalled) leg.EndHere("stop button");
+        if (context.Recalled) leg.EndHere("dock button");
         var step = leg.Tick(dt, context.MotherSpeed);
         return step.Arrived && context.Recalled ? StateOutcome.Raise(FlightSignal.Recall) : StateOutcome.From(step);
     }

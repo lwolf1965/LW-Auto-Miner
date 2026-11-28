@@ -1,4 +1,4 @@
-# LW Auto Miner (test build 0.1.0.3)
+﻿# LW Auto Miner (test build 0.1.0.3)
 
 Test build only. **It now controls a ship and its drills.** Use a creative test world. It does not search for ore yet,
 and it does not yet mine all the ore in the box (one straight line only).
@@ -61,7 +61,13 @@ turned the ship is turned back. In rock the heading is the drill start rotation;
 of the stretch. A stretch that begins turned may turn 3 degrees more than that.
 
 **Ore dropdown:** it shows the ore being mined during a flight, else the ore you picked last for that miner (kept
-until the game closes). If that ore is not detected, or you never picked one, it shows the first one.
+until the game closes). If that ore is not detected, or you never picked one, it shows the first one. The names are
+the game's own, as on the HUD markers (the flight log keeps the definition names). It is greyed during a flight and
+when no ore is detected.
+
+**Dialog:** with no tagged miner it says `No tagged miners found`. Columns grow with their widest text. The status is yellow while the miner waits (`Find way home`,
+`Unload waiting`) and red after a failed flight. **Dock** and **Dock all** are greyed with no flight, or after a Dock
+press. **Stop** and **Stop all** are greyed with no flight.
 6. `Backing out 8/52 m`: drills off, backwards to the saved drill start point, then turn back to the saved
    rotation (roll included). First slowly (0.5 m/s) to where collecting first began. There the miner turns to the
    drill start rotation (at most 10 s). If it is then at most 0.2 m off the line and turned at most 0.5 deg, it backs
@@ -69,14 +75,17 @@ until the game closes). If that ore is not detected, or you never picked one, it
    lined up, or blocked or at a limit on the fast part: slowly the rest of the way. Without collecting, it lines up
    where it is.
 
-**Find way home** (yellow light), once the miner is back at the drill start point, or when Stop or "no rock" sends
+**Find way home** (yellow light), once the miner is back at the drill start point, or when Dock or "no rock" sends
 it home before drilling: it stays where it is until it has the game's antenna link to the mother ship and she has been
 slower than 0.1 m/s for 5 s. Status `Find way home`, or `Find way home: no signal` / `Find way home: mother moving`.
 It keeps checking. Then it looks along the straight way to the point out from the dock: something in the way stops the
 flight there (`Stopped: obstacle - <name>`). The mother ship may move or turn from Start until here (leaving, flying
-out, drilling, backing out and this wait); the way home goes to the dock where she is then. Once it flies home, her
-moving stops the flight. The
-log has `WAYHOME` lines with how far the dock moved. Not tested in game yet.
+out, drilling, backing out and this wait); the way home goes to the dock where she is then. If she moves faster than
+0.1 m/s on the way home (steps 7 to 10, not yet connected), the miner goes back to `Find way home`: it waits until she
+has stopped and starts the way home again, with a new look along the way. The connector pull is switched off (as
+whenever a flight ends, except when the world closes). The log
+has `WAYHOME` lines with how far the dock moved. Starting again close to her (line-up, docking) is not tested in game:
+the look along the way and the turn may see her as an obstacle or come too close.
 
 **The way home** (orange light):
 7. `Turning`: nose to the point 20 m straight out from the dock (the end of the way out).
@@ -89,7 +98,7 @@ log has `WAYHOME` lines with how far the dock moved. Not tested in game yet.
 
 The docked place is remembered relative to the mother ship at the start of each trip.
 
-**TEST RULE, on now, to be removed later:** after any normal trip (the miner drilled, no Stop, not stuck) the next
+**TEST RULE, on now, to be removed later:** after any normal trip (the miner drilled, no Dock press, not stuck) the next
 trip starts when at least 10 t are free (maximum minus cargo, in the dialog's tonnes) and the cargo has not changed
 for 10 s, also with ore still on board. It replaces the first two points below. It may leave before unloading has begun
 if there is already room.
@@ -97,16 +106,24 @@ if there is already room.
 **After docking:**
 * The trip ended because the **cargo was full**: `Unload waiting` (yellow). The plugin does not unload (you, or LW
   Cargo Manager). When drills, containers, cockpit and connectors hold no ore or stone for 3 s, the next trip starts:
-  same ore, nearest marker. No marker: `Done, docked`. While it waits you may use the cockpit and the mother ship may
+  same ore, nearest marker. No marker: `Done, docked`. If it is unloaded and the next trip cannot start, the status says
+  why: `Unload waiting: <reason>`, and it keeps waiting. While it waits you may use the cockpit and the mother ship may
   move; it does not start while someone is in the cockpit. If the miner is undocked while waiting, the flight is over.
-* The trip ended for **any other reason** (end of the drill line, no rock): `Done, docked`, light off.
+* The trip ended for **any other reason** (end of the drill line): `Done, docked`, light off. If nothing could be
+  mined, the status says why: `Done, docked: no rock at the marker`, or `Done, docked: no ore detected` when there is
+  no ore for the next trip.
 * It was **stuck**: it comes home, docks, then `Stopped: stuck in rock 8/52 m` or `stuck in ore` (red). `ore` means
   the asteroid data had ore ahead of the cuts at the last stall. The numbers say how far it got.
 * `Stopped: back out blocked` - every way to get free on the way back to the drill start point failed: it holds where
   it is.
 
-**Stop and Stop all** send the miner home: it cuts short what it is doing, comes back, docks and ends with
-`Done, docked`. In `Unload waiting` it ends at once. **F3** is the emergency stop: it stops where it is.
+**Dock and Dock all** call the miner home: it cuts short what it is doing, comes back, docks and ends with
+`Done, docked`, with no next trip. On the way home a Dock press cancels the next trip. In `Unload waiting` it ends at
+once. Before you fly the mother ship away, wait until the miners are docked: while she moves, a miner on the way home
+waits in `Find way home`.
+**Stop and Stop all** end the flight at once: drills off, input zero, dampeners on. The miner stays where it is, light
+off, `Stopped: stop button`. The flight cannot be resumed.
+**F3** is the emergency stop of all miners: the same, with `Stopped: emergency stop (F3)`.
 
 **Known risk in the second trip:** it flies the same way to the same ore. If the first rock is now deep inside the
 first trip's tunnel, the approach ends inside the tunnel, and the turn for home may hit the walls.
@@ -138,8 +155,8 @@ the escape (`EscapeMethod`) or gives up; every escape goes through BackOff.
 
 **Texts and languages:** every word the player sees is in `Localization`: `UiTexts` is the list, `EnglishTexts` the
 only language so far. A new language is one new subclass; the compiler refuses it while a text is missing.
-Still open: choosing the language in game, longer words in the fixed dialog widths, ore names (definition names for
-now), and the flight log, which writes the same status texts.
+Ore names come from the game in its language. Still open: choosing the plugin's language in game, and the flight log,
+which writes the same status texts.
 
 **Cost lines:** at the end of each flight a `COST` line in the flight log shows how long the ship scan and the
 dialog rows took on the game thread during the flight (count, average, longest, total).
@@ -157,7 +174,7 @@ property of the state and is written only when the look changes.
 | NoseCircle | cyan |
 | ReturnToStart, Align, HomeTurn, FlyHome, HomeAlign, LineUp, Dock | orange |
 | FindWayHome, WaitUnload | yellow |
-| Done, or emergency stop (F3) | light off |
+| Done, Stop, or emergency stop (F3) | light off |
 | Failed: the miner could not go on and the operation was aborted | red |
 
 The last look stays on the block until the next change. The plugin changes the block's colour and on/off switch and
@@ -208,7 +225,7 @@ what was read. Not tested in game yet.
 Automatic stops on straight stretches: 0.3 m off the line, rotated 3 degrees, too fast (2.5 m/s while undocking,
 12 m/s in the approach, 3 m/s while drilling and backing out), wrong direction. These also apply in rock; one of them stops and holds
 without backing out (except the contact limits while drilling forward and on the way back, see above). Drilling has a 300 s time limit; backing out has at least that, more for a long way back. In the turn: the angle left grows by 15 degrees, 10 m drift, 60 s.
-On the way home only (turn home to docking): mother ship faster than 0.1 m/s. Start does not look at her speed.
+The mother ship's speed never stops a flight (see `Find way home`). Start does not look at her speed.
 Always, except in `Unload waiting`: time limit, someone in the cockpit, dampeners
 off, no working gyroscope, any error. Quitting during a flight is not tested.
 

@@ -19,6 +19,14 @@ public static class LightTests
             Assert.Equal(StatusLights.Off, StatusLights.ForEnd(reason), reason.ToString());
     }
 
+    public static void TheDialogColoursOnlyWaitingAndFailed()
+    {
+        Assert.Equal(StatusTone.Waiting, StatusLights.ToneOf(StatusLights.Waiting));
+        Assert.Equal(StatusTone.Failed, StatusLights.ToneOf(StatusLights.Failed));
+        foreach (var look in new[] { StatusLights.Travel, StatusLights.Remove, StatusLights.Collect, StatusLights.Off, null })
+            Assert.Equal(StatusTone.Normal, StatusLights.ToneOf(look));
+    }
+
     public static void AMinerThatCannotGoOnShowsRed()
     {
         foreach (var reason in new[] { StopReason.Stuck, StopReason.BackOutBlocked, StopReason.Obstacle, StopReason.NoThrust,

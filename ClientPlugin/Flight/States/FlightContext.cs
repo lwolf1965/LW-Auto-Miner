@@ -38,8 +38,10 @@ internal sealed class FlightContext
     public bool MotherSeen { get; set; }
     public double RealMotherSpeed { get; set; }
 
-    /// <summary>The player pressed Stop.</summary>
+    /// <summary>The player pressed Dock.</summary>
     public bool Recalled { get; set; }
+
+    public DoneReason DoneReason { get; set; }
 
     public bool CargoFull { get; set; }
 

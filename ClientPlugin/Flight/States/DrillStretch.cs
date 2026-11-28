@@ -54,7 +54,7 @@ internal sealed class DrillStretch
     {
         oreAge += dt;
         cargoAge += dt;
-        if (context.Recalled) leg.EndHere("stop button");
+        if (context.Recalled) leg.EndHere("dock button");
         bodySearch.Tick(run.Bodies, dt, allowed: !leg.Braking);
         if (!leg.Braking && gap.Open(dt))
         {

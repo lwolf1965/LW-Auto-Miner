@@ -20,15 +20,18 @@ internal abstract class UiTexts
     /// <summary>English only so far: which other languages to add is not decided.</summary>
     public static UiTexts Current => English;
 
-    // The dialog. Columns and buttons have fixed widths in MinerScreen: check them with longer words.
+    // The dialog. MinerScreen's columns and buttons grow with longer words.
     public abstract string MinerColumn { get; }
     public abstract string ResourcesColumn { get; }
     public abstract string CargoColumn { get; }
     public abstract string OreColumn { get; }
     public abstract string StartButton { get; }
+    public abstract string DockButton { get; }
     public abstract string StopButton { get; }
+    public abstract string DockAllButton { get; }
     public abstract string StopAllButton { get; }
     public abstract string CloseButton { get; }
+    public abstract string NoMiners { get; }
     public abstract string Battery(string charge);
     public abstract string Hydrogen(string level);
     public abstract string Percent(double percent);
@@ -42,7 +45,10 @@ internal abstract class UiTexts
     public abstract string Turning { get; }
     public abstract string Braking { get; }
     public abstract string Docking { get; }
+    public abstract string UnloadWaitingBecause(string why);
     public abstract string Done { get; }
+    public abstract string DoneBecause(string why);
+    public abstract string Describe(DoneReason reason);
     public abstract string FindWayHome { get; }
     public abstract string FindWayHomeNoSignal { get; }
     public abstract string FindWayHomeMotherMoving { get; }

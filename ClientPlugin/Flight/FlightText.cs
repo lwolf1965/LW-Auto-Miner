@@ -17,7 +17,15 @@ internal static class FlightText
     public static string Turning => Texts.Turning;
     public static string Braking => Texts.Braking;
     public static string Docking => Texts.Docking;
+    /// <summary>Too much cargo is what "Unload waiting" says already.</summary>
+    public static string UnloadWaitingBecause(in StartRefusal refusal) => refusal.Problem == StartProblem.CargoOverMaximum
+        ? Texts.UnloadWaiting
+        : Texts.UnloadWaitingBecause(Texts.Describe(refusal));
+
     public static string Done => Texts.Done;
+
+    public static string DoneAfter(DoneReason reason) =>
+        reason == DoneReason.None ? Texts.Done : Texts.DoneBecause(Texts.Describe(reason));
     public static string FindWayHome => Texts.FindWayHome;
     public static string FindWayHomeNoSignal => Texts.FindWayHomeNoSignal;
     public static string FindWayHomeMotherMoving => Texts.FindWayHomeMotherMoving;

@@ -10,8 +10,8 @@ namespace ClientPlugin.Flight;
 
 /// <summary>One dialog row. Immutable: made on the server thread, read by the UI thread.</summary>
 internal sealed record MinerRow(
-    string Tag, string Name, string Status, string Battery, string Hydrogen, string Cargo, bool CargoOver,
-    IReadOnlyList<string> Ores, bool CanStart, string MiningOre);
+    string Tag, string Name, string Status, StatusTone Tone, string Battery, string Hydrogen, string Cargo, bool CargoOver,
+    IReadOnlyList<OreName> Ores, bool CanStart, bool CanDock, bool CanStop, OreName MiningOre);
 
 internal static class MinerRows
 {
@@ -45,15 +45,16 @@ internal static class MinerRows
     public static string Cargo(in CargoLoad load) => UiTexts.Current.Cargo(load.Tonnes, load.MaxTonnes);
 
     /// <summary>From the miner's own detectors and the mother ship's shared ones.</summary>
-    public static IReadOnlyList<string> Ores(ShipScan scan, GridInfo grid, OreProbe ore)
+    public static IReadOnlyList<OreName> Ores(ShipScan scan, GridInfo grid, OreProbe ore)
     {
-        var names = new SortedSet<string>();
+        var names = new SortedDictionary<string, OreName>();
         foreach (var finding in OreSources.For(scan, grid, ore))
         {
-            var name = OreNames.Short(finding.Deposit.Material?.ToString());
-            if (name != null) names.Add(name);
+            var key = OreNames.Short(finding.Deposit.Material?.ToString());
+            if (key != null && !names.ContainsKey(key))
+                names.Add(key, new OreName(key, OreLabels.For(finding.Deposit.Material, key)));
         }
-        return names.ToList();
+        return names.Values.ToList();
     }
 
     private static bool IsResource(string resource, string name) => resource != null && resource.Contains(name);

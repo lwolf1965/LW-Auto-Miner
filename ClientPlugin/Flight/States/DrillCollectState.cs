@@ -69,7 +69,7 @@ internal sealed class DrillCollectState : IFlightState
             oreAge = 0;
         }
 
-        if (context.Recalled) return StartStraighten(null, "stop button");
+        if (context.Recalled) return StartStraighten(null, "dock button");
         if (depth >= Run.Plan.Length) return StartStraighten(null, "far side of the ore box reached");
         if (gap.Open(dt)) return StartStraighten(FlightSignal.GapAhead, "open space ahead");
         if (cargoAge >= CargoInterval)
@@ -142,7 +142,7 @@ internal sealed class DrillCollectState : IFlightState
                        $"cargo {cargo:0} kg (gained {cargo - startCargo:0}), {Run.DescribeDrift()}");
     }
 
-    /// <summary>After Stop only the stuck handling still gets its signal.</summary>
+    /// <summary>After Dock only the stuck handling still gets its signal.</summary>
     private StateOutcome Leave() =>
         next is { } signal && (signal == FlightSignal.Blocked || !context.Recalled)
             ? StateOutcome.Raise(signal)

@@ -7,6 +7,9 @@ internal enum FlightState
     Align, FindWayHome, HomeTurn, FlyHome, HomeAlign, LineUp, Dock, WaitUnload, Done
 }
 
+/// <summary>Why a flight that ended in the dock did no work: shown after "Done".</summary>
+internal enum DoneReason { None, NoRockAtMarker, NoOre }
+
 /// <summary>What a state says when it is over.</summary>
 internal enum FlightSignal
 {
@@ -29,10 +32,12 @@ internal enum FlightSignal
     Resume,
     /// <summary>Stuck: no escape method is left but going back.</summary>
     GiveUp,
-    /// <summary>The player pressed Stop before the drilling: go home from here.</summary>
+    /// <summary>The player pressed Dock before the drilling: go home from here.</summary>
     Recall,
     /// <summary>WaitUnload: unloaded, mine again.</summary>
-    NextTrip
+    NextTrip,
+    /// <summary>The mother ship moves on the way home: wait for her again.</summary>
+    MotherMoved
 }
 
 internal readonly record struct StateOutcome(FlightSignal? Signal, StopReason Failure = StopReason.None, string Detail = null)
@@ -85,6 +90,9 @@ internal static class Transitions
         (FlightState.HomeAlign, FlightSignal.Completed) => FlightState.LineUp,
         (FlightState.LineUp, FlightSignal.Completed) => FlightState.Dock,
         (FlightState.Dock, FlightSignal.Completed) => FlightState.WaitUnload,
+        // Her dock is somewhere else now: the way home starts again.
+        (FlightState.HomeTurn or FlightState.FlyHome or FlightState.HomeAlign or FlightState.LineUp or FlightState.Dock,
+            FlightSignal.MotherMoved) => FlightState.FindWayHome,
         (FlightState.WaitUnload, FlightSignal.NextTrip) => FlightState.Undock,
         (FlightState.WaitUnload, FlightSignal.Completed) => FlightState.Done,
         _ => throw new System.InvalidOperationException($"no transition from {state} on {signal}")
@@ -95,8 +103,8 @@ internal static class Transitions
             FlightState.BackOff or FlightState.NoseCircle or FlightState.ReturnToStart or FlightState.Align;
 
     /// <summary>
-    /// Her movement does not matter before the way home. It stops the flight only from HomeTurn to Dock, where
-    /// the miner flies to the place where her dock is.
+    /// Her movement does not matter before the way home. From HomeTurn to Dock, where the miner flies to the place
+    /// where her dock is, it sends the miner back to Find way home.
     /// </summary>
     public static bool AllowsMotherMotion(FlightState state) =>
         state is not (FlightState.HomeTurn or FlightState.FlyHome or FlightState.HomeAlign or FlightState.LineUp or

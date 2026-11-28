@@ -25,6 +25,23 @@ public static class ScreenTextTests
         Assert.Equal("Find way home: mother moving", FlightText.FindWayHomeMotherMoving);
     }
 
+    public static void UnloadWaitingShowsWhyTheNextTripCannotStart()
+    {
+        Assert.Equal("Unload waiting: someone in cockpit",
+            FlightText.UnloadWaitingBecause(new StartRefusal(StartProblem.SomeoneInCockpit)));
+        Assert.Equal("Unload waiting",
+            FlightText.UnloadWaitingBecause(new StartRefusal(StartProblem.CargoOverMaximum)));
+        Assert.Equal("No tagged miners found", UiTexts.Current.NoMiners);
+    }
+
+    public static void DoneShowsWhyNothingWasMined()
+    {
+        Assert.Equal("Done, docked", FlightText.DoneAfter(DoneReason.None));
+        Assert.Equal("Done, docked: no rock at the marker", FlightText.DoneAfter(DoneReason.NoRockAtMarker));
+        Assert.Equal("Done, docked: no ore detected", FlightText.DoneAfter(DoneReason.NoOre));
+        Assert.Equal("Stopped: stop button", FlightText.Stopped(StopReason.StopButton));
+    }
+
     public static void EveryStartRefusalText()
     {
         var expected = new[]
@@ -50,9 +67,10 @@ public static class ScreenTextTests
     public static void DialogTexts()
     {
         var texts = UiTexts.Current;
-        Assert.Equal("LW Auto Miner|Miner|Resources|Cargo|Ore|Start|Stop|Stop all|Close", string.Join("|",
+        Assert.Equal("LW Auto Miner|Miner|Resources|Cargo|Ore|Start|Dock|Stop|Dock all|Stop all|Close", string.Join("|",
             UiTexts.PluginTitle, texts.MinerColumn, texts.ResourcesColumn, texts.CargoColumn, texts.OreColumn,
-            texts.StartButton, texts.StopButton, texts.StopAllButton, texts.CloseButton));
+            texts.StartButton, texts.DockButton, texts.StopButton, texts.DockAllButton, texts.StopAllButton,
+            texts.CloseButton));
         Assert.Equal("Battery 85%", texts.Battery(texts.Percent(84.6)));
         Assert.Equal("Hydrogen –", texts.Hydrogen(UiTexts.NoValue));
         Assert.Equal("85 / 140 t", texts.Cargo(85, 140));

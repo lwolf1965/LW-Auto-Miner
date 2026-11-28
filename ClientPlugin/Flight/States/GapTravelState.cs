@@ -62,7 +62,7 @@ internal sealed class GapTravelState : IFlightState
                            $"{FlightLimits.NoProgressSeconds:0} s");
             return StateOutcome.Raise(FlightSignal.Blocked);
         }
-        if (context.Recalled) leg.EndHere("stop button");
+        if (context.Recalled) leg.EndHere("dock button");
         var step = leg.Tick(dt, context.MotherSpeed);
         if (!step.Arrived) return StateOutcome.From(step);
         if (context.Recalled) return StateOutcome.Raise(FlightSignal.NoRock);
