@@ -168,18 +168,15 @@ internal sealed class CircleDrive
         Quaternion toShip = Quaternion.Inverse(now.Pose.Orientation);
         WatchForStand(Vector3.Dot(now.Velocity, line), dt);
         if (pushing)
-        {
-            movement = Vector3.Transform(line, toShip) * FlightLimits.StartPushInput;
-            return true;
-        }
+            return ShipAccess.TryGameInput(context.Grid,
+                Vector3.Transform(line, toShip) * FlightLimits.StartPushInput, out movement);
         Vector3 acceleration = Vector3.Transform(CircleMath.Acceleration(line, now.OffLine, now.Velocity, forwardSpeed,
             MiningScenario.CircleBackSpeed, MiningScenario.CircleAcceleration), toShip);
         if (!TryAxisInput(new Vector3(1, 0, 0), acceleration.X, out float x) ||
             !TryAxisInput(new Vector3(0, 1, 0), acceleration.Y, out float y) ||
             !TryAxisInput(new Vector3(0, 0, 1), acceleration.Z, out float z))
             return false;
-        movement = new Vector3(x, y, z);
-        return true;
+        return ShipAccess.TryGameInput(context.Grid, new Vector3(x, y, z), out movement);
     }
 
     /// <summary>As on a straight stretch: from a stand only a short strong push gets the ship moving.</summary>

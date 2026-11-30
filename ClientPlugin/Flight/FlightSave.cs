@@ -126,10 +126,13 @@ internal static class SaveFormat
         return problem == null;
     }
 
-    /// <summary>The list with the record added and each miner cut to the newest <see cref="KeptPerMiner"/>.</summary>
+    /// <summary>
+    /// The list with the record added and each miner (its tag at one mother ship) cut to the newest
+    /// <see cref="KeptPerMiner"/>.
+    /// </summary>
     public static List<SavedFlight> Add(IEnumerable<SavedFlight> flights, SavedFlight added) =>
         flights.Append(added)
-            .GroupBy(f => f.MinerTag)
+            .GroupBy(f => (f.MinerTag, f.MotherName))
             .SelectMany(g => g.TakeLast(KeptPerMiner))
             .ToList();
 }

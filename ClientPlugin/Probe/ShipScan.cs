@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Keen.Game2.Simulation.WorldObjects.CubeBlocks;
 using Keen.Game2.Simulation.WorldObjects.CubeBlocks.MechanicalBlocks;
@@ -24,6 +25,10 @@ internal sealed class GridInfo
     public readonly List<BlockInfo> Blocks = new();
     /// <summary>"[M1]", "[M2]" ...; null if not tagged as a miner.</summary>
     public string MinerTag;
+    /// <summary>Tells miners apart in the code, also two with one tag: the same for one grid until the game closes.</summary>
+    public string Key;
+    /// <summary>A miner's mother ship, as <c>HomeBook</c> gave it; null in a scan that was not given homes.</summary>
+    public GridInfo Home;
 }
 
 /// <summary>One locked connector seen from <see cref="Block"/>.</summary>
@@ -37,6 +42,9 @@ internal sealed class ShipScan
     public readonly List<(GridInfo Grid, string TaggedBy)> Mothers = new();
 
     public IEnumerable<GridInfo> Miners => Grids.Where(g => g.MinerTag != null).OrderBy(g => g.MinerTag, StringComparer.Ordinal);
+
+    private static readonly ConditionalWeakTable<CubeGridComponent, StrongBox<int>> Numbers = new();
+    private static int lastNumber;
 
     public static ShipScan Build(Session session)
     {
@@ -62,6 +70,8 @@ internal sealed class ShipScan
             string taggedBy = FindTag(grid);
             if (taggedBy != null) scan.Mothers.Add((grid, taggedBy));
             else grid.MinerTag = NameTags.FindMiner(grid.Blocks.Select(b => b.Name).Prepend(grid.Name));
+            if (grid.MinerTag != null)
+                grid.Key = $"{grid.MinerTag}#{Numbers.GetValue(grid.Grid, _ => new StrongBox<int>(++lastNumber)).Value}";
 
             foreach (BlockInfo block in grid.Blocks)
             {

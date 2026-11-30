@@ -70,6 +70,14 @@ public static class SaveTests
         Assert.Equal(FlightState.Turn, read.Single().State);
     }
 
+    public static void MinersWithOneTagAtTwoHomesKeepTheirOwnRecords()
+    {
+        List<SavedFlight> list = new() { Make(FlightState.Turn) with { MotherName = "[Big Dady] base" } };
+        for (int i = 0; i < SaveFormat.KeptPerMiner + 5; i++) list = SaveFormat.Add(list, Make(FlightState.Turn, x: i));
+        Assert.Equal(1, list.Count(f => f.MotherName == "[Big Dady] base"));
+        Assert.Equal(SaveFormat.KeptPerMiner + 1, list.Count);
+    }
+
     public static void OnlyTheNewestRecordsOfAMinerAreKept()
     {
         List<SavedFlight> list = new() { Make(FlightState.Turn, tag: "[M2]") };

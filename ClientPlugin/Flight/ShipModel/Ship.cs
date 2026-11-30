@@ -54,8 +54,15 @@ internal sealed class Ship : ICargoSensors
         float? minSpeed = ShipAccess.MinSpeed(Info.Grid);
         CargoDrive? drive = minSpeed is { } speed &&
             ShipAccess.TryAllThrust(Info.Grid, out ShipThrust thrust, out double mass)
-            ? new CargoDrive(thrust, mass, speed)
+            ? DriveOf(thrust, mass, speed)
             : null;
         return new CargoReading(space.Stored, space.Capacity, drive);
+    }
+
+    private CargoDrive DriveOf(in ShipThrust thrust, double mass, double minSpeed)
+    {
+        Vector3 gravity = ShipAccess.GravityInShipAxes(Info.Grid);
+        return new CargoDrive(thrust, mass, minSpeed, gravity.Length(), ThrustRules.Lift(thrust, gravity),
+            ShipAccess.MayMiss(Info.Grid));
     }
 }

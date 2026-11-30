@@ -9,15 +9,25 @@ internal readonly record struct ShipThrust(double Forward, double Backward, doub
 {
     public const double MinimumThrust = 1; // N; less than this counts as none (guards against rounding leftovers)
 
-    public double Weakest => Math.Min(Math.Min(Math.Min(Forward, Backward), Math.Min(Left, Right)), Math.Min(Up, Down));
+    public double Weakest => WeakestExcept(null);
 
-    public ShipDirection? FirstMissingDirection =>
-        Forward < MinimumThrust ? ShipDirection.Forward :
-        Backward < MinimumThrust ? ShipDirection.Back :
-        Left < MinimumThrust ? ShipDirection.Left :
-        Right < MinimumThrust ? ShipDirection.Right :
-        Up < MinimumThrust ? ShipDirection.Up :
-        Down < MinimumThrust ? ShipDirection.Down : null;
+    /// <summary>The smallest thrust, without the direction the ship may do without.</summary>
+    public double WeakestExcept(ShipDirection? mayMiss) =>
+        Math.Min(Math.Min(Math.Min(Of(ShipDirection.Forward, mayMiss), Of(ShipDirection.Back, mayMiss)),
+                Math.Min(Of(ShipDirection.Left, mayMiss), Of(ShipDirection.Right, mayMiss))),
+            Math.Min(Of(ShipDirection.Up, mayMiss), Of(ShipDirection.Down, mayMiss)));
+
+    private double Of(ShipDirection direction, ShipDirection? mayMiss) =>
+        direction == mayMiss ? double.PositiveInfinity : ThrustRules.In(this, direction);
+
+    public ShipDirection? FirstMissingDirection => FirstMissingExcept(null);
+
+    public ShipDirection? FirstMissingExcept(ShipDirection? mayMiss)
+    {
+        foreach (ShipDirection direction in Enum.GetValues<ShipDirection>())
+            if (Of(direction, mayMiss) < MinimumThrust) return direction;
+        return null;
+    }
 }
 
 /// <summary>
@@ -50,8 +60,8 @@ internal static class LoadLimits
     public static double StartAcceleration(double minSpeed) => minSpeed / FlightLimits.SimulationStep;
 
     /// <summary>For the weakest direction at the worst angle to the world.</summary>
-    public static double MaxMassAnyAngle(in ShipThrust thrust, double minSpeed) =>
-        thrust.Weakest * WorstAnglePart / StartAcceleration(minSpeed);
+    public static double MaxMassAnyAngle(in ShipThrust thrust, double minSpeed, ShipDirection? mayMiss = null) =>
+        thrust.WeakestExcept(mayMiss) * WorstAnglePart / StartAcceleration(minSpeed);
 
     /// <summary>The safe total weight minus the ship without cargo, never below 0.</summary>
     public static double MaxCargo(double maxMassAnyAngle, double totalMass, double cargoMass) =>

@@ -11,7 +11,9 @@ internal enum FlightState
     /// <summary>No longer entered: only old save records have it.</summary>
     HomeTurn,
     FlyHome, HomeAlign, LineUp, Dock, WaitUnload, Done,
-    /// <summary>Did not move after the disconnect: connecting again. The flight ends there.</summary>
+    /// <summary>
+    /// Did not move after the disconnect, or lost the link to its home: connecting again. The flight ends there.
+    /// </summary>
     Redock
 }
 
@@ -55,7 +57,9 @@ internal enum FlightSignal
     /// <summary>TunnelEntry: at the place where the last trip stopped, collect from here.</summary>
     AtResumePoint,
     /// <summary>Depart: still at the docked point some time after the disconnect.</summary>
-    NotMoving
+    NotMoving,
+    /// <summary>Undock: unlocked, the antenna link to the home is gone.</summary>
+    NoHomeLink
 }
 
 internal readonly record struct StateOutcome(FlightSignal? Signal, StopReason Failure = StopReason.None, string Detail = null)
@@ -95,6 +99,8 @@ internal static class Transitions
         (FlightState.TunnelEntry, FlightSignal.AtResumePoint) => FlightState.DrillCollect,
         (FlightState.TunnelEntry, FlightSignal.NoRock) => FlightState.ReturnToStart,
         (FlightState.TunnelEntry, FlightSignal.Blocked) => FlightState.Stuck,
+        // Her antenna was powered by the docked miner, or went off: back into the dock before leaving.
+        (FlightState.Undock, FlightSignal.NoHomeLink) => FlightState.Redock,
         // Held by something: back into the dock. Redock ends the flight itself.
         (FlightState.Depart, FlightSignal.NotMoving) => FlightState.Redock,
         // Still on the way out of the dock: no turn near the mother ship, straight back in.

@@ -134,7 +134,7 @@ public static class OreCountTests
             new OrePoint(Marker("NickelOre", 200, 40), 358) { Amount = Counted(6669) },
         };
         (IReadOnlyList<OreItem> items, _) = OreChoice.For(points, null, null);
-        Assert.Equal("IronOre · 10 m · … t · miner|IronOre · 20 m · ? t · miner|NickelOre · 358 m · ~780 t · miner",
+        Assert.Equal("IronOre · 10 m · … t|IronOre · 20 m · ? t|NickelOre · 358 m · ~780 t",
             $"{items[0].Text}|{items[1].Text}|{items[2].Text}");
     }
 }

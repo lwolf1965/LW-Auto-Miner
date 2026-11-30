@@ -35,8 +35,10 @@ public class Plugin : IPlugin
         FlightLog.Info($"SETTINGS loaded: {Config.Current.Describe()}");
         try
         {
-            new Harmony(Name).PatchAll(Assembly.GetExecutingAssembly());
+            Harmony harmony = new(Name);
+            harmony.PatchAll(Assembly.GetExecutingAssembly());
             ProbeLog.Info("Patches applied.");
+            YieldProbe.Install(harmony);
         }
         catch (Exception e)
         {

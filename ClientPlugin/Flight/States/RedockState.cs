@@ -3,7 +3,7 @@
 namespace ClientPlugin.Flight;
 
 /// <summary>
-/// The miner did not move after the disconnect: it connects again and the flight ends. As in <see cref="DockState"/>,
+/// The miner did not move after the disconnect, or its home lost the antenna link: it connects again and the flight ends. As in <see cref="DockState"/>,
 /// the game's own connector pull is asked after a short wait.
 /// </summary>
 internal sealed class RedockState : IFlightState
@@ -31,7 +31,7 @@ internal sealed class RedockState : IFlightState
         {
             magnet = false; // the connection is made: the pull is left to the game
             context.LogHolds("REDOCK connected");
-            return StateOutcome.Fail(StopReason.NotMovingDocked);
+            return StateOutcome.Fail(context.HomeLinkLost ? StopReason.HomeNoPowerDocked : StopReason.NotMovingDocked);
         }
         seconds += dt;
         context.Plan.Connector.RequestConnect();
@@ -44,7 +44,7 @@ internal sealed class RedockState : IFlightState
         }
         if (seconds < MiningScenario.CaptureSeconds) return StateOutcome.Running;
         context.LogHolds("REDOCK failed");
-        return StateOutcome.Fail(StopReason.NotMovingNotDocked);
+        return StateOutcome.Fail(context.HomeLinkLost ? StopReason.HomeNoPowerNotDocked : StopReason.NotMovingNotDocked);
     }
 
     /// <summary>The connector pull must not stay on after a docking that is not done.</summary>

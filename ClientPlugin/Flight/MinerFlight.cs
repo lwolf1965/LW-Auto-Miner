@@ -36,10 +36,14 @@ internal sealed class MinerFlight
     }
 
     public string Tag => context.Tag;
+    public string Key => context.Key;
+    /// <summary>The mother ship it started from and returns to.</summary>
+    public CubeGridComponent HomeGrid => context.Plan.Mother.Grid;
     public CubeGridComponent Grid => context.Grid;
     public bool Active => endStatus == null;
     public OreTarget Target => context.Target;
     public string Name => context.Plan.Miner.Name;
+    public string HomeName => context.Plan.Mother.Name;
 
     /// <summary>The miners this one waits for; empty when it does not wait.</summary>
     public IReadOnlyList<Blocker> WaitingFor => Active ? context.WaitingFor : Array.Empty<Blocker>();
@@ -104,6 +108,7 @@ internal sealed class MinerFlight
         FlightPlan plan = context.Plan;
         OreTarget target = context.Target;
         Vector3D centre = ShipAccess.BoxCentre(Grid);
+        FlightLog.Info($"{Tag} HOME '{plan.Mother.Name}' miner key={Key}");
         FlightLog.Info($"START {Tag} '{plan.Miner.Name}' ore={target.Ore} source='{target.Source}' marker=({target.Position.X:0.0}, {target.Position.Y:0.0}, " +
                        $"{target.Position.Z:0.0}) distance={Vector3D.Distance(centre, target.Position):0.0} m " +
                        $"departureAxis=ship-{plan.AxisName} nose=ship-{plan.NoseName} dampenersWereOn={ShipAccess.DampenersOn(Grid)}");
@@ -130,6 +135,7 @@ internal sealed class MinerFlight
         FlightLog.Info($"RESUME {Tag} saved in {saved.State} at {saved.SavedAt:yyyy-MM-dd HH:mm:ss} ({saved.Why}), trip {saved.Trip}, " +
                        $"ore={saved.Target.Ore}; the miner is {match.Metres:0.000} m and {match.Degrees:0.00} deg from the record; " +
                        $"start state {first}, dampenersWereOn={ShipAccess.DampenersOn(Grid)}");
+        FlightLog.Info($"{Tag} HOME '{context.Plan.Mother.Name}' miner key={Key}");
         LogShipPoint(context.Plan);
         LogLoad();
         ShipAccess.WriteMovement(Grid, Vector3.Zero);
@@ -309,19 +315,36 @@ internal sealed class MinerFlight
         }
         CargoSpace space = CargoStorage.Read(context.Plan.Miner);
         double cargo = space.Stored;
-        double maxMass = LoadLimits.MaxMassAnyAngle(thrust, minSpeed.Value);
+        ShipDirection? mayMiss = ShipAccess.MayMiss(Grid);
+        double maxMass = LoadLimits.MaxMassAnyAngle(thrust, minSpeed.Value, mayMiss);
         double safeMass = LoadLimits.SafeShare * maxMass;
-        double maxCargo = LoadLimits.MaxCargo(maxMass, mass, cargo);
+        double startCargo = LoadLimits.MaxCargo(maxMass, mass, cargo);
+        double maxCargo = Math.Min(startCargo, SpareLiftCargo(thrust, mass - cargo));
         FlightLog.Info($"{Tag} LOAD thrust N: forward={thrust.Forward:0} backward={thrust.Backward:0} left={thrust.Left:0} " +
-                       $"right={thrust.Right:0} up={thrust.Up:0} down={thrust.Down:0} weakest={thrust.Weakest:0}");
+                       $"right={thrust.Right:0} up={thrust.Up:0} down={thrust.Down:0} weakest={thrust.WeakestExcept(mayMiss):0} " +
+                       $"air={ShipAccess.AirDensity(Grid):0.000} mayMiss={mayMiss?.ToString() ?? "none"}");
         FlightLog.Info($"{Tag} LOAD mass={mass:0} cargo={cargo:0} shipWeight={mass - cargo:0} " +
-                       $"startLimitAnyAngle={maxMass:0} safeMaxMass={safeMass:0} safeMaxCargo={maxCargo:0}" +
+                       $"startLimitAnyAngle={maxMass:0} safeMaxMass={safeMass:0} safeMaxCargo={startCargo:0}" +
                        (mass > maxMass ? " OVER the start limit: may not start at every angle"
                            : mass > safeMass ? " OVER the safe weight" : ""));
         FlightLog.Info($"{Tag} LOAD storageCapacity={space.Capacity:0} storageStored={space.Stored:0} " +
                        $"otherStored={space.OtherStored:0} (ship weight, not cargo) " +
                        $"maxCargo={Math.Min(maxCargo, space.Capacity):0} " +
-                       (space.Capacity < maxCargo ? "(limited by space)" : "(limited by thrust)"));
+                       (space.Capacity < maxCargo ? "(limited by space)"
+                           : maxCargo < startCargo ? "(limited by spare lift)" : "(limited by thrust)"));
+    }
+
+    /// <summary>The cargo that keeps the spare lift in gravity, written to the log; no limit in space.</summary>
+    private double SpareLiftCargo(in ShipThrust thrust, double shipWeight)
+    {
+        Vector3 gravity = ShipAccess.GravityInShipAxes(Grid);
+        double strength = gravity.Length();
+        if (ThrustRules.InSpace(strength)) return double.PositiveInfinity;
+        double lift = ThrustRules.Lift(thrust, gravity);
+        double cargo = ThrustRules.MaxCargoWithSpare(lift, strength, shipWeight);
+        FlightLog.Info($"{Tag} LOAD gravity={strength:0.000} m/s2 inShipAxes={gravity} lift={lift:0} " +
+                       $"spareShare={ThrustRules.SpareLiftShare:0.00} spareLiftMaxCargo={cargo:0}");
+        return cargo;
     }
 
     /// <summary>

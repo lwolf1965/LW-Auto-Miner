@@ -31,6 +31,8 @@
     <Compile Include="../ClientPlugin/Flight/LineRoute.cs" Link="Plugin/LineRoute.cs" />
     <Compile Include="../ClientPlugin/Flight/SweptBox.cs" Link="Plugin/SweptBox.cs" />
     <Compile Include="../ClientPlugin/Flight/ThrustMath.cs" Link="Plugin/ThrustMath.cs" />
+    <Compile Include="../ClientPlugin/Flight/GravitySteering.cs" Link="Plugin/GravitySteering.cs" />
+    <Compile Include="../ClientPlugin/Flight/SteepRule.cs" Link="Plugin/SteepRule.cs" />
     <Compile Include="../ClientPlugin/Flight/ShipModel/ShipCargo.cs" Link="Plugin/ShipCargo.cs" />
     <Compile Include="../ClientPlugin/Flight/TestRestartRule.cs" Link="Plugin/TestRestartRule.cs" />
     <Compile Include="../ClientPlugin/Flight/ScanRules.cs" Link="Plugin/ScanRules.cs" />
@@ -48,6 +50,7 @@
     <Compile Include="../ClientPlugin/Flight/OreNames.cs" Link="Plugin/OreNames.cs" />
     <Compile Include="../ClientPlugin/Flight/Traffic.cs" Link="Plugin/Traffic.cs" />
     <Compile Include="../ClientPlugin/Flight/NotMovingRule.cs" Link="Plugin/NotMovingRule.cs" />
+    <Compile Include="../ClientPlugin/Flight/HomeLinkRule.cs" Link="Plugin/HomeLinkRule.cs" />
     <Compile Include="../ClientPlugin/Flight/OrePoints.cs" Link="Plugin/OrePoints.cs" />
     <Compile Include="../ClientPlugin/Flight/OreCountQueue.cs" Link="Plugin/OreCountQueue.cs" />
     <Compile Include="../ClientPlugin/Flight/OreAmount.cs" Link="Plugin/OreAmount.cs" />
@@ -70,6 +73,7 @@
     <Compile Include="../ClientPlugin/Flight/ResumeRules.cs" Link="Plugin/ResumeRules.cs" />
     <Compile Include="../ClientPlugin/Flight/MinedRules.cs" Link="Plugin/MinedRules.cs" />
     <Compile Include="../ClientPlugin/Ui/OreChoice.cs" Link="Plugin/OreChoice.cs" />
+    <Compile Include="../ClientPlugin/Record/YieldTally.cs" Link="Plugin/YieldTally.cs" />
     <Compile Include="../ClientPlugin/Record/RecordMath.cs" Link="Plugin/RecordMath.cs" />
     <Compile Include="../ClientPlugin/Record/RayDirections.cs" Link="Plugin/RayDirections.cs" />
     <Compile Include="../ClientPlugin/Record/RunLength.cs" Link="Plugin/RunLength.cs" />

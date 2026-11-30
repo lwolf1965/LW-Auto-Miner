@@ -2,9 +2,11 @@
 
 internal enum StartProblem
 {
-    TwoGridsWithTag, NoMotherTag, SeveralMothers, SeveralConnectorsLocked, NotDockedOnMother,
+    TwoGridsWithTag, NoMotherTag, SeveralConnectorsLocked, NotDockedOnMother, NoAntennaLink,
     SomeoneInCockpit, SteeringModeActive, NoFlightControls, NoWorkingGyro, ConnectorDirectionUnclear,
     NoThrustAlongPath, MissingThrust, DrillDirectionUnclear, NoOreDetected,
+    /// <summary>The way to the picked ore is steeper than the full ship can fly (<see cref="SteepRule"/>).</summary>
+    OreTooSteep,
     /// <summary>More cargo than the safe maximum: shown as waiting to be unloaded, not as "not ready".</summary>
     CargoOverMaximum
 }

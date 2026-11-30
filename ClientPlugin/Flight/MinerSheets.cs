@@ -17,7 +17,7 @@ internal sealed class MinerSheets
     {
         public long Due;
         public MinerSheet Sheet;
-        /// <summary>What was last logged: a new line only when the problems or the gravity change.</summary>
+        /// <summary>What was last logged: a new line only when the problems, the gravity or the storage change.</summary>
         public string Logged;
         public bool Failed;
     }
@@ -27,7 +27,7 @@ internal sealed class MinerSheets
     /// <summary>Null when it cannot be read: the name then has no tooltip.</summary>
     public MinerSheet For(ShipScan scan, GridInfo miner, long now)
     {
-        string key = miner.MinerTag + miner.Name;
+        string key = miner.Key + miner.Name;
         if (!entries.TryGetValue(key, out Entry entry)) entries[key] = entry = new Entry();
         if (now < entry.Due) return entry.Sheet;
         entry.Due = now + TickTime.Ticks(Seconds);
@@ -35,7 +35,7 @@ internal sealed class MinerSheets
         {
             MinerFacts facts = MinerFactsReader.Read(scan, miner);
             entry.Sheet = MinerSheet.Of(facts, UiTexts.Current);
-            string state = entry.Sheet.Problems + "|" + entry.Sheet.Thrust?.MaxHeading;
+            string state = $"{entry.Sheet.Problems}|{entry.Sheet.Thrust?.MaxHeading}|{facts.Storage:0}";
             if (state != entry.Logged)
             {
                 entry.Logged = state;

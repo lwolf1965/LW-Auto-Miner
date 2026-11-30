@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using Keen.Game2.Simulation.WorldObjects.CubeBlocks.Production.ItemConverters;
 using ClientPlugin.Probe;
@@ -49,6 +50,14 @@ internal static class CargoStorage
         }
         return spills;
     }
+
+    /// <summary>For the log: the storage space by block name, as "name x count = kg".</summary>
+    public static string Describe(GridInfo info) => string.Join("; ", info.Blocks.Where(IsStorage)
+        .GroupBy(b => b.Name).OrderBy(g => g.Key, StringComparer.Ordinal)
+        .Select(g => FormattableString.Invariant($"{g.Key} x {g.Count()} = {g.Sum(Capacity):0}")));
+
+    private static double Capacity(BlockInfo block) => block.Entity.Components
+        .OfType<InventoryComponent>().Sum(i => i.Kilograms().Capacity);
 
     public static CargoSpace Read(GridInfo info)
     {

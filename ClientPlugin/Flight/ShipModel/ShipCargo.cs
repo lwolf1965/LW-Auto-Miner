@@ -3,7 +3,12 @@ using System;
 namespace ClientPlugin.Flight;
 
 /// <summary>What moves the ship: thrust, total mass and the game's thrust cut-off speed.</summary>
-internal readonly record struct CargoDrive(ShipThrust Thrust, double Mass, double MinSpeed);
+/// <param name="Gravity">m/s², 0 in no gravity.</param>
+/// <param name="Lift">The thrust against gravity, N; not used in space.</param>
+/// <param name="MayMiss">See <see cref="ThrustRules.MayMiss"/>.</param>
+internal readonly record struct CargoDrive(
+    ShipThrust Thrust, double Mass, double MinSpeed, double Gravity = 0, double Lift = 0,
+    ShipDirection? MayMiss = null);
 
 /// <summary>One reading, in kg. <c>Drive</c> is null when thrust or mass cannot be read.</summary>
 internal readonly record struct CargoReading(double Cargo, double StorageMax, CargoDrive? Drive);
@@ -14,8 +19,9 @@ internal interface ICargoSensors
 }
 
 /// <summary>
-/// The cargo of one ship and how much it may carry: the smaller of the safe thrust limit
-/// (<see cref="LoadLimits.MaxCargo"/>) and the storage space. Pure; the game is behind <see cref="ICargoSensors"/>.
+/// The cargo of one ship and how much it may carry: the smallest of the safe thrust limit
+/// (<see cref="LoadLimits.MaxCargo"/>), in gravity the spare lift limit (<see cref="ThrustRules.MaxCargoWithSpare"/>)
+/// and the storage space. Pure; the game is behind <see cref="ICargoSensors"/>.
 /// </summary>
 internal sealed class ShipCargo
 {
@@ -33,11 +39,14 @@ internal sealed class ShipCargo
     {
         CargoReading reading = sensors.Read();
         // No thrust in some direction is not the same as "may carry nothing".
-        if (reading.Drive is not { } drive || !(drive.MinSpeed > 0) || drive.Thrust.FirstMissingDirection != null)
+        if (reading.Drive is not { } drive || !(drive.MinSpeed > 0) || drive.Thrust.FirstMissingExcept(drive.MayMiss) != null)
             return new CargoLoad(reading.Cargo, null);
         double mass = HeldEmptyWeight is { } empty ? empty + reading.Cargo : drive.Mass;
-        double maxMass = LoadLimits.MaxMassAnyAngle(drive.Thrust, drive.MinSpeed);
-        return new CargoLoad(reading.Cargo, Math.Min(LoadLimits.MaxCargo(maxMass, mass, reading.Cargo), reading.StorageMax));
+        double maxMass = LoadLimits.MaxMassAnyAngle(drive.Thrust, drive.MinSpeed, drive.MayMiss);
+        double max = LoadLimits.MaxCargo(maxMass, mass, reading.Cargo);
+        if (!ThrustRules.InSpace(drive.Gravity))
+            max = Math.Min(max, ThrustRules.MaxCargoWithSpare(drive.Lift, drive.Gravity, mass - reading.Cargo));
+        return new CargoLoad(reading.Cargo, Math.Min(max, reading.StorageMax));
     }
 
     /// <summary>

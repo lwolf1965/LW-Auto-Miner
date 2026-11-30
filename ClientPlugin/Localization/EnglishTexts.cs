@@ -18,8 +18,8 @@ internal sealed class EnglishTexts : UiTexts
     public override string StopAllButton => "Stop all";
     public override string CloseButton => "Close";
     public override string NoMiners => "No tagged miners found";
-    public override string OreRow(string ore, double distance, string amount, bool fromMother) =>
-        $"{ore} · {distance:0} m · {amount} · {(fromMother ? "mother" : "miner")}";
+    public override string OreRow(string ore, double distance, string amount) =>
+        $"{ore} · {distance:0} m · {amount}";
     public override string OreTonnes(double tonnes) => $"~{TwoDigits(tonnes)} t";
     public override string OreNotCounted => "… t";
     public override string OreUnreadable => "? t";
@@ -34,7 +34,6 @@ internal sealed class EnglishTexts : UiTexts
             : rounded.ToString("0.##", CultureInfo.InvariantCulture);
     }
 
-    public override string OreRowUsed(string row, string minerName) => $"{row} · used by {minerName}";
     public override string Battery(string charge) => "Battery " + charge;
     public override string Hydrogen(string level) => "Hydrogen " + level;
     public override string Percent(double percent) => $"{percent:0}%";
@@ -130,9 +129,9 @@ internal sealed class EnglishTexts : UiTexts
     {
         StartProblem.TwoGridsWithTag => "two grids tagged " + refusal.Tag,
         StartProblem.NoMotherTag => "no mother ship tag",
-        StartProblem.SeveralMothers => "more than one mother ship",
         StartProblem.SeveralConnectorsLocked => "more than one connector locked",
         StartProblem.NotDockedOnMother => "not docked on mother ship",
+        StartProblem.NoAntennaLink => "no antenna link",
         StartProblem.SomeoneInCockpit => "someone in cockpit",
         StartProblem.SteeringModeActive => "mouse-aim steering active",
         StartProblem.NoFlightControls => "no flight controls",
@@ -150,6 +149,7 @@ internal sealed class EnglishTexts : UiTexts
         },
         StartProblem.DrillDirectionUnclear => "drill direction unclear",
         StartProblem.NoOreDetected => "no ore detected",
+        StartProblem.OreTooSteep => "ore too steep",
         _ => UnloadWaiting,
     };
 
@@ -179,6 +179,8 @@ internal sealed class EnglishTexts : UiTexts
         StopReason.Stuck => "stuck",
         StopReason.NotMovingDocked => "not moving after undock, docked",
         StopReason.NotMovingNotDocked => "not moving after undock, not docked",
+        StopReason.HomeNoPowerDocked => "home has no power, docked",
+        StopReason.HomeNoPowerNotDocked => "home has no power, not docked",
         // Shown with the other miner's name, see WaitingForOneThatWaits.
         StopReason.MinersWait => "miners wait for each other",
         _ => "error (see log)",

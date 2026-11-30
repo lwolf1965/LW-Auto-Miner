@@ -48,6 +48,7 @@ internal sealed class DepartState : IFlightState
 
     public StateOutcome Tick(double dt)
     {
+        context.LogHomeLink(); // log only: a later drop shows whether the check at the connector is long enough
         if (context.Recalled) leg.EndHere("dock button");
         else if (HeldAtTheDock(dt)) return StateOutcome.Raise(FlightSignal.NotMoving);
         StepState step = leg.Tick(dt, context.MotherSpeed);

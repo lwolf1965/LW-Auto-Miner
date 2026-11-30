@@ -1,3 +1,4 @@
+using Keen.Game2.Simulation.GameSystems.RangedAffectGenerators.Atmosphere;
 using Keen.VRage.DCS.Accessors;
 using System;
 using System.Collections.Generic;
@@ -11,6 +12,7 @@ using Keen.Game2.Simulation.WorldObjects.Movement;
 using Keen.Game2.Simulation.WorldObjects.Shared.Movement;
 using Keen.VRage.Core;
 using Keen.VRage.Core.Game.Data;
+using Keen.VRage.Core.Game.GameSystems.Gravity;
 using Keen.VRage.Core.Game.GameSystems.Queries;
 using Keen.VRage.Core.Game.Systems;
 using Keen.VRage.DCS.Components;
@@ -76,9 +78,51 @@ internal static class ShipAccess
     public static bool TryDriveInput(CubeGridComponent grid, Vector3 acceleration, Vector3 moving, out Vector3 movement)
     {
         movement = Vector3.Zero;
-        return TryThrustData(grid, out Thrust6Directions thrust, out double mass) &&
-               ThrustMath.TryDrive(thrust.Positive, thrust.Negative, acceleration * (float)mass, moving, out movement);
+        if (!TrySteering(grid, out Steering steering) ||
+            !ThrustMath.TryDrive(steering.Thrust.Positive, steering.Thrust.Negative,
+                acceleration * (float)steering.Mass, moving, out Vector3 even))
+            return false;
+        movement = GravitySteering.GameInput(even, steering.Raw, steering.Hold);
+        return true;
     }
+
+    /// <summary>
+    /// The game input for an input made with steering thrust (<see cref="TryInputVector"/>), see
+    /// <see cref="GravitySteering"/>. False while the thrust cannot be read.
+    /// </summary>
+    public static bool TryGameInput(CubeGridComponent grid, Vector3 even, out Vector3 movement)
+    {
+        movement = Vector3.Zero;
+        if (!TrySteering(grid, out Steering steering)) return false;
+        movement = GravitySteering.GameInput(even, steering.Raw, steering.Hold);
+        return true;
+    }
+
+    /// <summary>
+    /// Gravity in world axes, m/s²; zero in no gravity. The game keeps it on each grid; what the thrusters hold of it
+    /// is not taken off.
+    /// </summary>
+    public static Vector3 Gravity(CubeGridComponent grid)
+    {
+        DEntityContext data = grid.Entity.Data;
+        if (!data.Has<GravityEffectData>()) return Vector3.Zero;
+        Vector3 sum = data.Get<GravityEffectData>().GravitySum;
+        return float.IsFinite(sum.LengthSquared()) ? sum : Vector3.Zero;
+    }
+
+    public static Vector3 GravityInShipAxes(CubeGridComponent grid) =>
+        Vector3.Transform(Gravity(grid), Quaternion.Inverse(GridTransform(grid).Orientation));
+
+    /// <summary>The air at the ship; 0 in space and on a moon without air.</summary>
+    public static float AirDensity(CubeGridComponent grid)
+    {
+        DEntityContext data = grid.Entity.Data;
+        return data.Has<AirData>() ? data.Get<AirData>().Density : 0;
+    }
+
+    /// <summary>See <see cref="ThrustRules.MayMiss"/>.</summary>
+    public static ShipDirection? MayMiss(CubeGridComponent grid) =>
+        ThrustRules.MayMiss(GravityInShipAxes(grid), AirDensity(grid));
 
     public static bool SteeringModeActive(CubeGridComponent grid) => grid.Entity.Data.Has<TargetControlData>();
 
@@ -156,27 +200,62 @@ internal static class ShipAccess
     }
 
     /// <summary>
-    /// Thrust in newtons along +axis and along -axis, in grid axes; for a slanted axis see <see cref="ThrustMath"/>.
+    /// Steering thrust (<see cref="GravitySteering"/>) in newtons along +axis and along -axis, in grid axes; for a
+    /// slanted axis see <see cref="ThrustMath"/>. In no gravity it is the thrusters' own.
     /// </summary>
     public static bool TryThrust(CubeGridComponent grid, Vector3 axis, out double forward, out double back, out double mass)
     {
-        forward = back = 0;
-        if (!TryThrustData(grid, out Thrust6Directions thrust, out mass)) return false;
-        forward = ThrustMath.Along(thrust.Positive, thrust.Negative, axis);
-        back = ThrustMath.Along(thrust.Positive, thrust.Negative, -axis);
+        forward = back = mass = 0;
+        if (!TrySteering(grid, out Steering steering)) return false;
+        mass = steering.Mass;
+        forward = ThrustMath.Along(steering.Thrust.Positive, steering.Thrust.Negative, axis);
+        back = ThrustMath.Along(steering.Thrust.Positive, steering.Thrust.Negative, -axis);
         return forward > 0 && back > 0 && mass > 0;
     }
 
+    /// <summary>What the thrusters give, whatever gravity does.</summary>
     public static bool TryAllThrust(CubeGridComponent grid, out ShipThrust thrust, out double mass)
     {
         thrust = default;
         if (!TryThrustData(grid, out Thrust6Directions max, out mass)) return false;
-        double In(Vector3 axis) => ThrustMath.Along(max.Positive, max.Negative, axis);
-        thrust = new ShipThrust(
+        thrust = PerGridAxis(max.Positive, max.Negative);
+        return mass > 0;
+    }
+
+    /// <summary>The steering thrust in all six grid directions, see <see cref="GravitySteering"/>.</summary>
+    public static bool TryAllSteeringThrust(CubeGridComponent grid, out ShipThrust thrust, out double mass)
+    {
+        thrust = default;
+        mass = 0;
+        if (!TrySteering(grid, out Steering steering)) return false;
+        mass = steering.Mass;
+        thrust = PerGridAxis(steering.Thrust.Positive, steering.Thrust.Negative);
+        return mass > 0;
+    }
+
+    private static ShipThrust PerGridAxis(Vector3 positive, Vector3 negative)
+    {
+        double In(Vector3 axis) => ThrustMath.Along(positive, negative, axis);
+        return new ShipThrust(
             Forward: In(new Vector3(0, 0, -1)), Backward: In(new Vector3(0, 0, 1)),
             Left: In(new Vector3(-1, 0, 0)), Right: In(new Vector3(1, 0, 0)),
             Up: In(new Vector3(0, 1, 0)), Down: In(new Vector3(0, -1, 0)));
-        return mass > 0;
+    }
+
+    /// <summary>The thrusters' own thrust, the force that holds the ship against gravity, and what steering gets.</summary>
+    private readonly record struct Steering(
+        GravitySteering.Thrust Raw, Vector3 Hold, GravitySteering.Thrust Thrust, double Mass);
+
+    /// <summary>At this moment: both follow the ship's attitude and mass.</summary>
+    private static bool TrySteering(CubeGridComponent grid, out Steering steering)
+    {
+        steering = default;
+        if (!TryThrustData(grid, out Thrust6Directions max, out double mass)) return false;
+        GravitySteering.Thrust raw = new(max.Positive, max.Negative);
+        Vector3 gravity = GravityInShipAxes(grid);
+        Vector3 hold = ThrustRules.InSpace(gravity.Length()) ? Vector3.Zero : -gravity * (float)mass;
+        steering = new Steering(raw, hold, GravitySteering.Steering(raw, hold), mass);
+        return true;
     }
 
     /// <summary>The largest thrust per grid direction, and the mass; false while the game has not set both.</summary>
@@ -194,12 +273,15 @@ internal static class ShipAccess
     /// <summary>The cargo of the ship and its maximum, see <see cref="ShipCargo"/>.</summary>
     public static CargoLoad ReadCargoLoad(GridInfo info) => Ship.Of(info).Cargo.Load();
 
-    /// <summary>The movement input for a share of the thrust along a grid axis or a slanted one.</summary>
+    /// <summary>
+    /// The input for a share of the steering thrust along a grid axis or a slanted one. Inputs may be added;
+    /// <see cref="TryGameInput"/> turns the sum into what the game gets.
+    /// </summary>
     public static bool TryInputVector(CubeGridComponent grid, Vector3 axis, float share, out Vector3 movement)
     {
         movement = Vector3.Zero;
-        if (!TryThrustData(grid, out Thrust6Directions thrust, out _)) return false;
-        movement = ThrustMath.Input(thrust.Positive, thrust.Negative, axis, share);
+        if (!TrySteering(grid, out Steering steering)) return false;
+        movement = ThrustMath.Input(steering.Thrust.Positive, steering.Thrust.Negative, axis, share);
         return true;
     }
 

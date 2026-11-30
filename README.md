@@ -5,13 +5,18 @@ and it does not yet mine all the ore in the box (one straight line only).
 
 > **WARNING: the miner is a working machine. It does NOT stop for players. Be careful, you can be killed.**
 **Alpha:** the miner starts docked in open space, not inside a hangar.
-**The miner needs its own antenna** (see Setup). Start does not check this yet.
+**The miner needs its own antenna** (see Setup). Start only checks that there is a link to home at that moment.
 
 ## Current test: fly to the ore, drill, come home, dock, wait to be unloaded, again
 Any tagged miner (`[M1]`, `[M2]` ...), each tag on one grid only; several can fly at once (see Several miners). A full
 cycle of one; the status shows what the miner is doing:
 
-1. `Undocking`: disconnect and move 20 m straight out (away from its connector), up to 2 m/s. If 5 s after the
+1. `Undocking`: disconnect, then stay at the connector until the antenna link to home has been on for 5 s (a docked
+   miner may be what powers its home). If the link is off for 2 s, it shows `Docking`, connects again and the flight
+   ends: `Stopped: home has no power, docked`, or after 15 s without a catch `Stopped: home has no power, not docked`.
+   The plugin sees only the link, so an antenna that is off or out of reach gives the same text. This runs before
+   every trip. With no link while docked, Start is greyed out: `Not ready: no antenna link`.
+   Then move 20 m straight out (away from its connector), up to 2 m/s. If 5 s after the
    disconnect it is still within 0.5 m of the docked point, it shows `Docking`, connects again and the flight ends:
    `Stopped: not moving after undock, docked`, or after 15 s without a catch `Stopped: not moving after undock, not docked`.
 2. `Turning`: turn on the spot until the nose points at the picked ore marker
@@ -70,12 +75,13 @@ of the stretch. A stretch that begins turned may turn 3 degrees more than that. 
 it turns to the docked rotation while it flies.
 
 **Ore dropdown:** it lists **every ore marker** the detectors see, grouped by ore, the nearest first:
-`Copper · 168 m · ~1 700 t · miner` = ore, distance from the miner, predicted ore (below), and whose detector
-found it (the miner's or the mother ship's). A deposit both detectors see (the
-same ore, markers 5 m apart or less) is listed once, as the miner's. Start flies to the picked marker; it is refused
+`Copper · 168 m · ~1 700 t` = ore, distance from the miner, predicted ore (below). Which detector found it is not
+shown (the log has it); a deposit both the miner and the mother ship see (the same ore, markers 5 m apart or less) is
+listed once. The dropdown has a fixed width. Start flies to the picked marker; it is refused
 (log only) if no marker of that ore is within 10 m of it any more. During a flight the dropdown shows the marker being
-mined and is greyed, else the marker you picked last for that miner (kept until the game closes), else the first one.
-While the list is open it does not update. It is greyed when no ore is detected. The ore names are the game's own, as
+mined, else the marker you picked last for that miner (kept until the game closes), else the first one.
+While the list is open it does not update. During a flight it stays readable but cannot be opened (not tested in
+game yet). It is greyed when no ore is detected. The ore names are the game's own, as
 on the HUD markers (the flight log keeps the definition names). The log has `ORELIST` lines at each Start.
 **The tonnage** is the ore predicted in the marker's box, two digits:
 * It is a rough figure: ore cells (1 m) in the box times a cargo mass per cell. Measured only for iron (188 kg, 4
@@ -90,12 +96,14 @@ on the HUD markers (the flight log keeps the definition names). The log has `ORE
   leftover (one it cannot read counts as good). Only leftovers: `Done, docked: no ore detected`.
 * Every count is logged (`ORECOUNT`). One far read matched the near one (nickel, 358 m, 30 Nov).
 
-**The tooltip on the miner name** (the name is underlined; hover only; not tested in game yet). Read only.
+**The tooltip on the miner name** (the name is underlined; hover only; first seen in game 30 Nov). Read only. Solid background;
+as wide as its content.
 * **Problems**, red, only when there are some: no antenna, no ore detector, drill direction unclear, no thrust in a
-  direction.
+  direction. In gravity with air, thrust down may be weak or missing: it is not a problem.
 * **Mass and cargo:** ship mass (without cargo; batteries, reactors and so on are in it), full mass (ship + cargo),
   cargo limit (as in the Cargo column), storage space.
-* **Thrust along drills:** kN per direction, `weakest` marked. Ahead is where the drills look; up, down, left and
+* **Thrust along drills:** kN per direction, `weakest` marked. In gravity with air, weak or missing thrust down
+  is shown in yellow and never as the weakest. Ahead is where the drills look; up, down, left and
   right are those of the drill lines. Left out while the drill direction is unclear.
 * **The tonnes beside it follow the gravity at the ship now.** In space (below 0.01 g): the cargo limit that direction
   alone would give, without the storage space. In gravity: the total mass that direction can just hold (thrust /
@@ -109,7 +117,7 @@ on the HUD markers (the flight log keeps the definition names). The log has `ORE
 
 **Several miners** (not tested in game yet; the first, simplest version):
 * **One deposit, one miner.** An ore marker that another flight works on, or one whose deposit box overlaps that
-  flight's box (any ore), shows `· used by <miner name>` and Start is greyed for it. It is free again when that flight
+  flight's box (any ore), is shown in an orange row (no text) and Start is greyed for it. It is free again when that flight
   ends. A next trip takes only free markers. The box check is on purpose on the careful side: drill lines must not
   cross.
 * **Waiting for room.** A miner looks at the other flying miners at two places only: **in the dock before take-off**
@@ -263,7 +271,16 @@ does not put your old settings back; brightness is not changed. Not tested in ga
 **World save:** the flight is not ended. Drills off, input zero, dampeners hold; after the save it goes on in the same
 state (`HOLD` and `CONTINUE` in the log). Not tested in game yet.
 
-**Ore markers** come from the miner's own detectors and from the mother ship's detectors that are shared: block
+**Homes.** A miner's home is the tagged mother ship it is docked on. It flies from there and returns there, however
+many mother ships there are. A miner that is not docked has the home of its running flight, else the one it had
+before in this world, else the one in a saved flight that fits it, else the nearest mother ship. The dialog lists
+only the miners of one home: the one nearest to you (of the homes that have miners; the distance is from your
+character, or from what you control). If your place cannot be read, all are listed. Miners that are not listed go
+on flying. Dock all, Stop all and the stop-all key act on the miners of all homes. The flight log says
+`[Mn] HOME '<name>'` at Start and `ROWS nearest home` when the listed home changes. Log lines start with the tag
+only; the `key=` in the `HOME` line tells two miners with one tag apart.
+
+**Ore markers** come from the miner's own detectors and from its home's detectors that are shared: block
 working, broadcast on, and an antenna on the mother ship (the rule the game code uses for the player's HUD; it has no
 antenna range check). The plugin switches scanning on for those detectors. The flight log's `START` line shows the
 `source` detector, and the probe log marks each ore `[miner]` or `[mother]`. Not tested in game yet.
@@ -282,6 +299,9 @@ what was read. Not tested in game yet.
 * Obstacle check: 9 thin rays from the leading face of the ship box. Something thin or off to the side can be missed.
   A grid or any object that is not rock stops the flight: `Stopped: obstacle - <name>`. Rock does too while undocking;
   in the approach it moves the stop point; drilling and backing out ignore it. Undocking, line-up and docking ignore the mother ship's main grid; the approach and the way home do not. The turn has no obstacle check.
+* **In gravity** the plugin steers as the game moves a ship with the dampeners on: input against the hold (down, on a
+  level ship) holds the ship less, and is much stronger than the thrusters alone; input along it gives only the thrust
+  left over.
 * A straight stretch starts with a very short full-thrust push (the game drops very small speeds), then steers
   sideways back to the line with the side thrusters. If the stop point suddenly moves close, the input goes to zero
   and the dampeners brake hard.
@@ -292,13 +312,19 @@ what was read. Not tested in game yet.
   The flight log's `LOAD` lines show weight, thrust in six directions and the safe maximum cargo: 90% of the weight
   that can start at any angle, minus the ship weight (total weight minus cargo weight).
   The dialog's Cargo column shows cargo now / maximum in tonnes (a dash if the maximum cannot be worked out).
-  The maximum is the smaller of that safe thrust limit and the storage space: drills, containers, cockpit and connectors.
+  In gravity a full ship also keeps 20% of its lift spare: ship + cargo at most 80% of what the thrusters against
+  gravity can hold (the `LOAD gravity` line). The thrusters counted are those of the grid direction nearest to up.
+  The maximum is the smallest of these thrust limits and the storage space: drills, containers, cockpit and connectors.
   Only what these blocks hold is cargo. What other blocks hold (batteries, reactors, fuel cells and so on) is part of
   the ship's weight.
   The probe log marks each inventory with `storageSpace=True/False`.
 * **Cargo over the maximum:** the cargo numbers turn red, Start is greyed out and the status is `Unload waiting`.
   The plugin does not unload (the player or a cargo mod does). A new start is checked before it begins; while drilling, the drills stop at the maximum. If the maximum cannot be worked out, the start is not refused for cargo.
 * **No thrust in any of the six directions** (broken ship): Start is greyed out, status `Not ready: no thrust <direction>`.
+  In gravity with air at the ship (not in space, not on a moon without air) thrust down is not needed.
+* **Ore too steep** (in gravity): after Start, status `Not ready: ore too steep` and no flight. The way from the end of
+  the departure to the ore is steeper than the thrusters ahead and back can hold with the ship full, 20% spare. The
+  flight log's `ROUTE` line has the angles. Another ore can be picked.
   The first missing one is named, in this order: forward, back, left, right, up, down. Checked only before the start.
 * A stop sets ship input to zero. Dampeners stay on.
 * **Look at the way out and the way to the ore yourself first.**
@@ -329,6 +355,15 @@ Experiments (proof of concept: collect data now, decide later). Not tested in ga
 * `BOX` - every ore detector box that appears or disappears.
 * `SLOW items`, `SLOW centre of mass` - amount of each item on board, and the real centre of mass.
 * `COST` - time each experiment takes. One that fails 3 times is switched off; the others go on.
+
+## Yield probe (log only)
+`YIELD` lines in the flight log, for every drill, also in manual mining. It changes nothing in the game.
+* `YIELD MATERIAL`: each ore and rock: yield item, yield amount, mass per unit, drill time. Written at the first drill tick.
+* `YIELD DRILL`: each drill kind: time modifiers, cut shapes, auto conversions.
+* `YIELD STEP`: the first 12 mining steps of each drill: counted voxels, game ticks since the step before, cut movement.
+* `YIELD WINDOW` (5 s) and `YIELD RUN` (since the run began; 60 s without drilling ends it): counted voxels
+  (collect and remove apart), step time, cut speed, kg by the game's formula, storage kg and `gain/formula`.
+  1.00 means the formula explains all the cargo. Do not unload or move items during a run.
 
 ## Tests
 In the `tests` folder: `dotnet run`. The game does not start, but `Game2` must be set (as for the build).
@@ -363,8 +398,10 @@ saved to `Config.xml` in the plugin's data folder (see Logs) when the window clo
 
 ## Setup
 1. Creative test world, single player.
-2. Put `[Big dady]` or `[I a Mama]` in the mother ship's grid name, or in the name of one of its blocks.
-3. Tag each miner the same way, with its own tag: `[M1]`, `[M2]` ... Dock it on the mother ship with one connector.
+2. Put `[Big dady]` or `[I a Mama]` in the mother ship's grid name, or in the name of one of its blocks. There may
+   be several such ships or bases.
+3. Tag each miner the same way: `[M1]`, `[M2]` ... A tag is used once per mother ship; miners of another mother
+   ship may have it too. Dock the miner on its mother ship with one connector. See Homes.
 4. **Antenna:** put an antenna on the miner and keep it switched on. The mother ship needs one too, and the miner
    must stay in range. Without the link the miner can fly out and mine, but on the way back it keeps waiting in
    `Find way home: no signal`. Start does not check this yet. Seen in game on 29 Nov: after an antenna was added to

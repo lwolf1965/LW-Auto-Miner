@@ -72,7 +72,7 @@ internal sealed class TurningLeg
     /// </summary>
     public bool TryBegin()
     {
-        if (!ShipAccess.TryAllThrust(grid, out ShipThrust thrust, out double mass) ||
+        if (!ShipAccess.TryAllSteeringThrust(grid, out ShipThrust thrust, out double mass) ||
             thrust.FirstMissingDirection != null)
             return false;
         planned = FlightMath.PlanAcceleration(mass, thrust.Weakest, thrust.Weakest, profile.MaxAcceleration);
@@ -207,7 +207,8 @@ internal sealed class TurningLeg
     {
         pushSeconds += dt;
         Vector3 axis = ShipAxes.MoveAxis(InShipAxes(direction, now.Orientation));
-        bool written = ShipAccess.TryInputVector(grid, axis, FlightLimits.StartPushInput, out Vector3 push) &&
+        bool written = ShipAccess.TryInputVector(grid, axis, FlightLimits.StartPushInput, out Vector3 even) &&
+                       ShipAccess.TryGameInput(grid, even, out Vector3 push) &&
                        input.WriteMoveAndTurn(push, turnRate);
         Log(now, readBack, force: true, dt);
         return written ? StepState.Running : StepState.Fail(StopReason.TurnFailed);

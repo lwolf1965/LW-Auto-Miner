@@ -6,7 +6,11 @@ using ClientPlugin.Localization;
 namespace ClientPlugin.Ui;
 
 /// <summary>A line of the ore dropdown. <c>Point</c> is null when no ore is detected.</summary>
-internal sealed record OreItem(string Text, OrePoint Point);
+internal sealed record OreItem(string Text, OrePoint Point)
+{
+    /// <summary>Another miner works on it: shown in another colour, no text for it, and it cannot be started.</summary>
+    public bool Used => Point?.UsedBy != null;
+}
 
 /// <summary>
 /// What a miner's ore dropdown shows and selects: the marker being mined, else the one picked last, else (or if that
@@ -40,8 +44,8 @@ internal static class OreChoice
     private static OreItem Item(OrePoint point)
     {
         UiTexts texts = UiTexts.Current;
-        string row = texts.OreRow(point.Target.Name.Label, point.Distance, Amount(texts, point), point.Target.FromMother);
-        return new OreItem(point.UsedBy == null ? row : texts.OreRowUsed(row, point.UsedBy), point);
+        string row = texts.OreRow(point.Target.Name.Label, point.Distance, Amount(texts, point));
+        return new OreItem(row, point);
     }
 
     /// <summary>An empty marker is only listed while a flight mines it.</summary>

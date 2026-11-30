@@ -33,7 +33,7 @@ internal abstract class UiTexts
     public abstract string CloseButton { get; }
     public abstract string NoMiners { get; }
     /// <summary>An ore marker in the dropdown: distance from the miner in metres and the ore in its box.</summary>
-    public abstract string OreRow(string ore, double distance, string amount, bool fromMother);
+    public abstract string OreRow(string ore, double distance, string amount);
     /// <summary>A predicted ore mass, rounded to two digits and marked as rough.</summary>
     public abstract string OreTonnes(double tonnes);
     /// <summary>In place of the tonnage until the ore is counted.</summary>
@@ -41,7 +41,6 @@ internal abstract class UiTexts
     /// <summary>In place of the tonnage of a marker whose ore cannot be read.</summary>
     public abstract string OreUnreadable { get; }
     /// <summary>An ore row of a deposit that another miner works on.</summary>
-    public abstract string OreRowUsed(string row, string minerName);
     public abstract string Battery(string charge);
     public abstract string Hydrogen(string level);
     public abstract string Percent(double percent);

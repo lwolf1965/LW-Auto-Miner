@@ -4,7 +4,7 @@ using Keen.Game2.Simulation.WorldObjects.CubeGrids;
 
 namespace ClientPlugin.Flight;
 
-/// <summary>The flights, one per miner tag. Server update thread only.</summary>
+/// <summary>The flights, one per miner. Server update thread only.</summary>
 internal sealed class Fleet : ITraffic
 {
     private readonly Dictionary<string, MinerFlight> flights = new();
@@ -16,20 +16,20 @@ internal sealed class Fleet : ITraffic
 
     public bool AnyActive => flights.Values.Any(f => f.Active);
 
-    public void Add(MinerFlight flight) => flights[flight.Tag] = flight;
+    public void Add(MinerFlight flight) => flights[flight.Key] = flight;
 
-    public void Remove(MinerFlight flight) => flights.Remove(flight.Tag);
+    public void Remove(MinerFlight flight) => flights.Remove(flight.Key);
 
     public void Clear() => flights.Clear();
 
-    /// <summary>The running flight of the miner with this tag, or null.</summary>
-    public MinerFlight ActiveOf(string tag) => flights.TryGetValue(tag, out MinerFlight flight) && flight.Active ? flight : null;
+    /// <summary>The running flight of the miner with this key, or null.</summary>
+    public MinerFlight ActiveOf(string key) => flights.TryGetValue(key, out MinerFlight flight) && flight.Active ? flight : null;
 
     public MinerFlight ActiveOn(CubeGridComponent grid) => flights.Values.FirstOrDefault(f => f.Active && f.Grid == grid);
 
-    public IEnumerable<Claim> ClaimsExcept(string tag) =>
-        flights.Values.Where(f => f.Active && f.Tag != tag).Select(f => f.Claim()).Where(c => c != null);
+    public IEnumerable<Claim> ClaimsExcept(string key) =>
+        flights.Values.Where(f => f.Active && f.Key != key).Select(f => f.Claim()).Where(c => c != null);
 
-    public IReadOnlyList<(string Name, OreTarget Target)> TargetsExcept(string tag) =>
-        flights.Values.Where(f => f.Active && f.Tag != tag).Select(f => (f.Name, f.Target)).ToList();
+    public IReadOnlyList<(string Name, OreTarget Target)> TargetsExcept(string key) =>
+        flights.Values.Where(f => f.Active && f.Key != key).Select(f => (f.Name, f.Target)).ToList();
 }

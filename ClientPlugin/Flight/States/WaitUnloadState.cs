@@ -82,7 +82,7 @@ internal sealed class WaitUnloadState : IFlightState
 
     private StateOutcome NextTrip()
     {
-        FlightPlan plan = Preflight.Check(context.Scan, context.Miner, ProbeEngine.Ore, out StartRefusal refusal);
+        FlightPlan plan = Preflight.Check(context.Session, context.Scan, context.Miner, ProbeEngine.Ore, out StartRefusal refusal);
         if (plan == null)
         {
             string problem = FlightText.Refused(refusal);
@@ -95,7 +95,7 @@ internal sealed class WaitUnloadState : IFlightState
         // The same deposit again: the marker of this ore nearest to the one of this trip, not to the miner.
         OreTarget last = context.Target;
         IEnumerable<OrePoint> free = OrePoints
-            .MarkUsed(OreTargets.List(context.Scan, context.Miner, ProbeEngine.Ore), context.Traffic.TargetsExcept(context.Tag))
+            .MarkUsed(OreTargets.List(context.Scan, context.Miner, ProbeEngine.Ore), context.Traffic.TargetsExcept(context.Key))
             .Where(p => p.UsedBy == null);
         OrePoint point = OrePoints.NextTrip(free, last.Ore, last.Position,
             target => context.Ores.CountNow(context.Session, context.Miner, target), context.Settings.MinCells);

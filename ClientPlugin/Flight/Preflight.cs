@@ -1,4 +1,6 @@
-﻿using Keen.Game2.Simulation.WorldObjects.CubeGrids;
+﻿using Keen.VRage.Core.Game.Systems;
+using Keen.VRage.Core;
+using Keen.Game2.Simulation.WorldObjects.CubeGrids;
 using System.Collections.Generic;
 using System.Linq;
 using ClientPlugin.Probe;
@@ -20,7 +22,8 @@ internal sealed record FlightPlan(
 internal static class Preflight
 {
     /// <summary>The plan, or null and the first reason why the miner cannot start.</summary>
-    public static FlightPlan Check(ShipScan scan, GridInfo miner, OreProbe ore, out StartRefusal refusal)
+    public static FlightPlan Check(Session session, ShipScan scan, GridInfo miner, OreProbe ore,
+        out StartRefusal refusal)
     {
         refusal = default;
         if (!HasOwnTag(scan, miner))
@@ -29,12 +32,15 @@ internal static class Preflight
             return null;
         }
         if (scan.Mothers.Count == 0) return Refuse(StartProblem.NoMotherTag, out refusal);
-        if (scan.Mothers.Count > 1) return Refuse(StartProblem.SeveralMothers, out refusal);
-
-        GridInfo mother = scan.Mothers[0].Grid;
         List<DockLink> links = scan.Links.Where(l => l.Grid == miner).ToList();
-        if (links.Count != 1 || links[0].OtherGrid != mother)
+        // Home is the mother ship it is docked on now; how many others there are does not matter.
+        GridInfo mother = HomeBook.Docked(scan, miner);
+        if (links.Count != 1 || mother == null)
             return Refuse(links.Count > 1 ? StartProblem.SeveralConnectorsLocked : StartProblem.NotDockedOnMother, out refusal);
+
+        // Without the link there is no way home. A link here may still be the miner's own power: Undock checks again.
+        if (!HomeLink.Linked(session, miner.Grid, mother.Grid))
+            return Refuse(StartProblem.NoAntennaLink, out refusal);
 
         ConnectorComponent connector = links[0].Block.Entity.TryGet<ConnectorComponent>();
         CubeGridComponent grid = miner.Grid;
@@ -52,6 +58,38 @@ internal static class Preflight
             DrillNose.ReadShipPoint(miner, nose));
     }
 
+    /// <summary>
+    /// In gravity: whether the way to the picked ore is steeper than the miner can fly when full. Not part of
+    /// <see cref="Check"/>, as it depends on the ore. The way is the approach: from the end of the departure to the
+    /// marker. Logged in gravity.
+    /// </summary>
+    public static bool OreTooSteep(FlightPlan plan, OreTarget target)
+    {
+        CubeGridComponent grid = plan.Miner.Grid;
+        Vector3 gravity = ShipAccess.Gravity(grid);
+        double strength = gravity.Length();
+        if (ThrustRules.InSpace(strength)) return false;
+        CargoLoad load = ShipAccess.ReadCargoLoad(plan.Miner);
+        if (load.MaxMass is not { } maxCargo || !ShipAccess.TryAllThrust(grid, out ShipThrust gridThrust, out double mass))
+        {
+            FlightLog.Warn($"{plan.Miner.MinerTag} ROUTE steepness not checked: thrust or cargo limit not readable");
+            return false;
+        }
+        ShipThrust thrust = ThrustRules.AlongDrills(gridThrust, plan.Nose);
+        Vector3 out20 = Vector3.Transform(plan.Axis, ShipAccess.GridTransform(grid).Orientation) *
+                        (float)MiningScenario.Departure.Length;
+        Vector3 way = WorldMath.Offset(ShipAccess.BoxCentre(grid), target.Position) - out20;
+        double fullMass = mass - load.CargoMass + maxCargo;
+        double slope = SteepRule.SlopeDegrees(way, gravity);
+        double most = SteepRule.MaxDegrees(thrust.Forward, thrust.Backward, fullMass, strength);
+        bool down = Vector3.Dot(way, gravity) > 0;
+        FlightLog.Info($"{plan.Miner.MinerTag} ROUTE to '{target.Ore}': {way.Length():0.0} m, slope={slope:0.0} deg " +
+                       $"{(down ? "down" : "up")}, most when full={most:0.0} deg (ahead={thrust.Forward:0} " +
+                       $"back={thrust.Backward:0} N, fullMass={fullMass:0} kg, gravity={strength:0.000} m/s2, " +
+                       $"gravityWorld={gravity}){(slope > most ? " TOO STEEP" : "")}");
+        return slope > most;
+    }
+
     /// <summary>The connector of a loaded miner this close to the saved place is the one it docked with.</summary>
     private const double SameConnector = 0.5;
 
@@ -63,7 +101,7 @@ internal static class Preflight
     {
         problem = null;
         if (!HasOwnTag(scan, miner)) return Problem($"two grids tagged {miner.MinerTag}", out problem);
-        if (scan.Mothers.Count != 1) return Problem($"{scan.Mothers.Count} mother ships", out problem);
+        if (miner.Home == null) return Problem("no mother ship", out problem);
         if (scan.Links.Any(l => l.Grid == miner)) return Problem("a connector of the miner is locked", out problem);
         if (!CanSteer(miner, out StartRefusal refusal) || !CanPush(miner, out refusal))
             return Problem(FlightText.Refused(refusal), out problem);
@@ -87,13 +125,13 @@ internal static class Preflight
         if (!DrillNose.TryFind(miner, out Vector3 nose, out string noseName) || Vector3.Dot(nose, savedNose) < 0.99f)
             return Problem($"the drills do not point to ship-{saved.Dock.NoseName} as saved", out problem);
 
-        return new FlightPlan(miner, scan.Mothers[0].Grid, nearest.Block.Entity, nearest.Connector,
+        return new FlightPlan(miner, miner.Home, nearest.Block.Entity, nearest.Connector,
             saved.Dock.OutAxis.ToVector3(), saved.Dock.AxisName, nose, noseName, shipPoint);
     }
 
-    /// <summary>Flights and dialog rows are told apart by the miner tag.</summary>
+    /// <summary>A tag is used once per home; miners of other mother ships may have it too.</summary>
     private static bool HasOwnTag(ShipScan scan, GridInfo miner) =>
-        scan.Miners.Count(m => m.MinerTag == miner.MinerTag) == 1;
+        scan.Miners.Count(m => m.MinerTag == miner.MinerTag && m.Home == miner.Home) == 1;
 
     private static FlightPlan Problem(string why, out string problem)
     {
@@ -113,13 +151,16 @@ internal static class Preflight
         return false;
     }
 
-    /// <summary>A ship that cannot push itself in all six directions is broken: no flight.</summary>
+    /// <summary>
+    /// A ship that cannot push itself in all six directions is broken: no flight. In gravity with air it may be without
+    /// thrust down (<see cref="ThrustRules.MayMiss"/>).
+    /// </summary>
     private static bool CanPush(GridInfo miner, out StartRefusal refusal)
     {
         refusal = default;
         if (!ShipAccess.TryAllThrust(miner.Grid, out ShipThrust thrust, out _))
             refusal = new StartRefusal(StartProblem.NoThrustAlongPath);
-        else if (thrust.FirstMissingDirection is { } missing)
+        else if (thrust.FirstMissingExcept(ShipAccess.MayMiss(miner.Grid)) is { } missing)
             refusal = new StartRefusal(StartProblem.MissingThrust, missing);
         else return true;
         return false;

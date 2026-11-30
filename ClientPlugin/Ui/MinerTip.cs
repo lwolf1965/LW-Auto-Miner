@@ -1,9 +1,16 @@
-﻿using System.Linq;
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using ClientPlugin.Flight;
 using ClientPlugin.Localization;
 
@@ -17,32 +24,79 @@ internal sealed class MinerTip
 {
     /// <summary>The smallest text that still reads well at 1080p; the game scales its interface.</summary>
     private const double TextSize = 12;
-    private const double ColumnGap = 22, CellGap = 10, SectionGap = 8;
-    private const double ProblemsMaxWidth = 520, ValueMaxWidth = 220;
+    private const double ColumnGap = 22, CellGap = 10, SectionGap = 8, TitleGap = 2;
+    /// <summary>Solid (Lone): in game even 5% see-through let the dialog be read through it.</summary>
+    private const byte BackAlpha = 255;
+    private const double ProblemsMaxWidth = 520, ValueMaxWidth = 260;
     private const int ShowDelayMilliseconds = 300;
 
     private static readonly IBrush Head = Brush(255, 140, 200, 220);
     private static readonly IBrush Dim = Brush(255, 160, 170, 175);
     private static readonly IBrush Bad = Brush(255, 255, 110, 100);
-    private static readonly IBrush Back = Brush(250, 28, 37, 43);
+    private static readonly IBrush Allowed = Brush(255, 255, 200, 90);
+    private static readonly IBrush Back = Brush(BackAlpha, 28, 37, 43);
     private static readonly IBrush Edge = Brush(200, 70, 96, 116);
 
     private readonly StackPanel body = new() { Spacing = SectionGap };
     private readonly ToolTip tip;
     private string shown;
+    private static bool logged;
+
+    /// <summary>Where the popup's sizes are logged.</summary>
+    public static Action<string> Log { get; set; }
 
     public MinerTip()
     {
-        // A ToolTip of our own: the theme's would cut a wide one off.
+        // A ToolTip of our own, with its own frame: the game's tooltip style cut a wide one off and let more show
+        // through. The values set here win over a style.
         tip = new ToolTip
         {
             Content = body,
-            MaxWidth = 900,
-            Background = Back,
-            BorderBrush = Edge,
-            BorderThickness = new Thickness(1),
-            Padding = new Thickness(12, 8),
+            Opacity = 1,
+            MaxWidth = double.PositiveInfinity,
+            Template = new FuncControlTemplate<ToolTip>((owner, scope) => new Border
+            {
+                Background = Back,
+                BorderBrush = Edge,
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(12, 8),
+                Child = new ContentPresenter
+                {
+                    Name = "PART_ContentPresenter",
+                    [!ContentPresenter.ContentProperty] = owner[!ContentControl.ContentProperty],
+                }.RegisterInNameScope(scope),
+            }),
         };
+        tip.AttachedToVisualTree += (_, _) => Dispatcher.UIThread.Post(FreeThePopup, DispatcherPriority.Background);
+    }
+
+    /// <summary>
+    /// The popup around the tooltip may be limited by the game's style too: no width limit and nothing see-through up
+    /// to the popup itself. The first time, what was there is logged.
+    /// </summary>
+    private void FreeThePopup()
+    {
+        try
+        {
+            List<string> found = new();
+            foreach (Visual visual in tip.GetSelfAndVisualAncestors())
+            {
+                if (visual is not Layoutable part) continue;
+                found.Add(FormattableString.Invariant(
+                    $"{part.GetType().Name} opacity={part.Opacity:0.##} maxWidth={part.MaxWidth:0} width={part.Bounds.Width:0} wanted={part.DesiredSize.Width:0}"));
+                if (visual is OverlayLayer or TopLevel) break;
+                part.Opacity = 1;
+                part.MaxWidth = double.PositiveInfinity;
+                if (visual is OverlayPopupHost) break;
+            }
+            if (logged) return;
+            logged = true;
+            Log?.Invoke($"TOOLTIP popup, content wants {body.DesiredSize.Width:0}: {string.Join(" | ", found)}");
+        }
+        catch (Exception e)
+        {
+            Log?.Invoke("TOOLTIP popup could not be set: " + e);
+        }
     }
 
     /// <summary>Gives <paramref name="target"/> this tooltip while there is something to show.</summary>
@@ -81,11 +135,9 @@ internal sealed class MinerTip
         }
 
         StackPanel left = new() { Spacing = SectionGap };
-        left.Children.Add(Section(sheet.Mass));
+        left.Children.Add(Sections(new[] { sheet.Mass }));
         if (sheet.Thrust != null) left.Children.Add(Thrust(sheet.Thrust));
-        StackPanel right = new() { Spacing = SectionGap };
-        Grid.SetIsSharedSizeScope(right, true); // one label column for all its sections
-        right.Children.AddRange(sheet.Right.Select(Section));
+        Control right = Sections(sheet.Right);
 
         StackPanel columns = new() { Orientation = Orientation.Horizontal, Spacing = ColumnGap };
         columns.Children.Add(left);
@@ -93,20 +145,31 @@ internal sealed class MinerTip
         body.Children.Add(columns);
     }
 
-    private static Control Section(SheetSection section)
+    /// <summary>
+    /// Sections below each other in one grid, so all of them share the label column. Not with a shared size group: that
+    /// widens the labels in a second layout pass, and the game's popup keeps the width of the first one, which cut off
+    /// the longest values.
+    /// </summary>
+    private static Control Sections(IEnumerable<SheetSection> sections)
     {
         Grid grid = NewGrid(2);
-        grid.ColumnDefinitions[0].SharedSizeGroup = "Label";
-        for (int row = 0; row < section.Lines.Count; row++)
+        int row = 0;
+        foreach (SheetSection section in sections)
         {
-            SheetLine line = section.Lines[row];
-            TextBlock value = Text(line.Value, line.Bad ? Bad : Brushes.White);
-            value.MaxWidth = ValueMaxWidth;
-            value.TextWrapping = TextWrapping.Wrap;
-            Put(grid, Text(line.Label, line.Bad ? Bad : Dim), row, 0);
-            Put(grid, value, row, 1);
+            TextBlock title = Title(section.Title, Head);
+            title.Margin = new Thickness(0, row == 0 ? 0 : SectionGap, 0, TitleGap);
+            Put(grid, title, row++, 0);
+            Grid.SetColumnSpan(title, 2);
+            foreach (SheetLine line in section.Lines)
+            {
+                TextBlock value = Text(line.Value, line.Bad ? Bad : Brushes.White);
+                value.MaxWidth = ValueMaxWidth;
+                value.TextWrapping = TextWrapping.Wrap;
+                Put(grid, Text(line.Label, line.Bad ? Bad : Dim), row, 0);
+                Put(grid, value, row++, 1);
+            }
         }
-        return Titled(section.Title, grid);
+        return grid;
     }
 
     private static Control Thrust(ThrustSheet thrust)
@@ -119,9 +182,11 @@ internal sealed class MinerTip
         {
             ThrustLine line = thrust.Lines[i];
             int row = i + 1;
-            Put(grid, Text(line.Direction, Dim), row, 0);
-            Put(grid, Text(line.Thrust, Brushes.White), row, 1, right: true);
-            if (tonnes) Put(grid, Text(line.Max, line.MaxBad ? Bad : Brushes.White), row, 2, right: true);
+            // A weak direction the ship may be without: the whole row in yellow.
+            IBrush plain = line.Allowed ? Allowed : Brushes.White;
+            Put(grid, Text(line.Direction, line.Allowed ? Allowed : Dim), row, 0);
+            Put(grid, Text(line.Thrust, plain), row, 1, right: true);
+            if (tonnes) Put(grid, Text(line.Max, line.MaxBad ? Bad : plain), row, 2, right: true);
             if (line.Weakest) Put(grid, Text(UiTexts.Current.InfoWeakest, Dim), row, 3);
         }
         StackPanel panel = new();
@@ -132,7 +197,7 @@ internal sealed class MinerTip
 
     private static Control Titled(string title, Control content)
     {
-        StackPanel panel = new() { Spacing = 2 };
+        StackPanel panel = new() { Spacing = TitleGap };
         panel.Children.Add(Title(title, Head));
         panel.Children.Add(content);
         return panel;

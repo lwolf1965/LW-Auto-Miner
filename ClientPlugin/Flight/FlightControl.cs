@@ -20,10 +20,10 @@ namespace ClientPlugin.Flight;
 internal static class FlightControl
 {
     private abstract record Command;
-    private sealed record StartCommand(string Tag, OreTarget Picked) : Command;
-    private sealed record DockCommand(string Tag) : Command;
+    private sealed record StartCommand(string Key, OreTarget Picked) : Command;
+    private sealed record DockCommand(string Key) : Command;
     private sealed record DockAllCommand : Command;
-    private sealed record StopCommand(string Tag) : Command;
+    private sealed record StopCommand(string Key) : Command;
     private sealed record StopAllCommand : Command;
 
     private const double RowSeconds = 0.5;
@@ -43,7 +43,7 @@ internal static class FlightControl
     private static readonly CostMeter scanCost = new(), rowCost = new();
     private static readonly OreCount oreCount = new();
     private static readonly MinerSheets sheets = new();
-    /// <summary>The last result per miner tag, shown until that miner is docked again or started again.</summary>
+    /// <summary>The last result per miner key, shown until that miner is docked again or started again.</summary>
     private static readonly Dictionary<string, (string Text, StatusTone Tone, bool LeftDock)> Results = new();
     private static volatile bool canDockAny, canStopAny;
     /// <summary>
@@ -52,6 +52,8 @@ internal static class FlightControl
     /// </summary>
     private static List<SavedFlight> loaded = new();
     private static readonly HashSet<string> notedSaves = new();
+    private static readonly HomeBook homes = new();
+    private static string shownHome;
 
     /// <summary>Null until rows are built for this world; empty when no grid has a miner tag.</summary>
     public static IReadOnlyList<MinerRow> Rows => Volatile.Read(ref rows);
@@ -61,10 +63,10 @@ internal static class FlightControl
     public static bool CanStopAny => canStopAny;
 
     /// <param name="picked">The marker picked in the dialog, as the row had it.</param>
-    public static void RequestStart(string tag, OreTarget picked) => Commands.Enqueue(new StartCommand(tag, picked));
-    public static void RequestDock(string tag) => Commands.Enqueue(new DockCommand(tag));
+    public static void RequestStart(string key, OreTarget picked) => Commands.Enqueue(new StartCommand(key, picked));
+    public static void RequestDock(string key) => Commands.Enqueue(new DockCommand(key));
     public static void RequestDockAll() => Commands.Enqueue(new DockAllCommand());
-    public static void RequestStop(string tag) => Commands.Enqueue(new StopCommand(tag));
+    public static void RequestStop(string key) => Commands.Enqueue(new StopCommand(key));
     public static void RequestStopAll() => Commands.Enqueue(new StopAllCommand());
     public static void RequestEmergencyStop() => Interlocked.Exchange(ref emergency, 1);
 
@@ -168,6 +170,7 @@ internal static class FlightControl
         long scanStart = Stopwatch.GetTimestamp();
         ShipScan scan = ShipScan.Build(session);
         if (fleet.AnyActive) scanCost.Add(Stopwatch.GetElapsedTime(scanStart));
+        homes.Assign(scan, fleet, loaded);
         RunCommands(session, scan, paused || world.IsSaving);
         if (!paused && !world.IsSaving)
         {
@@ -181,7 +184,7 @@ internal static class FlightControl
         CollectResults(scan);
         if (pilotsDue) WatchPilots(scan);
         // While the dialog is open the flights update it on every step; else twice a second is enough.
-        if (rowsDue || viewed && fleet.Count > 0) RefreshRows(scan, now);
+        if (rowsDue || viewed && fleet.Count > 0) RefreshRows(session, scan, now);
         if (viewed) oreCount.Step(session, scan, now);
     }
 
@@ -189,22 +192,23 @@ internal static class FlightControl
     private static void StopMinersThatWaitForEachOther(double dt)
     {
         List<MinerFlight> waiting = fleet.All.Where(f => f.WaitingFor.Count > 0).ToList();
-        List<string> stuck = mutualWait.Update(waiting.ToDictionary(f => f.Tag,
-            f => (IReadOnlyList<string>)f.WaitingFor.Select(b => b.Tag).ToList()), dt);
+        List<string> stuck = mutualWait.Update(waiting.ToDictionary(f => f.Key,
+            f => (IReadOnlyList<string>)f.WaitingFor.Select(b => b.Key).ToList()), dt);
         if (stuck.Count == 0) return;
         // The names first: a stopped miner waits for nobody.
-        List<(MinerFlight Flight, Blocker Other)> stops = waiting.Where(f => stuck.Contains(f.Tag))
-            .Select(f => (f, f.WaitingFor.FirstOrDefault(b => stuck.Contains(b.Tag)) ?? f.WaitingFor[0]))
+        List<(MinerFlight Flight, Blocker Other)> stops = waiting.Where(f => stuck.Contains(f.Key))
+            .Select(f => (f, f.WaitingFor.FirstOrDefault(b => stuck.Contains(b.Key)) ?? f.WaitingFor[0]))
             .ToList();
         foreach ((MinerFlight flight, Blocker other) in stops) flight.StopWaitingFor(other);
     }
 
-    private static void RefreshRows(ShipScan scan, long now)
+    private static void RefreshRows(Session session, ShipScan scan, long now)
     {
         nextRows = now + TickTime.Ticks(RowSeconds); // first: a failure must not retry every step
         long rowsStart = Stopwatch.GetTimestamp();
-        Volatile.Write(ref rows, BuildRows(scan, now));
-        canDockAny = rows.Any(r => r.CanDock);
+        Volatile.Write(ref rows, BuildRows(session, scan, ListedMiners(session, scan), now));
+        // Dock all is for every miner, also those of homes that are not listed.
+        canDockAny = scan.Miners.Any(m => fleet.ActiveOn(m.Grid) is { } flight ? flight.CanDock : Saved(scan, m) != null);
         canStopAny = fleet.AnyActive;
         if (fleet.Count > 0) rowCost.Add(Stopwatch.GetElapsedTime(rowsStart));
     }
@@ -219,13 +223,13 @@ internal static class FlightControl
                     ForEachFlight(f => f.Recall());
                     if (cannotStart) break;
                     foreach (GridInfo miner in scan.Miners)
-                        if (fleet.ActiveOf(miner.MinerTag) == null) TryResume(session, scan, miner);
+                        if (fleet.ActiveOf(miner.Key) == null) TryResume(session, scan, miner);
                     break;
-                case DockCommand dock when fleet.ActiveOf(dock.Tag) is { } flying:
+                case DockCommand dock when fleet.ActiveOf(dock.Key) is { } flying:
                     flying.Recall();
                     break;
                 case DockCommand dock when !cannotStart:
-                    if (scan.Miners.FirstOrDefault(m => m.MinerTag == dock.Tag) is { } stranded)
+                    if (scan.Miners.FirstOrDefault(m => m.Key == dock.Key) is { } stranded)
                         TryResume(session, scan, stranded);
                     break;
                 case DockCommand:
@@ -235,13 +239,13 @@ internal static class FlightControl
                     ForEachFlight(f => f.Stop());
                     break;
                 case StopCommand stop:
-                    fleet.ActiveOf(stop.Tag)?.Stop();
+                    fleet.ActiveOf(stop.Key)?.Stop();
                     break;
-                case StartCommand start when !cannotStart && fleet.ActiveOf(start.Tag) == null:
+                case StartCommand start when !cannotStart && fleet.ActiveOf(start.Key) == null:
                     Start(session, scan, start);
                     break;
                 case StartCommand start:
-                    FlightLog.Info($"Start of {start.Tag} ignored (paused, saving or already flying).");
+                    FlightLog.Info($"Start of {start.Key} ignored (paused, saving or already flying).");
                     break;
             }
         }
@@ -249,25 +253,34 @@ internal static class FlightControl
 
     private static void Start(Session session, ShipScan scan, StartCommand command)
     {
-        GridInfo miner = scan.Miners.FirstOrDefault(m => m.MinerTag == command.Tag);
+        GridInfo miner = scan.Miners.FirstOrDefault(m => m.Key == command.Key);
         if (miner == null) return;
-        FlightPlan plan = Preflight.Check(scan, miner, ProbeEngine.Ore, out StartRefusal refusal);
+        FlightPlan plan = Preflight.Check(session, scan, miner, ProbeEngine.Ore, out StartRefusal refusal);
         if (plan == null)
         {
-            FlightLog.Info($"Start of {command.Tag} refused: {FlightText.Refused(refusal)}");
+            FlightLog.Info($"Start of {command.Key} refused: {FlightText.Refused(refusal)}");
             return;
         }
         IReadOnlyList<OrePoint> points =
-            OrePoints.MarkUsed(OreTargets.List(scan, miner, ProbeEngine.Ore), fleet.TargetsExcept(command.Tag));
+            OrePoints.MarkUsed(OreTargets.List(scan, miner, ProbeEngine.Ore), fleet.TargetsExcept(command.Key));
         OrePoint point = OrePoints.Closest(points, command.Picked.Ore, command.Picked.Position, OrePoints.PickReach);
         if (point == null)
         {
-            FlightLog.Info($"Start of {command.Tag} refused: the picked '{command.Picked.Ore}' marker is gone");
+            FlightLog.Info($"Start of {command.Key} refused: the picked '{command.Picked.Ore}' marker is gone");
             return;
         }
         if (point.UsedBy != null)
         {
-            FlightLog.Info($"Start of {command.Tag} refused: the picked '{command.Picked.Ore}' marker is used by {point.UsedBy}");
+            FlightLog.Info($"Start of {command.Key} refused: the picked '{command.Picked.Ore}' marker is used by {point.UsedBy}");
+            return;
+        }
+        if (Preflight.OreTooSteep(plan, point.Target))
+        {
+            // Shown on the row until the miner is started again; another ore may be picked.
+            string text = FlightText.Refused(new StartRefusal(StartProblem.OreTooSteep));
+            Results[command.Key] = (text, StatusTone.Problem, false);
+            nextRows = 0;
+            FlightLog.Info($"Start of {command.Key} refused: {text}");
             return;
         }
         LogOreList(command, scan, miner, points, point);
@@ -280,10 +293,10 @@ internal static class FlightControl
         OrePoint chosen)
     {
         List<OrePoint> seen = OreTargets.Seen(scan, miner, ProbeEngine.Ore).ToList();
-        FlightLog.Info($"{command.Tag} ORELIST {points.Count} markers listed, {seen.Count} seen; picked '{chosen.Target.Ore}', " +
+        FlightLog.Info($"{miner.MinerTag} ORELIST {points.Count} markers listed, {seen.Count} seen; picked '{chosen.Target.Ore}', " +
                        $"moved {(chosen.Target.Position - command.Picked.Position).Length():0.00} m since the dialog row");
         foreach (OrePoint point in seen)
-            FlightLog.Info($"{command.Tag} ORELIST {point.Target.Ore} at=({point.Target.Position.X:0.0}, " +
+            FlightLog.Info($"{miner.MinerTag} ORELIST {point.Target.Ore} at=({point.Target.Position.X:0.0}, " +
                            $"{point.Target.Position.Y:0.0}, {point.Target.Position.Z:0.0}) box=({point.Target.BoxSize.X:0.0}, " +
                            $"{point.Target.BoxSize.Y:0.0}, {point.Target.BoxSize.Z:0.0}) distance={point.Distance:0.0} " +
                            $"mother={point.Target.FromMother} source='{point.Target.Source}' " +
@@ -292,8 +305,8 @@ internal static class FlightControl
 
     private static MinerFlight Begin(MinerFlight next)
     {
-        Results.Remove(next.Tag);
-        loaded.RemoveAll(f => f.MinerTag == next.Tag);
+        Results.Remove(next.Key);
+        loaded.RemoveAll(f => f.MinerTag == next.Tag && f.MinerName == next.Name && f.MotherName == next.HomeName);
         if (!fleet.AnyActive)
         {
             scanCost.Reset();
@@ -310,11 +323,11 @@ internal static class FlightControl
     /// </summary>
     private static SaveMatch? Saved(ShipScan scan, GridInfo miner)
     {
-        if (loaded.Count == 0 || fleet.ActiveOf(miner.MinerTag) != null || scan.Mothers.Count != 1 ||
+        if (loaded.Count == 0 || fleet.ActiveOf(miner.Key) != null || miner.Home == null ||
             scan.Links.Any(l => l.Grid == miner) || ShipAccess.HasPilot(miner)) return null;
-        if (ResumeRules.Best(loaded, miner.MinerTag, miner.Name, scan.Mothers[0].Grid.Name,
+        if (ResumeRules.Best(loaded, miner.MinerTag, miner.Name, miner.Home.Name,
                 FlightContext.GridPoseOf(miner.Grid)) is not { } match) return null;
-        if (notedSaves.Add($"{miner.MinerTag} {match.Fits}"))
+        if (notedSaves.Add($"{miner.Key} {match.Fits}"))
             FlightLog.Info($"{miner.MinerTag} RESUME {(match.Fits ? "possible with Dock" : "not possible, no record fits")}: " +
                            $"nearest record saved in {match.Flight.State} at {match.Flight.SavedAt:HH:mm:ss}, " +
                            $"{match.Metres:0.000} m and {match.Degrees:0.00} deg off");
@@ -353,17 +366,17 @@ internal static class FlightControl
         {
             FlightLog.Info($"{flight.Tag} COST on the game thread during the flights: ship scan {scanCost.Describe()}; " +
                            $"dialog rows {rowCost.Describe()}");
-            if (flight.KeepResult) Results[flight.Tag] = (flight.Status, flight.Tone, false);
+            if (flight.KeepResult) Results[flight.Key] = (flight.Status, flight.Tone, false);
             fleet.Remove(flight);
             nextRows = 0;
         }
-        foreach (string tag in Results.Keys.ToList())
+        foreach (string key in Results.Keys.ToList())
         {
-            GridInfo miner = scan.Miners.FirstOrDefault(m => m.MinerTag == tag);
+            GridInfo miner = scan.Miners.FirstOrDefault(m => m.Key == key);
             bool docked = miner != null && scan.Links.Any(l => l.Grid == miner);
-            (string text, StatusTone tone, bool leftDock) = Results[tag];
-            if (!docked) Results[tag] = (text, tone, true);
-            else if (leftDock) Results.Remove(tag);
+            (string text, StatusTone tone, bool leftDock) = Results[key];
+            if (!docked) Results[key] = (text, tone, true);
+            else if (leftDock) Results.Remove(key);
         }
     }
 
@@ -379,11 +392,9 @@ internal static class FlightControl
             try
             {
                 bool flying = fleet.ActiveOn(miner.Grid) != null;
-                // By tag and grid: two grids with the same tag must not take turns.
-                string key = $"{miner.MinerTag} {miner.Grid.GetHashCode()}";
-                PilotChange change = pilots.Update(key, ShipAccess.HasPilot(miner), flying);
+                PilotChange change = pilots.Update(miner.Key, ShipAccess.HasPilot(miner), flying);
                 if (change == PilotChange.None) continue;
-                if (change == PilotChange.Entered) Results.Remove(miner.MinerTag);
+                if (change == PilotChange.Entered) Results.Remove(miner.Key);
                 FlightLog.Info($"PILOT {miner.MinerTag} {change}");
                 StatusLightBlocks.Show(miner.MinerTag, miner,
                     change == PilotChange.Entered ? StatusLights.Pilot : StatusLights.Off);
@@ -395,30 +406,48 @@ internal static class FlightControl
         }
     }
 
-    private static IReadOnlyList<MinerRow> BuildRows(ShipScan scan, long now)
+    /// <summary>The miners of the home nearest to the player; all when there is no home or the player is not found.</summary>
+    private static List<GridInfo> ListedMiners(Session session, ShipScan scan)
+    {
+        List<GridInfo> all = scan.Miners.ToList();
+        List<GridInfo> used = all.Select(m => m.Home).Where(h => h != null).Distinct().ToList();
+        if (used.Count == 0 || PlayerPlace.Read(session) is not { } player) return all;
+        (GridInfo home, double metres) = used
+            .Select(h => (Home: h, Metres: Vector3D.Distance(player, ShipAccess.BoxCentre(h.Grid))))
+            .OrderBy(h => h.Metres)
+            .First();
+        List<GridInfo> listed = all.Where(m => m.Home == home).ToList();
+        string shown = $"'{home.Name}' miners={string.Join(",", listed.Select(m => m.Key))} of {all.Count}, homes={used.Count}";
+        if (shown != shownHome)
+            FlightLog.Info(FormattableString.Invariant($"ROWS nearest home {shown}, {metres:0} m from the player"));
+        shownHome = shown;
+        return listed;
+    }
+
+    private static IReadOnlyList<MinerRow> BuildRows(Session session, ShipScan scan, List<GridInfo> miners, long now)
     {
         List<MinerRow> list = new();
-        foreach (GridInfo miner in scan.Miners)
+        foreach (GridInfo miner in miners)
         {
-            FlightPlan plan = Preflight.Check(scan, miner, ProbeEngine.Ore, out StartRefusal refusal);
+            FlightPlan plan = Preflight.Check(session, scan, miner, ProbeEngine.Ore, out StartRefusal refusal);
             MinerFlight flight = fleet.ActiveOn(miner.Grid);
             bool flying = flight != null;
             (string status, StatusTone tone) = flying ? (flight.Status, flight.Tone)
                 : ShipAccess.HasPilot(miner) ? (FlightText.PilotInControl, StatusTone.Normal)
-                : Results.TryGetValue(miner.MinerTag, out (string Text, StatusTone Tone, bool LeftDock) result) ? (result.Text, result.Tone)
+                : Results.TryGetValue(miner.Key, out (string Text, StatusTone Tone, bool LeftDock) result) ? (result.Text, result.Tone)
                 : plan != null ? (FlightText.Ready, StatusTone.Normal)
                 : (FlightText.Refused(refusal), refusal.Problem == StartProblem.CargoOverMaximum
                     ? StatusTone.Waiting // its text is "Unload waiting"
                     : StatusTone.Problem);
             CargoLoad load = ShipAccess.ReadCargoLoad(miner);
-            list.Add(new MinerRow(miner.MinerTag, miner.Name, status, tone,
+            list.Add(new MinerRow(miner.Key, miner.MinerTag, miner.Name, status, tone,
                 MinerRows.Battery(miner), MinerRows.Hydrogen(miner), MinerRows.Cargo(load), load.OverMax,
-                oreCount.Listed(miner.MinerTag,
-                    OrePoints.MarkUsed(OreTargets.List(scan, miner, ProbeEngine.Ore), fleet.TargetsExcept(miner.MinerTag)),
+                oreCount.Listed(miner.Key,
+                    OrePoints.MarkUsed(OreTargets.List(scan, miner, ProbeEngine.Ore), fleet.TargetsExcept(miner.Key)),
                     now),
-                CanStart: plan != null && fleet.ActiveOf(miner.MinerTag) == null,
+                CanStart: plan != null && fleet.ActiveOf(miner.Key) == null,
                 CanDock: flying ? flight.CanDock : Saved(scan, miner) != null, CanStop: flying,
-                Mining: flying ? oreCount.WithAmount(miner.MinerTag, Mining(flight.Target, miner), now) : null,
+                Mining: flying ? oreCount.WithAmount(miner.Key, Mining(flight.Target, miner), now) : null,
                 Info: sheets.For(scan, miner, now)));
         }
         return list;
@@ -437,6 +466,8 @@ internal static class FlightControl
         Results.Clear();
         loaded = new List<SavedFlight>();
         notedSaves.Clear();
+        homes.Forget();
+        shownHome = null;
         pilots.Forget();
         canDockAny = canStopAny = false;
         Commands.Clear();

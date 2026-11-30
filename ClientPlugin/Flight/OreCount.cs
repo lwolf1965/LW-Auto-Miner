@@ -24,13 +24,13 @@ internal sealed class OreCount
     private long next;
 
     /// <summary>The markers of a dialog row with their amounts, without those that are not worth a line.</summary>
-    public List<OrePoint> Listed(string tag, IEnumerable<OrePoint> points, long now) =>
-        points.Select(p => WithAmount(tag, p, now))
+    public List<OrePoint> Listed(string key, IEnumerable<OrePoint> points, long now) =>
+        points.Select(p => WithAmount(key, p, now))
             .Where(p => !p.Amount.Hidden(Config.Current.MinLineCells))
             .ToList();
 
-    public OrePoint WithAmount(string tag, OrePoint point, long now) =>
-        point with { Amount = queue.Offer(tag, point.Target, TickTime.Seconds(now)) };
+    public OrePoint WithAmount(string key, OrePoint point, long now) =>
+        point with { Amount = queue.Offer(key, point.Target, TickTime.Seconds(now)) };
 
     /// <summary>Counts one marker at once, for the choice of a next trip. Server update thread only.</summary>
     public OreAmount CountNow(Session session, GridInfo miner, OreTarget target)
@@ -51,7 +51,7 @@ internal sealed class OreCount
     {
         if (now < next || !queue.TryTake(out string tag, out OreTarget target)) return;
         next = now + TickTime.Ticks(PauseSeconds);
-        GridInfo miner = scan.Miners.FirstOrDefault(m => m.MinerTag == tag);
+        GridInfo miner = scan.Miners.FirstOrDefault(m => m.Key == tag);
         if (miner == null)
         {
             queue.Forget(target);

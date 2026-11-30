@@ -12,19 +12,26 @@ internal readonly record struct WorldBox(Vector3D Centre, Vector3D Size);
 /// The room one flying miner needs: where it is and the line it still has to fly, through the points of
 /// <c>Path</c>, and the deposit box it works in, if any. <c>Radius</c> holds the ship at any rotation.
 /// </summary>
-internal sealed record Claim(string Tag, string Name, double Radius, IReadOnlyList<Vector3D> Path, WorldBox? Work = null);
+internal sealed record Claim(string Tag, string Name, double Radius, IReadOnlyList<Vector3D> Path, WorldBox? Work = null)
+{
+    /// <summary>Tells the miners apart; two can have one tag.</summary>
+    public string Key { get; init; } = Tag;
+}
 
 /// <summary>A miner that is in the way of another one. Distances are between the lines, boxes and ship centres.</summary>
-internal sealed record Blocker(string Tag, string Name, double Distance, double Needed);
+internal sealed record Blocker(string Tag, string Name, double Distance, double Needed)
+{
+    public string Key { get; init; } = Tag;
+}
 
 /// <summary>What one flight sees of the others.</summary>
 internal interface ITraffic
 {
     /// <summary>The room the other flying miners need now. A miner that waits in its dock needs none.</summary>
-    IEnumerable<Claim> ClaimsExcept(string tag);
+    IEnumerable<Claim> ClaimsExcept(string key);
 
     /// <summary>The ore markers the other flights work on, with the miner's name.</summary>
-    IReadOnlyList<(string Name, OreTarget Target)> TargetsExcept(string tag);
+    IReadOnlyList<(string Name, OreTarget Target)> TargetsExcept(string key);
 }
 
 /// <summary>When the way of one miner is clear of the others. Pure.</summary>
@@ -38,7 +45,7 @@ internal static class TrafficRules
 
     /// <summary>The miners whose room the wanted one would cross, the nearest first.</summary>
     public static List<Blocker> Blockers(Claim wanted, IEnumerable<Claim> others) => others
-        .Select(o => new Blocker(o.Tag, o.Name, Distance(wanted, o), wanted.Radius + o.Radius + Margin))
+        .Select(o => new Blocker(o.Tag, o.Name, Distance(wanted, o), wanted.Radius + o.Radius + Margin) { Key = o.Key })
         .Where(b => b.Distance < b.Needed)
         .OrderBy(b => b.Distance - b.Needed)
         .ToList();
@@ -121,7 +128,7 @@ internal sealed class MutualWait
 
     private readonly Dictionary<string, double> seconds = new();
 
-    /// <param name="waiting">The tags each waiting miner waits for, by its own tag.</param>
+    /// <param name="waiting">The keys each waiting miner waits for, by its own key.</param>
     /// <returns>The miners that have been in such a ring for <see cref="MaxSeconds"/>.</returns>
     public List<string> Update(IReadOnlyDictionary<string, IReadOnlyList<string>> waiting, double dt)
     {

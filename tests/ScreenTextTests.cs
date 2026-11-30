@@ -49,11 +49,12 @@ public static class ScreenTextTests
         string[] expected = new[]
         {
             "Not ready: two grids tagged [M2]", "Not ready: no mother ship tag",
-            "Not ready: more than one mother ship", "Not ready: more than one connector locked",
-            "Not ready: not docked on mother ship", "Not ready: someone in cockpit",
+            "Not ready: more than one connector locked",
+            "Not ready: not docked on mother ship", "Not ready: no antenna link", "Not ready: someone in cockpit",
             "Not ready: mouse-aim steering active", "Not ready: no flight controls", "Not ready: no working gyroscope",
             "Not ready: connector direction unclear", "Not ready: no thrust along the path", "?",
-            "Not ready: drill direction unclear", "Not ready: no ore detected", "Unload waiting"
+            "Not ready: drill direction unclear", "Not ready: no ore detected", "Not ready: ore too steep",
+            "Unload waiting"
         };
         StartProblem[] problems = Enum.GetValues<StartProblem>();
         Assert.Equal(expected.Length, problems.Length);
@@ -83,10 +84,10 @@ public static class ScreenTextTests
 
     public static void TheOreDropdownRow()
     {
-        Assert.Equal("Copper · 168 m · ~1 700 t · miner",
-            UiTexts.Current.OreRow("Copper", 168.2, UiTexts.Current.OreTonnes(1677.5), false), "own detector");
-        Assert.Equal("Iron · 5 m · ? t · mother",
-            UiTexts.Current.OreRow("Iron", 5, UiTexts.Current.OreUnreadable, true), "the mother ship's");
+        Assert.Equal("Copper · 168 m · ~1 700 t",
+            UiTexts.Current.OreRow("Copper", 168.2, UiTexts.Current.OreTonnes(1677.5)), "counted");
+        Assert.Equal("Iron · 5 m · ? t",
+            UiTexts.Current.OreRow("Iron", 5, UiTexts.Current.OreUnreadable), "cannot be counted");
     }
 
     public static void OreTonnageHasTwoDigits()
@@ -101,8 +102,7 @@ public static class ScreenTextTests
     {
         Assert.Equal("Waiting for Miner [M2]", FlightText.WaitingFor("Miner [M2]"));
         Assert.Equal("Stopped: waiting for Miner [M2], which waits too", FlightText.StoppedWaitingFor("Miner [M2]"));
-        Assert.Equal("Iron · 5 m · ~12 t · miner · used by Miner [M2]", UiTexts.Current.OreRowUsed(
-            UiTexts.Current.OreRow("Iron", 5, "~12 t", false), "Miner [M2]"));
+
     }
 
     public static void NotMovingAfterUndockTexts()
@@ -120,7 +120,7 @@ public static class ScreenTextTests
             "parking brake still on", "mouse-aim steering active", "dampeners off", "no thrust", "no working gyroscope",
             "ship lost", "world is closing", "turn failed", "back out blocked", "docking failed", "stuck",
             "miners wait for each other",
-            "not moving after undock, docked", "not moving after undock, not docked", "error (see log)"
+            "not moving after undock, docked", "not moving after undock, not docked", "home has no power, docked", "home has no power, not docked", "error (see log)"
         };
         string[] actual = Enum.GetValues<StopReason>().Select(FlightText.Describe).ToArray();
         Assert.Equal(string.Join("|", expected), string.Join("|", actual));

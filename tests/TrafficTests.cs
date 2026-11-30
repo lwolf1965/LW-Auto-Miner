@@ -52,6 +52,14 @@ public static class TrafficTests
         Assert.Equal(0, TrafficRules.Blockers(wanted, new[] { Stands("[M2]", P(100, 45)) }).Count, "25 m from it");
     }
 
+    public static void ABlockerWithTheSameTagIsToldApartByItsKey()
+    {
+        Claim other = Stands("[M4]", P(50, 2)) with { Key = "[M4]#7" };
+        Blocker blocker = TrafficRules.Blockers(Line("[M4]", P(0), P(100)) with { Key = "[M4]#3" }, new[] { other }).Single();
+        Assert.Equal("[M4]#7", blocker.Key);
+        Assert.Equal("[M4]", blocker.Tag);
+    }
+
     public static void TheNearestBlockerComesFirst()
     {
         List<Blocker> blockers = TrafficRules.Blockers(Line("[M1]", P(0), P(100)),

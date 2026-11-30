@@ -30,5 +30,6 @@ internal static class SessionUpdatePatch
         FlightControl.OnUpdate(__instance, __0);
         ProbeEngine.OnUpdate(__instance, __0);
         ManualRecorder.OnUpdate(__instance, __0);
+        YieldProbe.OnUpdate(__instance, __0);
     }
 }

@@ -270,10 +270,10 @@ internal sealed class StraightLeg
             !ShipAccess.TryInputVector(grid, sideB, inputB, out Vector3 second))
             return false;
         Vector3 sum = travel + first + second;
-        movement = ShipAxes.IsGridAxis(axis)
+        Vector3 even = ShipAxes.IsGridAxis(axis)
             ? sum
             : new Vector3(Held(sum.X, travel.X), Held(sum.Y, travel.Y), Held(sum.Z, travel.Z));
-        return true;
+        return ShipAccess.TryGameInput(grid, even, out movement);
     }
 
     private static float Held(float input, float travel)
@@ -342,7 +342,8 @@ internal sealed class StraightLeg
         }
         pushSeconds += dt;
         pushSteps++;
-        turnFailed = !ShipAccess.TryInputVector(grid, axis, FlightLimits.StartPushInput, out Vector3 push) || !Write(push);
+        turnFailed = !ShipAccess.TryInputVector(grid, axis, FlightLimits.StartPushInput, out Vector3 even) ||
+                     !ShipAccess.TryGameInput(grid, even, out Vector3 push) || !Write(push);
         Log(sample, readBack, force: true, dt);
         return true;
     }

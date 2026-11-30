@@ -59,7 +59,7 @@ public static class OreListTests
         OrePoint[] points = { At("IronOre", 0) with { UsedBy = "Miner [M2]" }, At("IronOre", 100) };
         (IReadOnlyList<OreItem> items, int index) = OreChoice.For(points, null, null);
         Assert.Equal(1, index, "the first free one");
-        Assert.True(items[0].Text.EndsWith("· used by Miner [M2]"), items[0].Text);
+        Assert.True(items[0].Used && !items[1].Used && !items[0].Text.Contains("Miner"), items[0].Text);
         Assert.Equal(0, OreChoice.For(points, null, points[0].Target).Index, "the player's pick stays");
     }
 

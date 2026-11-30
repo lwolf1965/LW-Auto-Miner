@@ -12,7 +12,12 @@ internal readonly record struct SheetLine(string Label, string Value, bool Bad =
 internal sealed record SheetSection(string Title, IReadOnlyList<SheetLine> Lines);
 
 /// <param name="MaxBad">The thrust cannot hold the ship with its cargo.</param>
-internal readonly record struct ThrustLine(string Direction, string Thrust, string Max, bool MaxBad, bool Weakest);
+/// <param name="Allowed">
+/// Weak, but a direction the ship may be without (<see cref="MinerFacts.MayMiss"/>): shown in yellow, never as the
+/// weakest or in red.
+/// </param>
+internal readonly record struct ThrustLine(
+    string Direction, string Thrust, string Max, bool MaxBad, bool Weakest, bool Allowed = false);
 
 /// <param name="MaxHeading">Which gravity the tonnes are for.</param>
 /// <param name="Note">What the tonnes mean.</param>
@@ -71,7 +76,8 @@ internal sealed record MinerSheet(
     {
         if (facts.Thrust is not { } thrust) return null;
         List<ShipDirection> directions = Enum.GetValues<ShipDirection>().ToList();
-        double smallest = directions.Min(d => ThrustRules.In(thrust, d));
+        // The smallest of the directions the ship needs.
+        double smallest = directions.Where(d => d != facts.MayMiss).Min(d => ThrustRules.In(thrust, d));
         bool? space = facts.Gravity is { } g ? ThrustRules.InSpace(g) : null;
         // The tonnes need the ship's weight, and in space the cut-off speed too.
         bool tonnes = facts.ShipMass != null && (space == false || space == true && facts.MinSpeed > 0);
@@ -90,8 +96,10 @@ internal sealed record MinerSheet(
                 max = Tonnes(held, texts);
                 bad = held < facts.ShipMass.Value + facts.Cargo;
             }
+            bool optional = direction == facts.MayMiss;
+            bool small = newtons <= smallest * (1 + SameThrust);
             lines.Add(new ThrustLine(texts.Direction(direction), texts.Number(newtons / NewtonsPerKilonewton, 0), max,
-                bad, newtons <= smallest * (1 + SameThrust)));
+                bad && !optional, small && !optional, optional && (small || bad)));
         }
         string heading = null, note = null;
         if (tonnes)
@@ -158,7 +166,8 @@ internal sealed record MinerSheet(
                 .Append(Thrust.MaxHeading).Append(" | ").Append(Thrust.Note).Append('\n');
             foreach (ThrustLine line in Thrust.Lines)
                 text.Append(line.Direction).Append(" | ").Append(line.Thrust).Append(" | ").Append(line.Max)
-                    .Append(line.MaxBad ? "!" : "").Append(line.Weakest ? " weakest" : "").Append('\n');
+                    .Append(line.MaxBad ? "!" : "").Append(line.Weakest ? " weakest" : "")
+                    .Append(line.Allowed ? " allowed" : "").Append('\n');
         }
         foreach (SheetSection section in Right) Write(text, section);
         return text.ToString();

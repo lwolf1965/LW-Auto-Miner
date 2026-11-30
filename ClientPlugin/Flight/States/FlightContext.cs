@@ -42,7 +42,7 @@ internal sealed class FlightContext
     /// <summary>Whether no other miner holds a part of the wanted room. If not, <see cref="WaitingFor"/> says who.</summary>
     public bool WayIsClear(Claim wanted)
     {
-        List<Claim> others = Traffic.ClaimsExcept(Tag).ToList();
+        List<Claim> others = Traffic.ClaimsExcept(Key).ToList();
         WaitingFor = TrafficRules.Blockers(wanted, others);
         string who = string.Join(",", WaitingFor.Select(b => b.Tag));
         // Logged when who is in the way changes, with the distances to all who fly.
@@ -68,6 +68,27 @@ internal sealed class FlightContext
     public OreTarget Target { get; private set; }
     public ShipInput Input { get; }
     public string Tag => Plan.Miner.MinerTag;
+    public string Key => Plan.Miner.Key;
+
+    /// <summary>Undock found the antenna link to the home gone: why Redock docks again.</summary>
+    public bool HomeLinkLost { get; set; }
+
+    private bool? loggedLink;
+
+    /// <summary>The next <see cref="LogHomeLink"/> writes a line whatever the link is.</summary>
+    public void ForgetHomeLink() => loggedLink = null;
+
+    /// <summary>The antenna link to the home now. Logged when it changes, to learn how fast it drops.</summary>
+    public bool LogHomeLink()
+    {
+        bool linked = HomeLink.Linked(Session, Grid, Plan.Mother.Grid);
+        if (linked == loggedLink) return linked;
+        loggedLink = linked;
+        GridInfo home = Scan.Mothers.Select(m => m.Grid).FirstOrDefault(g => g.Grid == Plan.Mother.Grid);
+        FlightLog.Info($"{Tag} LINK to home={linked}; home antennas: {HomeLink.Antennas(home)}; " +
+                       $"own antennas: {HomeLink.Antennas(Miner)}");
+        return linked;
+    }
     public CubeGridComponent Grid => Plan.Miner.Grid;
 
     /// <summary>The miner and the mother ship speed from the newest scan, set before every tick.</summary>

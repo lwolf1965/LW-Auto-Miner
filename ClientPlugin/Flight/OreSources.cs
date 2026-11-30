@@ -11,7 +11,7 @@ namespace ClientPlugin.Flight;
 internal readonly record struct OreFinding(VoxelMaterialDeposit Deposit, string Source, bool FromMother);
 
 /// <summary>
-/// Findings of the miner's own detectors and of the mother ship's shared ones. "Shared" is the game's rule for the HUD
+/// Findings of the miner's own detectors and of its mother ship's shared ones. "Shared" is the game's rule for the HUD
 /// away from the mother ship: broadcast on and an antenna on the grid, with no range check.
 /// </summary>
 internal static class OreSources
@@ -24,7 +24,9 @@ internal static class OreSources
     {
         foreach (OreFinding finding in Of(miner, probe, sharedOnly: false))
             yield return finding;
-        foreach ((GridInfo mother, string _) in scan.Mothers)
+        // Only the miner's home. A scan without homes (the recorders) takes every mother ship.
+        IEnumerable<GridInfo> homes = miner.Home != null ? new[] { miner.Home } : scan.Mothers.Select(m => m.Grid);
+        foreach (GridInfo mother in homes)
         {
             if (!HasAntenna(mother)) continue;
             foreach (OreFinding finding in Of(mother, probe, sharedOnly: true))

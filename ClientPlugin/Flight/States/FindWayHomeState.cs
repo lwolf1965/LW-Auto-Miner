@@ -1,9 +1,5 @@
-﻿using System;
-using ClientPlugin.Probe;
-using Keen.Game2.Simulation.GameSystems.Antennas;
+﻿using ClientPlugin.Probe;
 using Keen.VRage.Core;
-using Keen.VRage.Core.Game.Systems;
-using Keen.VRage.DCS.Components;
 using Keen.VRage.Library.Mathematics;
 
 namespace ClientPlugin.Flight;
@@ -20,7 +16,6 @@ internal sealed class FindWayHomeState : IFlightState
     private readonly WayHomeWatch watch = new();
     private double trafficAge = TrafficInterval;
     private WayHomeWait? shown;
-    private bool linkFailed;
 
     public FindWayHomeState(FlightContext context) => this.context = context;
 
@@ -43,7 +38,7 @@ internal sealed class FindWayHomeState : IFlightState
     {
         context.Input.Check();
         context.Input.Write(Vector3.Zero); // the dampeners hold the ship while it waits
-        bool linked = context.MotherSeen && Linked();
+        bool linked = context.MotherSeen && HomeLink.Linked(context.Session, context.Grid, context.Plan.Mother.Grid);
         WayHomeWait wait = watch.Update(linked, context.RealMotherSpeed, dt);
         if (wait != shown)
         {
@@ -64,22 +59,6 @@ internal sealed class FindWayHomeState : IFlightState
         if (!context.WayIsClear(context.Routes.Home())) return StateOutcome.Running;
         context.StopWaiting();
         return CheckWay();
-    }
-
-    /// <summary>A link that cannot be read counts as no link.</summary>
-    private bool Linked()
-    {
-        try
-        {
-            return context.Session.SessionComponents.Single<AntennaConnectionsSessionComponent>()
-                .IsConnected(context.Grid.Entity, context.Plan.Mother.Grid.Entity);
-        }
-        catch (Exception e)
-        {
-            if (!linkFailed) FlightLog.Warn($"{context.Tag} WAYHOME the antenna link cannot be read: {e}");
-            linkFailed = true;
-            return false;
-        }
     }
 
     private StateOutcome CheckWay()

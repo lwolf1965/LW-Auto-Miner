@@ -28,13 +28,18 @@ internal sealed class MinerScreen : ScreenView
     /// language fit. The miner column has the status below the name.
     /// </summary>
     private static readonly (string Group, double MinWidth)[] Columns =
-        { ("Miner", 340), ("Resources", 150), ("Cargo", 110), ("Ore", 160), ("Start", 90), ("Dock", 90), ("Stop", 90) };
+        { ("Miner", 340), ("Resources", 150), ("Cargo", 110), ("Ore", OreWidth + 10), ("Start", 90), ("Dock", 90), ("Stop", 90) };
 
     /// <summary>A longer name or status wraps.</summary>
     private const double MinerMaxWidth = 480;
 
     private const double TitleSize = 21, TextSize = 15, SmallTextSize = 13, NameSize = 16;
     private const double ControlHeight = 32;
+    /// <summary>
+    /// The ore dropdown never changes its size: this holds the longest row at this text size
+    /// ("Magnesium · 9999 m · ~99 000 t"). A longer one, as in another language, is cut with "…".
+    /// </summary>
+    private const double OreWidth = 290;
     private const double ListSide = 8;                                       // left and right of the cards
     private const double CardEdgeWidth = 1, CardSide = 12;
 
@@ -75,7 +80,11 @@ internal sealed class MinerScreen : ScreenView
         }
     });
 
-    public MinerScreen() => Build();
+    public MinerScreen()
+    {
+        MinerTip.Log = FlightLog.Info;
+        Build();
+    }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
@@ -98,7 +107,7 @@ internal sealed class MinerScreen : ScreenView
         {
             FlightControl.KeepRowsFresh();
             IReadOnlyList<MinerRow> data = FlightControl.Rows;
-            string keys = data == null ? "" : data.Count == 0 ? "none" : string.Join('|', data.Select(r => r.Tag + r.Name));
+            string keys = data == null ? "" : data.Count == 0 ? "none" : string.Join('|', data.Select(r => r.Key + r.Name));
             if (keys != rowKeys)
             {
                 rowKeys = keys;
@@ -107,13 +116,13 @@ internal sealed class MinerScreen : ScreenView
                 if (data is { Count: 0 }) rowsPanel.Children.Add(Text(UiTexts.Current.NoMiners, TextSize, Dim));
                 foreach (MinerRow miner in data ?? Array.Empty<MinerRow>())
                 {
-                    Row row = new(miner.Tag);
-                    rows[miner.Tag] = row;
+                    Row row = new(miner.Key);
+                    rows[miner.Key] = row;
                     rowsPanel.Children.Add(row.Card);
                 }
             }
             foreach (MinerRow miner in data ?? Array.Empty<MinerRow>())
-                if (rows.TryGetValue(miner.Tag, out Row row)) row.Show(miner);
+                if (rows.TryGetValue(miner.Key, out Row row)) row.Show(miner);
             if (dockAll.IsEnabled != FlightControl.CanDockAny) dockAll.IsEnabled = FlightControl.CanDockAny;
             if (stopAll.IsEnabled != FlightControl.CanStopAny) stopAll.IsEnabled = FlightControl.CanStopAny;
         }
@@ -256,17 +265,19 @@ internal sealed class MinerScreen : ScreenView
     {
         public readonly Border Card;
         private readonly TextBlock name = Text("", NameSize);
+        // The tooltip hangs on this, not on the name: it would take over the name's underline.
+        private readonly Border nameHover = new() { HorizontalAlignment = HorizontalAlignment.Left };
         private readonly TextBlock status = Text("", SmallTextSize, Dim);
         private readonly TextBlock battery = Text("", SmallTextSize);
         private readonly TextBlock hydrogen = Text("", SmallTextSize);
         private readonly TextBlock cargo = Text("", TextSize);
         private readonly ComboBox ore = new()
         {
-            MinWidth = 150, Height = ControlHeight, MinHeight = 0, FontSize = TextSize,
+            Width = OreWidth, Height = ControlHeight, MinHeight = 0, FontSize = TextSize,
             Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
             Padding = new Thickness(12, 0, 0, 0), VerticalContentAlignment = VerticalAlignment.Center,
             // Sets the text size of the open list too, whatever the game's style gives its items.
-            ItemTemplate = new FuncDataTemplate<OreItem>((item, _) => new TextBlock { Text = item?.Text, FontSize = TextSize }),
+            ItemTemplate = new FuncDataTemplate<OreItem>((item, _) => OreLine(item)),
         };
         private readonly Button start = NewButton(UiTexts.Current.StartButton, 80);
         private readonly Button dock = NewButton(UiTexts.Current.DockButton, 80);
@@ -274,19 +285,19 @@ internal sealed class MinerScreen : ScreenView
         private readonly MinerTip tip = new();
         private bool filling, mining, canStart;
 
-        /// <summary>Last picked ore marker per miner tag, until the game closes. UI thread only.</summary>
+        /// <summary>Last picked ore marker per miner, until the world is loaded again. UI thread only.</summary>
         private static readonly Dictionary<string, OreTarget> Picked = new();
 
-        private readonly string tag;
+        private readonly string key;
 
-        public Row(string tag)
+        public Row(string key)
         {
-            this.tag = tag;
+            this.key = key;
             name.MaxWidth = status.MaxWidth = MinerMaxWidth;
             // Underlined: the mouse over the name shows the miner's data. Only the name itself, not the whole column.
             name.TextDecorations = TextDecorations.Underline;
-            name.HorizontalAlignment = HorizontalAlignment.Left;
-            name.Background = Brushes.Transparent; // the gaps between letters count as the name too
+            nameHover.Background = Brushes.Transparent; // the gaps between letters count as the name too
+            nameHover.Child = name;
             Wire();
             Card = NewCard();
         }
@@ -299,14 +310,14 @@ internal sealed class MinerScreen : ScreenView
             {
                 if (ore.SelectedItem is not OreItem { Point: { } selected }) return;
                 start.IsEnabled = false;
-                FlightControl.RequestStart(tag, selected.Target);
+                FlightControl.RequestStart(key, selected.Target);
             };
-            dock.Click += (_, _) => FlightControl.RequestDock(tag);
-            stop.Click += (_, _) => FlightControl.RequestStop(tag);
+            dock.Click += (_, _) => FlightControl.RequestDock(key);
+            stop.Click += (_, _) => FlightControl.RequestStop(key);
             ore.SelectionChanged += (_, _) =>
             {
                 if (filling || mining || ore.SelectedItem is not OreItem { Point: { } value }) return;
-                Picked[tag] = value.Target;
+                Picked[key] = value.Target;
                 ShowStart();
             };
         }
@@ -314,7 +325,7 @@ internal sealed class MinerScreen : ScreenView
         private Border NewCard()
         {
             Grid columns = NewGrid();
-            Add(columns, Stacked(name, status), 0);
+            Add(columns, Stacked(nameHover, status), 0);
             Add(columns, Stacked(battery, hydrogen), 1);
             Add(columns, cargo, 2);
             Add(columns, ore, 3);
@@ -354,7 +365,7 @@ internal sealed class MinerScreen : ScreenView
             };
             SetColor(name, nameColor);
             SetColor(status, statusColor);
-            tip.Show(name, miner.Info);
+            tip.Show(nameHover, miner.Info);
             Set(battery, UiTexts.Current.Battery(miner.Battery));
             Set(hydrogen, UiTexts.Current.Hydrogen(miner.Hydrogen));
             Set(cargo, miner.Cargo);
@@ -377,13 +388,17 @@ internal sealed class MinerScreen : ScreenView
         private void ShowOres(MinerRow miner)
         {
             mining = miner.Mining != null;
-            // Closed during a flight (the pick would be ignored) and when there is nothing to pick.
+            // During a flight it shows what is being mined: readable, not greyed, but it cannot be opened (the pick
+            // would be ignored). Greyed only with nothing to show.
             bool canPick = !mining && miner.Ores.Count > 0;
-            if (ore.IsEnabled != canPick) ore.IsEnabled = canPick;
+            if (ore.IsEnabled != (mining || canPick)) ore.IsEnabled = mining || canPick;
+            if (ore.IsHitTestVisible != canPick) ore.IsHitTestVisible = canPick;
+            if (ore.Focusable != canPick) ore.Focusable = canPick;
+            if (mining && ore.IsDropDownOpen) ore.IsDropDownOpen = false;
             // The distances change while the ships move: an open list is left alone.
             if (ore.IsDropDownOpen) return;
 
-            OreTarget? picked = Picked.TryGetValue(tag, out OreTarget last) ? last : null;
+            OreTarget? picked = Picked.TryGetValue(key, out OreTarget last) ? last : null;
             (IReadOnlyList<OreItem> items, int index) = OreChoice.For(miner.Ores, miner.Mining, picked);
             filling = true; // changes made here are not the player's pick
             // Rebuilt only when a text or a marker changed, not for every new object.
@@ -396,7 +411,15 @@ internal sealed class MinerScreen : ScreenView
             filling = false;
         }
 
-        private static (string, OreTarget?) Shown(OreItem item) => (item.Text, item.Point?.Target);
+        private static (string, OreTarget?, bool) Shown(OreItem item) => (item.Text, item.Point?.Target, item.Used);
+
+        /// <summary>Only a used marker gets a colour of its own: the others keep that of the game's style.</summary>
+        private static TextBlock OreLine(OreItem item)
+        {
+            TextBlock line = new() { Text = item?.Text, FontSize = TextSize, TextTrimming = TextTrimming.CharacterEllipsis };
+            if (item is { Used: true }) line.Foreground = Warn;
+            return line;
+        }
 
         private static void SetColor(TextBlock block, IBrush color)
         {

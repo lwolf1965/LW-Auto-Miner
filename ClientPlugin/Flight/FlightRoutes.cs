@@ -69,5 +69,5 @@ internal sealed class FlightRoutes
     }
 
     private Claim Make(IReadOnlyList<Vector3D> path, WorldBox? work = null) =>
-        new(context.Tag, context.Miner.Name, Radius, path, work);
+        new(context.Tag, context.Miner.Name, Radius, path, work) { Key = context.Key };
 }

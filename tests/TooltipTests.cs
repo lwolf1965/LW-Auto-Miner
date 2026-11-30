@@ -75,6 +75,26 @@ public static class TooltipTests
         Assert.True(thrust.Lines.All(l => l.MaxBad));
     }
 
+    /// <summary>[M10], 30 Nov: 160 kN down, 560 up, 120 the other four.</summary>
+    public static void TheDirectionTheShipMayMissIsYellowNotWeakest()
+    {
+        MinerFacts m10 = M1(OneG) with
+        {
+            ShipMass = 12566, Thrust = new ShipThrust(120000, 120000, 120000, 120000, 560000, 160000),
+            MayMiss = ShipDirection.Down
+        };
+        ThrustLine down = MinerSheet.Of(m10, UiTexts.Current).Thrust.Lines[5];
+        Assert.False(down.Allowed || down.Weakest || down.MaxBad, "empty: nothing wrong with it");
+        ThrustSheet heavy = MinerSheet.Of(m10 with { Cargo = 10000 }, UiTexts.Current).Thrust;
+        Assert.True(heavy.Lines[5].Allowed, "16.3 t held, the ship weighs 22.6 t");
+        Assert.True(heavy.Lines[0].MaxBad && !heavy.Lines[0].Allowed, "the others stay red");
+
+        MinerFacts none = m10 with { Thrust = new ShipThrust(120000, 120000, 120000, 120000, 560000, 0) };
+        ThrustSheet sheet = MinerSheet.Of(none, UiTexts.Current).Thrust;
+        Assert.True(sheet.Lines[5].Allowed, "missing");
+        Assert.Equal("Ahead,Back,Left,Right", string.Join(",", sheet.Lines.Where(l => l.Weakest).Select(l => l.Direction)));
+    }
+
     public static void RedOnlyBelowTheFullMass()
     {
         // 0.8 g: 145 kN holds 18.5 t, 165 kN 21.0 t, the ship weighs 20.5 t.

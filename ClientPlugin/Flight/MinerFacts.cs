@@ -31,6 +31,11 @@ internal sealed record MinerFacts
     public ShipThrust? Thrust { get; init; }
     /// <summary>The thrust directions the ship lacks, as seen along the drills.</summary>
     public IReadOnlyList<ShipDirection> MissingThrust { get; init; } = new List<ShipDirection>();
+    /// <summary>
+    /// The downward direction as seen along the drills, where the ship may be without it (gravity with air); weak or
+    /// missing thrust there is not a fault.
+    /// </summary>
+    public ShipDirection? MayMiss { get; init; }
     /// <summary>The game's thrust cut-off speed; the cargo limit in space comes from it.</summary>
     public double? MinSpeed { get; init; }
     /// <summary>Gravity at the ship now; 0 in space.</summary>
