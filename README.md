@@ -5,13 +5,17 @@ and it does not yet mine all the ore in the box (one straight line only).
 
 > **WARNING: the miner is a working machine. It does NOT stop for players. Be careful, you can be killed.**
 **Alpha:** the miner starts docked in open space, not inside a hangar.
+**The miner needs its own antenna** (see Setup). Start does not check this yet.
 
 ## Current test: fly to the ore, drill, come home, dock, wait to be unloaded, again
-Only miner `[M1]`. A full cycle; the status shows what the miner is doing:
+Any tagged miner (`[M1]`, `[M2]` ...), each tag on one grid only; several can fly at once (see Several miners). A full
+cycle of one; the status shows what the miner is doing:
 
-1. `Undocking`: disconnect and move 20 m straight out (away from its connector), up to 2 m/s.
-2. `Turning`: turn on the spot until the nose points at the nearest marker of the chosen ore
-   (see Ore markers below).
+1. `Undocking`: disconnect and move 20 m straight out (away from its connector), up to 2 m/s. If 5 s after the
+   disconnect it is still within 0.5 m of the docked point, it shows `Docking`, connects again and the flight ends:
+   `Stopped: not moving after undock, docked`, or after 15 s without a catch `Stopped: not moving after undock, not docked`.
+2. `Turning`: turn on the spot until the nose points at the picked ore marker
+   (see Ore dropdown below).
 3. `Moving 40 / 120 m`: fly nose first towards the marker, up to 10 m/s.
 4. `Braking`. It stops 10 m before the first rock the rays find (measured from the front of the ship box), or at
    the marker if they find none. A marker is not proof of ore. No rock seen: it goes home.
@@ -19,7 +23,11 @@ Only miner `[M1]`. A full cycle; the status shows what the miner is doing:
    While the asteroid data shows no ore in the space of the remove cuts, now and 2 m ahead, the drills **remove**
    in a straight line, up to 1 m/s. While it shows ore (any ore; no data counts as ore) they **collect** with the
    **nose circle**: the nose goes round at 10 degrees from the drill line, 12 s per turn, creeping at up to
-   0.15 m/s (a straight collect cut of 1.7 m is smaller than the ship). After one full turn without ore ahead the
+   0.15 m/s (a straight collect cut can be smaller than the ship). Ore is seen as far as the remove cuts reach, so
+   collect **starts straight**, at up to 1 m/s, while there is nothing at all in the path of the collect cuts
+   (asteroid data) and of the ship (data and rays), looked 12 m ahead. It slows down and starts the circle 1 m before
+   the first thing; it does not go straight again until collect starts anew. Not tested in game yet; the log has
+   `REACH` lines and `material ahead` in the `CARGO` lines. After one full turn without ore ahead the
    ship turns straight and removes again. Drilling ends when the front of the collect cut reaches the far side, or
    at the cargo maximum.
    **Contact limit:** in a straight remove stretch, 0.3 m off the line or 3 degrees turned brakes the ship and
@@ -58,40 +66,107 @@ flight does not use any of these.
 
 **Heading hold:** every straight stretch holds its heading with the gyroscopes while it flies, so a bump that
 turned the ship is turned back. In rock the heading is the drill start rotation; elsewhere the rotation at the start
-of the stretch. A stretch that begins turned may turn 3 degrees more than that.
+of the stretch. A stretch that begins turned may turn 3 degrees more than that. The flight home is the exception:
+it turns to the docked rotation while it flies.
 
-**Ore dropdown:** it shows the ore being mined during a flight, else the ore you picked last for that miner (kept
-until the game closes). If that ore is not detected, or you never picked one, it shows the first one. The names are
-the game's own, as on the HUD markers (the flight log keeps the definition names). It is greyed during a flight and
-when no ore is detected.
+**Ore dropdown:** it lists **every ore marker** the detectors see, grouped by ore, the nearest first:
+`Copper · 168 m · ~1 700 t · miner` = ore, distance from the miner, predicted ore (below), and whose detector
+found it (the miner's or the mother ship's). A deposit both detectors see (the
+same ore, markers 5 m apart or less) is listed once, as the miner's. Start flies to the picked marker; it is refused
+(log only) if no marker of that ore is within 10 m of it any more. During a flight the dropdown shows the marker being
+mined and is greyed, else the marker you picked last for that miner (kept until the game closes), else the first one.
+While the list is open it does not update. It is greyed when no ore is detected. The ore names are the game's own, as
+on the HUD markers (the flight log keeps the definition names). The log has `ORELIST` lines at each Start.
+**The tonnage** is the ore predicted in the marker's box, two digits:
+* It is a rough figure: ore cells (1 m) in the box times a cargo mass per cell. Measured only for iron (188 kg, 4
+  trips) and nickel (117 kg, one short trip); every other ore uses iron's. It is all ore in the box, not what a miner
+  can collect, and two boxes of one ore that overlap count the shared cells twice.
+* Markers are counted while the dialog is open, one each 0.5 s, and again after 60 s. `… t`: not counted yet.
+  `? t`: not read (nothing found in a box with a size, a body too big to read, or an error). An open list does not
+  update: open it again.
+* Markers counted with fewer ore cells than the **minimum ore cells** setting, and markers with a box of no size, are
+  not listed. A marker without a count is never hidden. A next trip skips them too: it counts the free markers of
+  the same ore at that moment, nearest to the last trip's marker first, and takes the first that is not such a
+  leftover (one it cannot read counts as good). Only leftovers: `Done, docked: no ore detected`.
+* Every count is logged (`ORECOUNT`). One far read matched the near one (nickel, 358 m, 30 Nov).
 
-**Dialog:** with no tagged miner it says `No tagged miners found`. Columns grow with their widest text. The status is yellow while the miner waits (`Find way home`,
-`Unload waiting`) and red after a failed flight. **Dock** and **Dock all** are greyed with no flight, or after a Dock
-press. **Stop** and **Stop all** are greyed with no flight.
+**The tooltip on the miner name** (the name is underlined; hover only; not tested in game yet). Read only.
+* **Problems**, red, only when there are some: no antenna, no ore detector, drill direction unclear, no thrust in a
+  direction.
+* **Mass and cargo:** ship mass (without cargo; batteries, reactors and so on are in it), full mass (ship + cargo),
+  cargo limit (as in the Cargo column), storage space.
+* **Thrust along drills:** kN per direction, `weakest` marked. Ahead is where the drills look; up, down, left and
+  right are those of the drill lines. Left out while the drill direction is unclear.
+* **The tonnes beside it follow the gravity at the ship now.** In space (below 0.01 g): the cargo limit that direction
+  alone would give, without the storage space. In gravity: the total mass that direction can just hold (thrust /
+  gravity, no margin), red when below the full mass. The ship's tilt against gravity is not looked at.
+* **Engines and power:** working / all thrusters, electric and hydrogen apart (by what they burn), gyroscopes,
+  batteries, hydrogen, other blocks that can give power (by name, working or not), what the grid draws now.
+* **Mining:** working / all drills, the drill area (as the line search measures it), the ore detector's range (the
+  largest). **Link:** antenna `present` / `not found` (a block is there, working or not), the mother ship's name.
+* A value that cannot be read is left out. It is read at most once a second. The flight log gets a `TOOLTIP` block
+  per miner the first time, and again when its problems or the gravity change.
+
+**Several miners** (not tested in game yet; the first, simplest version):
+* **One deposit, one miner.** An ore marker that another flight works on, or one whose deposit box overlaps that
+  flight's box (any ore), shows `· used by <miner name>` and Start is greyed for it. It is free again when that flight
+  ends. A next trip takes only free markers. The box check is on purpose on the careful side: drill lines must not
+  cross.
+* **Waiting for room.** A miner looks at the other flying miners at two places only: **in the dock before take-off**
+  (also before a next trip) and at **Find way home** before it flies back. Its whole planned way must keep clear of
+  where they are, of the rest of their planned ways and of the deposit boxes they fly to or work in. Needed distance:
+  both ship radii (half the diagonal of the ship box) + 2 m. Until then: `Waiting for <miner name>` (yellow). A flying
+  miner holds only the part of its way that is still ahead. A miner in its dock holds nothing. So one that leaves
+  from, or flies home to, the dock next door can make another one wait.
+* **Two that wait for each other** (or a ring of more) for 60 s both stop where they are:
+  `Stopped: waiting for <miner name>, which waits too` (red). You take over.
+* Dock pressed while it still waits in the dock ends that flight there (`Done, docked`).
+* A miner **without a flight** (stopped, aborted, parked, or flown by you) holds nothing. If it is in a way, that is
+  your job: the obstacle rays still stop a flight in front of it.
+* Between those two places nothing is checked against the other miners except the obstacle rays.
+* Stop and Dock work per miner; Stop all, Dock all and the stop-all key work on all. Dock all also brings home
+  every miner that a loaded world left outside.
+* The log has `TRAFFIC` lines: who is waited for, and the distance to each flying miner with the distance needed.
+
+**Dialog:** with no tagged miner it says `No tagged miners found`. Columns grow with their widest text. Each miner is a card in a list with a
+scroll bar. A miner's name and status are green while it works, yellow while it waits (`Find way home`,
+`Unload waiting`), red when it is not ready or its flight was aborted (also by **Stop**, **Stop all** or the stop-all key), else
+white. Colours, cards and sizes are those of LW
+Build Planner. **Dock** is greyed when that miner has no flight, or after a Dock press; **Stop** when it has no
+flight. **Dock all** and **Stop all** are greyed when they would change nothing. With someone in a cockpit and no flight running the status is
+`Pilot in control` (white name) and the last result is cleared.
 6. `Backing out 8/52 m`: drills off, backwards to the saved drill start point, then turn back to the saved
-   rotation (roll included). First slowly (0.5 m/s) to where collecting first began. There the miner turns to the
+   rotation (roll included). First at up to 1 m/s to where collecting first began (0.5 m/s
+   after it was blocked once). There the miner turns to the
    drill start rotation (at most 10 s). If it is then at most 0.2 m off the line and turned at most 0.5 deg, it backs
-   at up to 5 m/s; if only the line is missed, it first backs 4 m further to get onto it. Shorter than 10 m, not
+   at up to 10 m/s, planning with at most 0.5 m/s2 (a heavy ship less); if only the line is missed, it first backs 4 m
+   further to get onto it. Shorter than 10 m, not
    lined up, or blocked or at a limit on the fast part: slowly the rest of the way. Without collecting, it lines up
    where it is.
 
 **Find way home** (yellow light), once the miner is back at the drill start point, or when Dock or "no rock" sends
-it home before drilling: it stays where it is until it has the game's antenna link to the mother ship and she has been
-slower than 0.1 m/s for 5 s. Status `Find way home`, or `Find way home: no signal` / `Find way home: mother moving`.
+it home before drilling: it stays where it is until it has the game's antenna link to the mother ship, she has been
+slower than 0.1 m/s for 5 s and no other miner is in the way home (see Several miners). The link needs an antenna on the miner and one on the mother ship (see Setup).
+Status `Find way home`, or `Find way home: no signal` / `Find way home: mother moving`.
 It keeps checking. Then it looks along the straight way to the point out from the dock: something in the way stops the
 flight there (`Stopped: obstacle - <name>`). The mother ship may move or turn from Start until here (leaving, flying
 out, drilling, backing out and this wait); the way home goes to the dock where she is then. If she moves faster than
-0.1 m/s on the way home (steps 7 to 10, not yet connected), the miner goes back to `Find way home`: it waits until she
+0.1 m/s on the way home (steps 7 to 9, not yet connected), the miner goes back to `Find way home`: it waits until she
 has stopped and starts the way home again, with a new look along the way. The connector pull is switched off (as
 whenever a flight ends, except when the world closes). The log
 has `WAYHOME` lines with how far the dock moved. Starting again close to her (line-up, docking) is not tested in game:
 the look along the way and the turn may see her as an obstacle or come too close.
 
 **The way home** (orange light):
-7. `Turning`: nose to the point 20 m straight out from the dock (the end of the way out).
-8. `Returning 70 / 400 m`: nose first to that point, up to 10 m/s. Rock or a grid in the way stops the flight.
-9. `Turning`: to the rotation the miner had when docked.
-10. `Docking`: first a line-up (short moves sideways, until the connector is 0.1 m or less off the dock line, at most
+7. `Returning 70 / 400 m`: to the point 20 m straight out from the dock, up to 10 m/s. On the way it turns to the
+   rotation it had when docked (at most 0.3 rad/s), so there is no turn on the spot before it starts or when it
+   arrives. This leg is flown by the **centre of mass**, the point the ship turns around. All six thrust directions
+   are used as the ship turns, and the planned acceleration is that of the weakest one. Rock or a grid in the way
+   stops the flight; the rays look from the faces of the ship box that lead at that moment. It also stops 1 m off
+   the line.
+8. `Turning`: a check of the docked rotation, about 1 s. After a way shorter than 3 m, or a Dock press on the way
+   out of the dock, the whole turn happens here.
+9. `Docking`: first a line-up (short moves sideways, until the connector is 0.1 m or less off the dock line, at most
     2 rounds), then straight into the dock at up to 0.5 m/s. From 1 m before the dock point it asks the connector to
     connect on every step. At the dock point without a connection: after 2 s it also asks the game's own connector
     pull (parking magnet). No connection after 15 s: `Stopped: docking failed`, it holds there.
@@ -106,7 +181,10 @@ if there is already room.
 **After docking:**
 * The trip ended because the **cargo was full**: `Unload waiting` (yellow). The plugin does not unload (you, or LW
   Cargo Manager). When drills, containers, cockpit and connectors hold no ore or stone for 3 s, the next trip starts:
-  same ore, nearest marker. No marker: `Done, docked`. If it is unloaded and the next trip cannot start, the status says
+  same deposit: the marker of that ore nearest to the one of the last trip. If that deposit is not detected any more,
+  this is the closest other marker of the same ore. Markers used by another miner and leftovers (under the minimum
+  ore cells, see Ore dropdown) are left out. No marker:
+  `Done, docked`. If it is unloaded and the next trip cannot start, the status says
   why: `Unload waiting: <reason>`, and it keeps waiting. While it waits you may use the cockpit and the mother ship may
   move; it does not start while someone is in the cockpit. If the miner is undocked while waiting, the flight is over.
 * The trip ended for **any other reason** (end of the drill line): `Done, docked`, light off. If nothing could be
@@ -122,8 +200,9 @@ if there is already room.
 once. Before you fly the mother ship away, wait until the miners are docked: while she moves, a miner on the way home
 waits in `Find way home`.
 **Stop and Stop all** end the flight at once: drills off, input zero, dampeners on. The miner stays where it is, light
-off, `Stopped: stop button`. The flight cannot be resumed.
-**F3** is the emergency stop of all miners: the same, with `Stopped: emergency stop (F3)`.
+red, `Stopped: stop button`. The flight cannot be resumed.
+The **stop-all key** (**F3** unless changed in the settings) is the emergency stop of all miners: the same, with
+`Stopped: emergency stop (F3)`.
 
 **Known risk in the second trip:** it flies the same way to the same ore. If the first rock is now deep inside the
 first trip's tunnel, the approach ends inside the tunnel, and the turn for home may hit the walls.
@@ -147,8 +226,8 @@ detectors show the player. The flight log has `STATE`, `DRILL PLAN`, `DRILL STAR
 `CIRCLE`, `ESCAPE`, `BACK`, `ROOM`, `ROOMNOW`, `CENTRE`, `WIGGLE`, `ALIGN`, `RETURNED`, `RECALL`, `WAYHOME`, `HOME`, `DOCK`, `WAIT` and `TRIP` lines.
 
 **Code:** the flight is a state machine (`Flight/States`): Undock, Depart, Turn, Approach, DrillRemove,
-DrillCollect, GapTravel, Stuck, BackOff, NoseCircle, ReturnToStart, Align, FindWayHome, HomeTurn, FlyHome, HomeAlign,
-LineUp, Dock, WaitUnload, Done. `Transitions` holds the order.
+DrillCollect, GapTravel, Stuck, BackOff, NoseCircle, ReturnToStart, Align, FindWayHome, FlyHome, HomeAlign,
+LineUp, Dock, WaitUnload, Done, Redock. `Transitions` holds the order.
 DrillRemove flies a straight `DrillStretch`; DrillCollect and the escape NoseCircle fly the circle (`CircleDrive`).
 Stuck only picks
 the escape (`EscapeMethod`) or gives up; every escape goes through BackOff.
@@ -172,10 +251,11 @@ property of the state and is written only when the look changes.
 | DrillCollect | green |
 | BackOff | magenta |
 | NoseCircle | cyan |
-| ReturnToStart, Align, HomeTurn, FlyHome, HomeAlign, LineUp, Dock | orange |
-| FindWayHome, WaitUnload | yellow |
-| Done, Stop, or emergency stop (F3) | light off |
-| Failed: the miner could not go on and the operation was aborted | red |
+| ReturnToStart, Align, FlyHome, HomeAlign, LineUp, Dock, Redock | orange |
+| FindWayHome, WaitUnload, Undock while it waits for another miner | yellow |
+| Done | light off |
+| Pilot in control (someone in a cockpit, no flight running) | white; off when he leaves |
+| Aborted: the miner could not go on, Stop, Stop all or emergency stop | red |
 
 The last look stays on the block until the next change. The plugin changes the block's colour and on/off switch and
 does not put your old settings back; brightness is not changed. Not tested in game yet. The log has `LIGHT` lines.
@@ -194,7 +274,7 @@ places each drill's cut. No drills, or drills looking different ways: Start is g
 what was read. Not tested in game yet.
 
 * **Alt+Insert** opens the dialog. Pick the ore, press **Start**.
-* **F3** stops the flight at once, where it is (also with the dialog open - not tested yet). The key is set in `KeySettings.cs`.
+* The **stop-all key** (**F3**) stops the flight at once, where it is (also with the dialog open - not tested yet).
   Entering the miner's cockpit also stops it (except in `Unload waiting`).
 * **Players** never stop the miner, on any part of the flight. The log gets a `PLAYER` line.
 * **Loose items** never stop it. Where it flies faster than 5 m/s and the rays see a loose item, it slows to 5 m/s
@@ -213,7 +293,8 @@ what was read. Not tested in game yet.
   that can start at any angle, minus the ship weight (total weight minus cargo weight).
   The dialog's Cargo column shows cargo now / maximum in tonnes (a dash if the maximum cannot be worked out).
   The maximum is the smaller of that safe thrust limit and the storage space: drills, containers, cockpit and connectors.
-  Weight in other inventories (batteries and so on) counts as cargo now, but not as storage space.
+  Only what these blocks hold is cargo. What other blocks hold (batteries, reactors, fuel cells and so on) is part of
+  the ship's weight.
   The probe log marks each inventory with `storageSpace=True/False`.
 * **Cargo over the maximum:** the cargo numbers turn red, Start is greyed out and the status is `Unload waiting`.
   The plugin does not unload (the player or a cargo mod does). A new start is checked before it begins; while drilling, the drills stop at the maximum. If the maximum cannot be worked out, the start is not refused for cargo.
@@ -223,7 +304,8 @@ what was read. Not tested in game yet.
 * **Look at the way out and the way to the ore yourself first.**
 
 Automatic stops on straight stretches: 0.3 m off the line, rotated 3 degrees, too fast (2.5 m/s while undocking,
-12 m/s in the approach, 3 m/s while drilling and backing out), wrong direction. These also apply in rock; one of them stops and holds
+12 m/s in the approach, 3 m/s while drilling and backing out, 11.5 m/s on the fast way back), wrong direction. These also apply in rock; one of
+them stops and holds
 without backing out (except the contact limits while drilling forward and on the way back, see above). Drilling has a 300 s time limit; backing out has at least that, more for a long way back. In the turn: the angle left grows by 15 degrees, 10 m drift, 60 s.
 The mother ship's speed never stops a flight (see `Find way home`). Start does not look at her speed.
 Always, except in `Unload waiting`: time limit, someone in the cockpit, dampeners
@@ -260,10 +342,33 @@ the recorder's box distance and start/end rule. Anything that reads or moves a r
    `%AppData%\Pulsar\Modern\Local\`.
 3. Start the game. The log shows the version and when the DLL was written.
 
+## Settings
+Pulsar's settings button of the plugin opens `LW Auto Miner settings`. The settings are the same for all miners, are
+saved to `Config.xml` in the plugin's data folder (see Logs) when the window closes, and are in the flight log
+(`SETTINGS` lines). **Not tested in game yet.**
+
+| Setting | Default | Range | Used |
+|---|---|---|---|
+| Minimum ore cells (lines and list) | 30 | 1 to 500 | list: at once; flights: those started after the change |
+| Line spacing, % of drill area | 90 | 50 to 90 | by flights started after the change |
+| Stop-all key | F3 | one key, with Ctrl, Alt or Shift if wanted | at once |
+
+* **Minimum ore cells (lines and list):** a line with fewer ore cells in reach is not drilled; a marker with fewer
+  ore cells is a leftover: not in the dropdown, and no next trip goes to it.
+* **Line spacing:** how far a new line is from its neighbour: this share of the drilling area's width to the sides and
+  of its height up and down. Smaller values overlap more.
+* **Stop-all key:** click the button, then press the key. A right click brings back F3, so there is always a key.
+  Choose a key you do not use for anything else: every press stops the miners.
+* A running flight keeps its line settings for all its trips. Press **Stop** and **Start** to use new ones.
+
 ## Setup
 1. Creative test world, single player.
 2. Put `[Big dady]` or `[I a Mama]` in the mother ship's grid name, or in the name of one of its blocks.
-3. Tag the miner `[M1]` (others `[M2]` ...) the same way. Dock it on the mother ship with one connector.
+3. Tag each miner the same way, with its own tag: `[M1]`, `[M2]` ... Dock it on the mother ship with one connector.
+4. **Antenna:** put an antenna on the miner and keep it switched on. The mother ship needs one too, and the miner
+   must stay in range. Without the link the miner can fly out and mine, but on the way back it keeps waiting in
+   `Find way home: no signal`. Start does not check this yet. Seen in game on 29 Nov: after an antenna was added to
+   the waiting miner, the link was found and the flight went on to the way home.
 
 ## Logs
 In `%AppData%\Pulsar\Modern\Data\LwAutoMiner\`:
@@ -275,5 +380,5 @@ In `%AppData%\Pulsar\Modern\Data\LwAutoMiner\`:
   show its brake blocks (a connector set to be used for parking counts as one), what they are locked to, and the bodies
   joined to it, followed from body to body. The previous game run is kept as `LwAutoMiner-mother.previous.log`.
   The flight log also has `ORELEFT` lines (at drill start and at return): the ore in the asteroid data inside the ore
-  box, and where it lies around the drill line. Both are read only. Not tested in game yet.
+  box, where it lies around the drill line, and the cargo mass then. Both are read only. Not tested in game yet.
 * `LwAutoMiner-manual-*.log` - manual mining recordings.

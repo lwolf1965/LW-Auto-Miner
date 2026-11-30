@@ -15,7 +15,10 @@ internal sealed class TurnState : IFlightState
 
     public StateOutcome Enter()
     {
-        turn = new TurnStep(context.Tag, context.Input, context.Plan.Nose, context.Target.Position);
+        Vector3D aim = context.SavePoint == null
+            ? context.Target.Position
+            : ShipAccess.BoxCentre(context.Grid) + context.WayToSavePoint();
+        turn = new TurnStep(context.Tag, context.Input, context.Plan.Nose, aim);
         return StateOutcome.Running;
     }
 

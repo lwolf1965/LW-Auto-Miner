@@ -1,4 +1,5 @@
 using ClientPlugin.Flight;
+using System;
 
 namespace LwAutoMiner.Tests;
 
@@ -23,17 +24,17 @@ public static class LoadLimitsTests
     /// <summary>Numbers of Lone's miner as logged in game: weakest thrust 53,702, ship weight 14,358.</summary>
     public static void LoggedMinerGivesTheAgreedSafeMaximum()
     {
-        var maxMass = LoadLimits.MaxMassAnyAngle(All(53_702), 0.005);
-        Assert.Equal(103_349.0, System.Math.Floor(maxMass), "start limit at any angle");
-        var cargo = LoadLimits.MaxCargo(maxMass, totalMass: 117_418, cargoMass: 103_060);
-        Assert.True(System.Math.Abs(cargo - 78_657) < 2, $"safe max cargo was {cargo:0}");
+        double maxMass = LoadLimits.MaxMassAnyAngle(All(53_702), 0.005);
+        Assert.Equal(103_349.0, Math.Floor(maxMass), "start limit at any angle");
+        double cargo = LoadLimits.MaxCargo(maxMass, totalMass: 117_418, cargoMass: 103_060);
+        Assert.True(Math.Abs(cargo - 78_657) < 2, $"safe max cargo was {cargo:0}");
     }
 
     public static void MaxCargoIsNeverNegative() => Assert.Equal(0.0, LoadLimits.MaxCargo(1_000, 5_000, 100));
 
     public static void TonnesRoundAgainstThePlayer()
     {
-        var load = new CargoLoad(104_001, 78_999);
+        CargoLoad load = new(104_001, 78_999);
         Assert.Equal(105.0, load.Tonnes, "cargo rounds up");
         Assert.Equal(78.0, load.MaxTonnes.Value, "maximum rounds down");
         Assert.True(load.OverMax);
@@ -43,7 +44,7 @@ public static class LoadLimitsTests
 
     public static void UnknownMaximumDoesNotRefuse()
     {
-        var load = new CargoLoad(1_000_000, null);
+        CargoLoad load = new(1_000_000, null);
         Assert.False(load.OverMax);
         Assert.Equal(null, load.MaxTonnes);
     }

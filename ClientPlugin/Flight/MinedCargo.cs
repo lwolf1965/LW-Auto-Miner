@@ -1,3 +1,5 @@
+using Keen.VRage.DCS.Components;
+using System;
 using System.Collections.Generic;
 using ClientPlugin.Probe;
 using Keen.Game2.Simulation.WorldObjects.Items;
@@ -9,22 +11,23 @@ internal static class MinedCargo
     /// <summary>Item amounts in the storage blocks, mined apart from the rest.</summary>
     public static (SortedDictionary<string, double> Mined, SortedDictionary<string, double> Other) Read(GridInfo miner)
     {
-        var mined = new SortedDictionary<string, double>(System.StringComparer.Ordinal);
-        var other = new SortedDictionary<string, double>(System.StringComparer.Ordinal);
-        foreach (var block in miner.Blocks)
+        SortedDictionary<string, double> mined = new(StringComparer.Ordinal);
+        SortedDictionary<string, double> other = new(StringComparer.Ordinal);
+        foreach (BlockInfo block in miner.Blocks)
         {
             if (!CargoStorage.IsStorage(block)) continue;
-            foreach (var component in block.Entity.Components)
+            foreach (Component component in block.Entity.Components)
             {
                 if (component is not InventoryComponent inventory) continue;
-                foreach (var stack in inventory.Items)
+                foreach (ItemStack stack in inventory.Items)
                 {
-                    var definition = stack.Definition;
-                    var path = definition?.ToString();
-                    var target = MinedRules.IsMined(definition != null && (definition.Type & ItemTypes.Ore) != 0, path)
+                    ItemDefinition definition = stack.Definition;
+                    string path = definition?.ToString();
+                    SortedDictionary<string, double> target = MinedRules.IsMined(
+                        definition != null && (definition.Type & ItemTypes.Ore) != 0, path)
                         ? mined : other;
-                    var name = OreNames.Short(path) ?? "?";
-                    target[name] = target.GetValueOrDefault(name) + (double)stack.Amount;
+                    string name = OreNames.Short(path) ?? "?";
+                    target[name] = target.GetValueOrDefault(name) + stack.Quantity();
                 }
             }
         }

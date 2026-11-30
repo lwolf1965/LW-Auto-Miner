@@ -77,12 +77,12 @@ internal sealed class FlightMachine
 
     private StateOutcome Follow(StateOutcome outcome)
     {
-        for (var i = 0; i < MaxChain; i++)
+        for (int i = 0; i < MaxChain; i++)
         {
             if (outcome.Failure != StopReason.None) return outcome;
             if (State == FlightState.Done) return StateOutcome.Completed;
             if (outcome.Signal is not { } signal) return StateOutcome.Running;
-            var next = Transitions.Next(State, signal);
+            FlightState next = Transitions.Next(State, signal);
             changed?.Invoke(State, signal, next);
             outcome = Enter(next);
         }

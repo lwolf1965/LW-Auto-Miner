@@ -19,11 +19,11 @@ internal sealed class StuckState : IFlightState
 
     public StateOutcome Enter()
     {
-        var run = context.Drill;
+        DrillRun run = context.Drill;
         if (context.Recalled) return StateOutcome.Raise(FlightSignal.GiveUp); // the player wants it home
         StuckScan.Log(context, "stuck");
-        var pick = run.Escapes.Next(run.BlockedDepth);
-        var spot = $"stall {run.Escapes.StallsHere} at this spot, depth={run.BlockedDepth:0.000}, " +
+        int pick = run.Escapes.Next(run.BlockedDepth);
+        string spot = $"stall {run.Escapes.StallsHere} at this spot, depth={run.BlockedDepth:0.000}, " +
                    $"{(run.BlockedInOre ? "ore" : "no ore")} ahead, {run.DescribeDrift()}";
         if (pick == EscapePolicy.GoBack)
         {

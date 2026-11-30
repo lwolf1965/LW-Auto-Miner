@@ -1,3 +1,5 @@
+using System;
+
 namespace ClientPlugin.Flight;
 
 /// <summary>An ore as the code knows it (<c>Key</c>, the definition name) and as the player sees it.</summary>
@@ -14,14 +16,14 @@ internal static class OreNames
     /// "AsteroidRocks01" and so on.
     /// </summary>
     public static bool IsOre(string name) =>
-        name != null && (name.EndsWith("Ore", System.StringComparison.Ordinal) || name == "Silicon");
+        name != null && (name.EndsWith("Ore", StringComparison.Ordinal) || name == "Silicon");
 
     public static string Short(string material)
     {
         if (string.IsNullOrEmpty(material)) return null;
         // Definition texts look like "guid : folder\folder\Name.def".
-        var start = material.LastIndexOfAny(new[] { '\\', '/' }) + 1;
-        var name = material.Substring(start);
-        return name.EndsWith(".def", System.StringComparison.Ordinal) ? name[..^4] : name;
+        int start = material.LastIndexOfAny(new[] { '\\', '/' }) + 1;
+        string name = material.Substring(start);
+        return name.EndsWith(".def", StringComparison.Ordinal) ? name[..^4] : name;
     }
 }

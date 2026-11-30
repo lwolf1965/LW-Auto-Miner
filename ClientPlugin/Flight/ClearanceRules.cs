@@ -25,13 +25,13 @@ internal static class ClearanceRules
     public static CentreMove? Centre(IReadOnlyList<SideRoom> sides)
     {
         CentreMove? best = null;
-        var bestDifference = 0.0;
-        foreach (var tight in sides)
+        double bestDifference = 0.0;
+        foreach (SideRoom tight in sides)
         {
-            var roomy = sides.First(s => s.Axis == -tight.Axis);
-            var near = tight.Metres ?? MiningScenario.ClearanceRange;
-            var far = roomy.Metres ?? MiningScenario.ClearanceRange;
-            var difference = far - near;
+            SideRoom roomy = sides.First(s => s.Axis == -tight.Axis);
+            double near = tight.Metres ?? MiningScenario.ClearanceRange;
+            double far = roomy.Metres ?? MiningScenario.ClearanceRange;
+            double difference = far - near;
             if (near >= MiningScenario.TightRoom || difference < MiningScenario.CentreDifference) continue;
             if (difference <= bestDifference) continue;
             bestDifference = difference;
@@ -46,7 +46,7 @@ internal static class ClearanceRules
     /// </summary>
     public static IReadOnlyList<Vector3> WigglePushes(Vector3 nose)
     {
-        var (a, b) = ShipAxes.SideAxes(nose);
+        (Vector3 a, Vector3 b) = ShipAxes.SideAxes(nose);
         return new[] { -b, b, -a, a };
     }
 

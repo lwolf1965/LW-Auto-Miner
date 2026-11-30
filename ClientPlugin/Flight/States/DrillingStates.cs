@@ -17,7 +17,7 @@ internal sealed class DrillRemoveState : IFlightState
     public StateOutcome Enter()
     {
         stretch = new DrillStretch(context);
-        var begun = stretch.Begin();
+        StateOutcome begun = stretch.Begin();
         if (begun.Failure != StopReason.None || begun.Signal != null) return begun;
         if (stretch.OreFound) return StateOutcome.Raise(FlightSignal.OreAhead);
 
@@ -28,7 +28,7 @@ internal sealed class DrillRemoveState : IFlightState
 
     public StateOutcome Tick(double dt)
     {
-        var outcome = stretch.Tick(dt);
+        StateOutcome outcome = stretch.Tick(dt);
         if (outcome.Failure != StopReason.None || outcome.Signal != null) return outcome;
         return !stretch.Braking && stretch.OreFound ? StateOutcome.Raise(FlightSignal.OreAhead) : StateOutcome.Running;
     }

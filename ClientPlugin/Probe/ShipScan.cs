@@ -40,15 +40,15 @@ internal sealed class ShipScan
 
     public static ShipScan Build(Session session)
     {
-        var scan = new ShipScan();
-        var byGrid = new Dictionary<CubeGridComponent, GridInfo>();
+        ShipScan scan = new();
+        Dictionary<CubeGridComponent, GridInfo> byGrid = new();
 
-        foreach (var entity in session.GetEntitiesOfType<FunctionalBlockComponent>())
+        foreach (Entity entity in session.GetEntitiesOfType<FunctionalBlockComponent>())
         {
-            var block = entity.TryGet<FunctionalBlockComponent>();
-            var grid = block?.Grid;
+            FunctionalBlockComponent block = entity.TryGet<FunctionalBlockComponent>();
+            CubeGridComponent grid = block?.Grid;
             if (grid == null) continue;
-            if (!byGrid.TryGetValue(grid, out var info))
+            if (!byGrid.TryGetValue(grid, out GridInfo info))
             {
                 info = new GridInfo { Grid = grid, Name = grid.DisplayName.EvaluateText() ?? "" };
                 byGrid.Add(grid, info);
@@ -57,18 +57,18 @@ internal sealed class ShipScan
             info.Blocks.Add(new BlockInfo { Entity = entity, Block = block, Name = block.DisplayName.EvaluateText() ?? "" });
         }
 
-        foreach (var grid in scan.Grids)
+        foreach (GridInfo grid in scan.Grids)
         {
-            var taggedBy = FindTag(grid);
+            string taggedBy = FindTag(grid);
             if (taggedBy != null) scan.Mothers.Add((grid, taggedBy));
             else grid.MinerTag = NameTags.FindMiner(grid.Blocks.Select(b => b.Name).Prepend(grid.Name));
 
-            foreach (var block in grid.Blocks)
+            foreach (BlockInfo block in grid.Blocks)
             {
-                var connector = block.Entity.TryGet<ConnectorComponent>();
+                ConnectorComponent connector = block.Entity.TryGet<ConnectorComponent>();
                 if (connector == null || !connector.IsConnected) continue;
-                var root = connector.GetConnectedRoot();
-                var other = root?.TryGet<CubeGridComponent>();
+                Entity root = connector.GetConnectedRoot();
+                CubeGridComponent other = root?.TryGet<CubeGridComponent>();
                 GridInfo otherInfo = null;
                 if (other != null) byGrid.TryGetValue(other, out otherInfo);
                 scan.Links.Add(new DockLink(grid, block, otherInfo, root));
@@ -81,14 +81,14 @@ internal sealed class ShipScan
     private static string FindTag(GridInfo grid)
     {
         if (NameTags.IsMother(grid.Name)) return $"grid name '{grid.Name}'";
-        var block = grid.Blocks.FirstOrDefault(b => NameTags.IsMother(b.Name));
+        BlockInfo block = grid.Blocks.FirstOrDefault(b => NameTags.IsMother(b.Name));
         return block == null ? null : $"block '{block.Name}'";
     }
 
     /// <summary>Changes when grids, block counts, names, docking or the mother ship change.</summary>
     public string Layout()
     {
-        var parts = Grids.Select(g => $"{g.Name}:{g.Blocks.Count}")
+        IOrderedEnumerable<string> parts = Grids.Select(g => $"{g.Name}:{g.Blocks.Count}")
             .Concat(Links.Select(l => $"{l.Grid.Name}/{l.Block.Name}>{l.OtherGrid?.Name}"))
             .Concat(Mothers.Select(m => "M:" + m.TaggedBy))
             .Concat(Miners.Select(m => "T:" + m.MinerTag + m.Name))

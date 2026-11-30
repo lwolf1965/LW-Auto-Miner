@@ -23,7 +23,7 @@ public static class HomeTests
 
     public static void TheDockedPlaceIsWhereTheMinerWas()
     {
-        var place = Captured().Place(Mother);
+        DockedPlace place = Captured().Place(Mother);
         Near(Miner.Position, place.Position, "position");
         Near(Miner.ToWorld(PivotInShip), place.Pivot, "connector");
         Assert.Near(0, Attitude.Error(Miner.Orientation, place.Orientation).Radians, "rotation");
@@ -32,9 +32,9 @@ public static class HomeTests
 
     public static void TheDockedPlaceMovesAndTurnsWithTheMother()
     {
-        var turn = About(0, 1, 0, 25);
-        var moved = new Pose(Mother.Position + new Vector3D(3, -7, 11), Quaternion.Normalize(turn * Mother.Orientation));
-        var place = Captured().Place(moved);
+        Quaternion turn = About(0, 1, 0, 25);
+        Pose moved = new(Mother.Position + new Vector3D(3, -7, 11), Quaternion.Normalize(turn * Mother.Orientation));
+        DockedPlace place = Captured().Place(moved);
         // The same rigid move, applied to the docked miner.
         Vector3D Moved(Vector3D p) => moved.Position + (Vector3D)Vector3.Transform((Vector3)(p - Mother.Position), turn);
         Near(Moved(Miner.Position), place.Position, "position");
@@ -44,11 +44,11 @@ public static class HomeTests
 
     public static void TheWayAcrossTheDockLineHasNoPartAlongIt()
     {
-        var place = Captured().Place(Mother);
-        var (a, _) = ShipAxes.SideAxes(Out);
-        var side = Vector3.Transform(a, place.Orientation);
-        var pivot = place.Pivot + (Vector3D)(place.Outward * 20 + side * 1.5f);
-        var across = DockPose.Across(pivot, place);
+        DockedPlace place = Captured().Place(Mother);
+        (Vector3 a, Vector3 _) = ShipAxes.SideAxes(Out);
+        Vector3 side = Vector3.Transform(a, place.Orientation);
+        Vector3D pivot = place.Pivot + (Vector3D)(place.Outward * 20 + side * 1.5f);
+        Vector3 across = DockPose.Across(pivot, place);
         Assert.Near(1.5, across.Length(), "size");
         Assert.Near(-1.5, Vector3.Dot(across, side), "back towards the line");
         Assert.Near(0, Vector3.Dot(across, place.Outward), "nothing along");
@@ -57,14 +57,14 @@ public static class HomeTests
     /// <summary>The way home needs turns of any size; the old rule read too small beyond a quarter turn.</summary>
     public static void TheAttitudeErrorWorksUpToAHalfTurn()
     {
-        foreach (var degrees in new[] { 1.0, 89, 91, 135, 175, 179.5, 180, 200, 300 })
+        foreach (double degrees in new[] { 1.0, 89, 91, 135, 175, 179.5, 180, 200, 300 })
         {
-            var from = About(2, -1, 4, 70);
-            var wanted = Quaternion.Normalize(About(1, 1, -2, degrees) * from);
-            var (axis, radians) = Attitude.Error(from, wanted);
-            var shortest = degrees > 180 ? 360 - degrees : degrees;
+            Quaternion from = About(2, -1, 4, 70);
+            Quaternion wanted = Quaternion.Normalize(About(1, 1, -2, degrees) * from);
+            (Vector3 axis, double radians) = Attitude.Error(from, wanted);
+            double shortest = degrees > 180 ? 360 - degrees : degrees;
             Assert.Near(shortest, radians * 180 / Math.PI, $"angle for {degrees}");
-            var after = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(axis, (float)radians) * from);
+            Quaternion after = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(axis, (float)radians) * from);
             Assert.True(Attitude.Error(after, wanted).Radians < 0.002, $"arrives for {degrees}");
         }
     }

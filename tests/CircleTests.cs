@@ -20,13 +20,13 @@ public static class CircleTests
 
     public static void NoseStaysAtTheConeAngleAllTheWayRound()
     {
-        var cone = 10 * Math.PI / 180;
-        foreach (var straight in Poses())
+        double cone = 10 * Math.PI / 180;
+        foreach (Quaternion straight in Poses())
         {
-            var line = Vector3.Transform(Nose, straight);
-            for (var i = 0; i < 16; i++)
+            Vector3 line = Vector3.Transform(Nose, straight);
+            for (int i = 0; i < 16; i++)
             {
-                var wanted = CircleMath.Wanted(straight, Nose, cone, i * Math.PI / 8);
+                Quaternion wanted = CircleMath.Wanted(straight, Nose, cone, i * Math.PI / 8);
                 Close(10, CircleMath.DegreesBetween(line, Vector3.Transform(Nose, wanted)), 0.05, "phase " + i);
             }
         }
@@ -34,15 +34,15 @@ public static class CircleTests
 
     public static void NoseGoesRoundTheLine()
     {
-        foreach (var straight in Poses())
+        foreach (Quaternion straight in Poses())
         {
-            var line = Vector3.Transform(Nose, straight);
+            Vector3 line = Vector3.Transform(Nose, straight);
             Vector3 Tip(double phase)
             {
-                var nose = Vector3.Transform(Nose, CircleMath.Wanted(straight, Nose, 0.17, phase));
+                Vector3 nose = Vector3.Transform(Nose, CircleMath.Wanted(straight, Nose, 0.17, phase));
                 return Vector3.Normalize(nose - line * Vector3.Dot(nose, line));
             }
-            var first = Tip(0);
+            Vector3 first = Tip(0);
             Close(90, CircleMath.DegreesBetween(first, Tip(Math.PI / 2)), 0.1, "a quarter round");
             Close(180, CircleMath.DegreesBetween(first, Tip(Math.PI)), 0.1, "half round");
         }
@@ -50,25 +50,25 @@ public static class CircleTests
 
     public static void NoConeIsStraight()
     {
-        foreach (var straight in Poses())
+        foreach (Quaternion straight in Poses())
             Assert.Near(0, Attitude.Error(straight, CircleMath.Wanted(straight, Nose, 0, 1.3)).Radians);
     }
 
     public static void TurningByTheAttitudeErrorFollowsTheCircle()
     {
         // The same steps as in the plugin, without the game: the largest angle reached and how far it lags.
-        var straight = Poses()[2];
-        var current = straight;
-        var line = Vector3.Transform(Nose, straight);
+        Quaternion straight = Poses()[2];
+        Quaternion current = straight;
+        Vector3 line = Vector3.Transform(Nose, straight);
         double most = 0, worstLag = 0;
         const double dt = 1.0 / 60;
-        for (var t = 0.0; t < 2 * MiningScenario.CircleTurnSeconds; t += dt)
+        for (double t = 0.0; t < 2 * MiningScenario.CircleTurnSeconds; t += dt)
         {
-            var wanted = CircleMath.Wanted(straight, Nose,
+            Quaternion wanted = CircleMath.Wanted(straight, Nose,
                 CircleMath.Cone(t, MiningScenario.CircleDegrees * Math.PI / 180, MiningScenario.CircleOpenSeconds),
                 2 * Math.PI * t / MiningScenario.CircleTurnSeconds);
-            var (axis, radians) = Attitude.Error(current, wanted);
-            var rate = Math.Min(FlightLimits.TurnMaxRate, MiningScenario.CircleGain * radians);
+            (Vector3 axis, double radians) = Attitude.Error(current, wanted);
+            double rate = Math.Min(FlightLimits.TurnMaxRate, MiningScenario.CircleGain * radians);
             if (rate > 0)
                 current = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(axis, (float)(rate * dt)) * current);
             most = Math.Max(most, CircleMath.DegreesBetween(line, Vector3.Transform(Nose, current)));
@@ -88,8 +88,8 @@ public static class CircleTests
 
     public static void CreepsForwardAndBackToTheLine()
     {
-        var line = new Vector3(0, 0, 1);
-        var a = CircleMath.Acceleration(line, Vector3.Zero, Vector3.Zero, 0.15, 0.2, 0.5);
+        Vector3 line = new(0, 0, 1);
+        Vector3 a = CircleMath.Acceleration(line, Vector3.Zero, Vector3.Zero, 0.15, 0.2, 0.5);
         Assert.Near(0.3, a.Z);
         a = CircleMath.Acceleration(line, new Vector3(0.1f, 0, 0), line * 0.15f, 0.15, 0.2, 0.5);
         Assert.Near(-0.2, a.X);
@@ -100,7 +100,7 @@ public static class CircleTests
 
     public static void CircleThenRemoveThenBack()
     {
-        var policy = new EscapePolicy(MiningScenario.SameSpot, MiningScenario.CircleTries, MiningScenario.BackOffTries);
+        EscapePolicy policy = new(MiningScenario.SameSpot, MiningScenario.CircleTries, MiningScenario.BackOffTries);
         Assert.Equal(0, policy.Next(18.3), "nose circle first");
         Assert.Equal(1, policy.Next(18.4));
         Assert.Equal(1, policy.Next(18.0));

@@ -1,13 +1,15 @@
-using Keen.VRage.Core.Input;
-using Keen.VRage.Input;
+using ClientPlugin.Settings;
 
 namespace ClientPlugin;
 
-/// <summary>The plugin's hotkeys in one place, so that they can move into settings later.</summary>
+/// <summary>
+/// The stop-all key's default, and the name of the key that is set, for status texts. The key itself is in the plugin
+/// settings (<see cref="Config.StopKey"/>). Pure.
+/// </summary>
 internal static class KeySettings
 {
-    /// <summary>Stops all miners. F3: F11 also opened a game debug screen.</summary>
-    public static readonly DigitalInput EmergencyStop = KeyboardInputs.F3;
+    /// <summary>F3: F11 also opened a game debug screen.</summary>
+    public const int DefaultStopVk = 0x72;
 
-    public const string EmergencyStopName = "F3";
+    public static string EmergencyStopName { get; set; } = KeyNames.Describe(DefaultStopVk, false, false, false);
 }

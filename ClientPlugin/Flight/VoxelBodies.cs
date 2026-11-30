@@ -24,7 +24,7 @@ namespace ClientPlugin.Flight;
 internal sealed class VoxelBodies
 {
     public const int Rays = 1000;
-    private const double Range = 80;
+    private const float Range = 80;
 
     private readonly Session session;
     private readonly CubeGridComponent miner;
@@ -41,39 +41,30 @@ internal sealed class VoxelBodies
     /// <summary>Casts the next <paramref name="count"/> rays of the full round.</summary>
     public void Scan(int count)
     {
-        var physics = session.SessionComponents.Single<IPhysics>();
-        var origin = ShipAccess.BoxCentre(miner);
-        var orientation = ShipAccess.Transform(miner).Orientation;
-        for (var i = 0; i < count; i++)
+        IPhysics physics = session.SessionComponents.Single<IPhysics>();
+        Vector3D origin = ShipAccess.BoxCentre(miner);
+        Quaternion orientation = ShipAccess.GridTransform(miner).Orientation;
+        for (int i = 0; i < count; i++)
         {
-            Cast(physics, origin, Vector3.Transform(RayDirections.Get(next, Rays), orientation) * (float)Range);
+            Add(physics, origin, Vector3.Transform(RayDirections.Get(next, Rays), orientation) * Range);
             next = (next + 1) % Rays;
         }
     }
 
-    private void Cast(IPhysics physics, Vector3D from, Vector3 path)
+    /// <summary>The bodies along one ray of any length.</summary>
+    public void Cast(Vector3D from, Vector3D to) =>
+        Add(session.SessionComponents.Single<IPhysics>(), from, WorldMath.Offset(from, to));
+
+    private void Add(IPhysics physics, Vector3D from, Vector3 path)
     {
-        var hits = new Buffer<SweepQueryHit>();
-        var skip = new Buffer<DEntity>();
-        try
+        using RayHits cast = RayHits.Ray(physics, miner.Entity, from, path);
+        foreach (SweepQueryHit hit in cast.All)
         {
-            skip.Add(miner.Entity.DEntity);
-            var args = new RayCastArgs { Position = from, Direction = path, IgnoredEntities = skip };
-            physics.CastRay(hits, in args, default);
-            ReadOnlySpan<SweepQueryHit> found = hits.Data;
-            foreach (var hit in found)
-            {
-                if (hit.Fraction < 0) continue;
-                var entity = Entity.TryGetFromDataEntity((session.Scene, hit.Body));
-                if (!RockRay.IsRock(entity)) continue;
-                var storage = VoxelAccess.Storage(entity);
-                if (storage != null) Found.Add(storage);
-            }
-        }
-        finally
-        {
-            skip.Dispose();
-            hits.Dispose();
+            if (hit.Fraction < 0) continue;
+            Entity entity = RayHits.EntityOf(session, hit.Body);
+            if (!RockRay.IsRock(entity)) continue;
+            VoxelStorageComponentBase storage = VoxelAccess.Storage(entity);
+            if (storage != null) Found.Add(storage);
         }
     }
 }

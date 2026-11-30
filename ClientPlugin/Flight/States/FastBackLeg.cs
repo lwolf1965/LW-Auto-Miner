@@ -1,4 +1,6 @@
-﻿namespace ClientPlugin.Flight;
+﻿using Keen.VRage.Library.Mathematics;
+
+namespace ClientPlugin.Flight;
 
 /// <summary>
 /// The fast stretch back to depth 0. Blocked (a limit or no progress) means: go on slowly. The rays are only logged.
@@ -21,7 +23,7 @@ internal sealed class FastBackLeg
 
     public StateOutcome Begin()
     {
-        var (direction, distance) = context.Drill.WayTo(0);
+        (Vector3 direction, double distance) = context.Drill.WayTo(0);
         if (distance < ArrivedDistance) return StateOutcome.Completed;
         FlightLog.Info($"{context.Tag} RETURN: fast from depth={context.Drill.Depth:0.000}, at most " +
                        $"{MiningScenario.FastBackSpeedCap:0.0} m/s");
@@ -39,12 +41,9 @@ internal sealed class FastBackLeg
             rayAge = 0;
             StuckScan.LogFlightRays(context);
         }
-        if (!leg.Braking && progress.Stalled(leg.Along, dt))
-        {
+        if (leg.EndIfBackBlocked(progress, dt))
             ended = $"no progress for {FlightLimits.NoProgressSeconds:0} s on the fast way back";
-            leg.EndHere($"the way back is blocked after {leg.Along:0.000} m");
-        }
-        var step = leg.Tick(dt, context.MotherSpeed);
+        StepState step = leg.Tick(dt, context.MotherSpeed);
         if (leg.LimitHit != StopReason.None) ended ??= $"limit {leg.LimitHit} on the fast way back, {context.Drill.DescribeDrift()}";
         if (!step.Arrived) return StateOutcome.From(step);
         return ended == null || context.Drill.Depth <= ArrivedDistance

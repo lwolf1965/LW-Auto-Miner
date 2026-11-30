@@ -22,7 +22,7 @@ internal sealed class BackOffState : IFlightState
 
     public StateOutcome Enter()
     {
-        var run = context.Drill;
+        DrillRun run = context.Drill;
         run.Drills.Stop();
         way = new BackWay(context, Math.Max(0, run.BlockedDepth - MiningScenario.BackOffDistance), centreFirst: true);
         return Follow(way.Begin());
@@ -35,7 +35,7 @@ internal sealed class BackOffState : IFlightState
 
     private StateOutcome Done()
     {
-        var run = context.Drill;
+        DrillRun run = context.Drill;
         if (run.Escape == EscapeMethod.NoseCircle) return StateOutcome.Raise(FlightSignal.Circle);
         run.RemoveUntil = run.BlockedDepth + MiningScenario.PastStuck;
         FlightLog.Info($"{context.Tag} ESCAPE {run.Escape}: now at depth={run.Depth:0.000}, removing up to {run.RemoveUntil:0.000}");

@@ -1,5 +1,6 @@
 ﻿using ClientPlugin.Flight;
 using Keen.VRage.Library.Mathematics;
+using System.Collections.Generic;
 
 namespace LwAutoMiner.Tests;
 
@@ -15,19 +16,19 @@ public static class ReturnTests
 
     public static void TheDrillLineMovesOnlyByWhatTheShipMoved()
     {
-        var shift = ReturnRules.Shifted(new Vector3(0.3f, 0, 0), new Vector3(0.008f, 0, 0), 1);
+        Vector3 shift = ReturnRules.Shifted(new Vector3(0.3f, 0, 0), new Vector3(0.008f, 0, 0), 1);
         Assert.Near(0.308, shift.Length(), "a move of 8 mm");
     }
 
     public static void AllMovesOfTheDrillLineTogetherStayInsideTheLimit()
     {
-        var shift = ReturnRules.Shifted(new Vector3(0.9f, 0, 0), new Vector3(0, 0.9f, 0), 1);
+        Vector3 shift = ReturnRules.Shifted(new Vector3(0.9f, 0, 0), new Vector3(0, 0.9f, 0), 1);
         Assert.Near(1, shift.Length(), "cut to the limit");
     }
 
     public static void TheOuterRaysOfAScanSitOnTheEdges()
     {
-        var places = ScanRules.Places(5);
+        IReadOnlyList<float> places = ScanRules.Places(5);
         Assert.Equal(5, places.Count, "five");
         Assert.Near(-1, places[0], "one edge");
         Assert.Near(0, places[2], "middle");

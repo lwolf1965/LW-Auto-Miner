@@ -1,3 +1,4 @@
+using ClientPlugin.Flight;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -38,15 +39,16 @@ internal static class ObstacleProbe
 
     public static void Orientation(GridInfo miner)
     {
-        var transform = EntityTransformFunctions.GetWorldTransform(miner.Grid.Entity.Data);
+        WorldTransform transform = EntityTransformFunctions.GetWorldTransform(miner.Grid.Entity.Data);
         Info($"    orientation={transform.Orientation}");
-        foreach (var block in miner.Blocks)
+        foreach (BlockInfo block in miner.Blocks)
         {
-            var connector = block.Entity.TryGet<ConnectorComponent>();
+            ConnectorComponent connector = block.Entity.TryGet<ConnectorComponent>();
             if (connector == null) continue;
-            var forward = connector.WorldSpacePivotTransform.Orientation.GetForward();
-            var best = Directions.OrderByDescending(d => Vector3.Dot(Vector3.Transform(d.Local, transform.Orientation), forward)).First();
-            var dot = Vector3.Dot(Vector3.Transform(best.Local, transform.Orientation), forward);
+            Vector3 forward = connector.WorldSpacePivotTransform.Orientation.GetForward();
+            (string Name, Vector3 Local) best = Directions
+                .OrderByDescending(d => Vector3.Dot(Vector3.Transform(d.Local, transform.Orientation), forward)).First();
+            float dot = Vector3.Dot(Vector3.Transform(best.Local, transform.Orientation), forward);
             Info($"    connector '{block.Name}' connected={connector.IsConnected} faces ship-{best.Name} (match {dot:0.00})");
         }
     }
@@ -54,24 +56,24 @@ internal static class ObstacleProbe
     /// <summary>Sensor blocks: settings, the yes/no result, and the bodies inside the detection box.</summary>
     public static List<string> Sensors(Session session, GridInfo miner)
     {
-        var lines = new List<string>();
-        foreach (var block in miner.Blocks)
+        List<string> lines = new();
+        foreach (BlockInfo block in miner.Blocks)
         {
-            var sensor = block.Entity.TryGet<SensorComponent>();
+            SensorComponent sensor = block.Entity.TryGet<SensorComponent>();
             if (sensor == null) continue;
-            var box = sensor.GetDetectionBox();
+            BoundingBox box = sensor.GetDetectionBox();
             lines.Add($"sensor '{block.Name}': working={block.Block.Working} grids={sensor.DetectsGrids} terrain={sensor.DetectsTerrain} " +
                       $"detected={sensor.IsEntityDetected} boxSize={box.Size} boxCenter={box.Center} maxExtents={sensor.Definition.MaxDetectionBoxSize}");
 
-            var data = block.Entity.Data;
+            DEntityContext data = block.Entity.Data;
             if (!data.Has<TriggerEntityData>())
             {
                 lines.Add("  inside: (no trigger data; is the sensor switched on and working?)");
                 continue;
             }
-            var names = new List<string>();
-            var trigger = data.Get<TriggerEntityData>();
-            foreach (var body in trigger.OverlappingEntities)
+            List<string> names = new();
+            TriggerEntityData trigger = data.Get<TriggerEntityData>();
+            foreach (DEntity body in trigger.OverlappingEntities)
                 names.Add(Describe(session, body, miner));
             lines.Add(names.Count == 0
                 ? "  inside: nothing"
@@ -83,28 +85,28 @@ internal static class ObstacleProbe
 
     public static List<string> Paths(Session session, GridInfo miner)
     {
-        var lines = new List<string>();
-        var physics = session.SessionComponents.Single<IPhysics>();
-        var data = miner.Grid.Entity.Data;
-        var transform = EntityTransformFunctions.GetWorldTransform(data);
+        List<string> lines = new();
+        IPhysics physics = session.SessionComponents.Single<IPhysics>();
+        DEntityContext data = miner.Grid.Entity.Data;
+        WorldTransform transform = EntityTransformFunctions.GetWorldTransform(data);
 
         if (!data.Has<BoundingBoxData>())
         {
             lines.Add("paths: the grid has no BoundingBoxData");
             return lines;
         }
-        var bounds = data.Get<BoundingBoxData>().BoundingBox;
+        BoundingBox bounds = data.Get<BoundingBoxData>().BoundingBox;
         lines.Add($"ship box: size={bounds.Size} center={bounds.Center} (assumed to be in ship coordinates); range {RangeMeters:0} m");
 
-        var center = transform.Position + (Vector3D)Vector3.Transform(bounds.Center, transform.Orientation);
-        var boxArgs = new BoxColliderArgs(bounds.Size * 0.5f);
-        using var collider = physics.AllocateCollider(in boxArgs);
+        Vector3D center = transform.ToWorld(bounds.Center);
+        BoxColliderArgs boxArgs = new(bounds.Size * 0.5f);
+        using IPhysicsCollider collider = physics.AllocateCollider(in boxArgs);
 
-        foreach (var (name, local) in Directions)
+        foreach ((string name, Vector3 local) in Directions)
         {
-            var path = Vector3.Transform(local, transform.Orientation) * RangeMeters;
-            var ray = Ray(session, physics, miner, center, path);
-            var sweep = Sweep(session, physics, miner, new WorldTransform(center, transform.Orientation), path, collider);
+            Vector3 path = Vector3.Transform(local, transform.Orientation) * RangeMeters;
+            string ray = Ray(session, physics, miner, center, path);
+            string sweep = Sweep(session, physics, miner, new WorldTransform(center, transform.Orientation), path, collider);
             lines.Add($"{name}: ray -> {ray} | ship box -> {sweep}");
         }
         return lines;
@@ -112,48 +114,24 @@ internal static class ObstacleProbe
 
     private static string Ray(Session session, IPhysics physics, GridInfo miner, Vector3D from, Vector3 path)
     {
-        var hits = new Buffer<SweepQueryHit>();
-        var ignored = new Buffer<DEntity>();
-        try
-        {
-            ignored.Add(miner.Grid.Entity.DEntity);
-            var args = new RayCastArgs { Position = from, Direction = path, IgnoredEntities = ignored };
-            physics.CastRay(hits, in args, default);
-            return Summarize(session, miner, hits.Data);
-        }
-        finally
-        {
-            ignored.Dispose();
-            hits.Dispose();
-        }
+        using RayHits cast = RayHits.Ray(physics, miner.Grid.Entity, from, path);
+        return Summarize(session, miner, cast.All);
     }
 
     private static string Sweep(Session session, IPhysics physics, GridInfo miner, WorldTransform from, Vector3 path, IPhysicsCollider collider)
     {
-        var hits = new Buffer<SweepQueryHit>();
-        var ignored = new Buffer<DEntity>();
-        try
-        {
-            ignored.Add(miner.Grid.Entity.DEntity);
-            var args = new ColliderCastArgs(from, path, collider) { Transform = from, Direction = path, Collider = collider, IgnoredEntities = ignored };
-            physics.CastCollider(hits, in args, default);
-            return Summarize(session, miner, hits.Data);
-        }
-        finally
-        {
-            ignored.Dispose();
-            hits.Dispose();
-        }
+        using RayHits cast = RayHits.Shape(physics, miner.Grid.Entity, from, path, collider);
+        return Summarize(session, miner, cast.All);
     }
 
     private static string Summarize(Session session, GridInfo miner, ReadOnlySpan<SweepQueryHit> hits)
     {
-        var nearest = new Dictionary<string, double>();
-        foreach (var hit in hits)
+        Dictionary<string, double> nearest = new();
+        foreach (SweepQueryHit hit in hits)
         {
-            var name = Describe(session, hit.Body, miner);
+            string name = Describe(session, hit.Body, miner);
             if (name == Self) continue;
-            if (!nearest.TryGetValue(name, out var fraction) || hit.Fraction < fraction) nearest[name] = hit.Fraction;
+            if (!nearest.TryGetValue(name, out double fraction) || hit.Fraction < fraction) nearest[name] = hit.Fraction;
         }
         return nearest.Count == 0
             ? "clear"
@@ -164,17 +142,11 @@ internal static class ObstacleProbe
 
     private static string Describe(Session session, DEntity body, GridInfo miner)
     {
-        var entity = Entity.TryGetFromDataEntity((session.Scene, body));
+        Entity entity = RayHits.EntityOf(session, body);
         if (entity == null) return "(unknown body)";
-        var grid = entity.TryGet<CubeGridComponent>();
+        CubeGridComponent grid = entity.TryGet<CubeGridComponent>();
         if (grid != null) return grid == miner.Grid ? Self : $"grid '{grid.DisplayName.EvaluateText()}'";
         // Not a grid: name it by its component types, so the log shows what terrain looks like.
-        var types = new List<string>();
-        foreach (var component in entity.Components)
-        {
-            types.Add(component.GetType().Name);
-            if (types.Count == 4) break;
-        }
-        return "non-grid [" + string.Join(",", types) + "]";
+        return "non-grid [" + entity.PartNames(4) + "]";
     }
 }

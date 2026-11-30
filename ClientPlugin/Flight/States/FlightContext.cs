@@ -1,5 +1,10 @@
+using System.Linq;
+using System.Collections.Generic;
+using Keen.VRage.DCS.Accessors;
+using System;
 using ClientPlugin.Probe;
 using Keen.Game2.Simulation.WorldObjects.CubeBlocks.MechanicalBlocks;
+using Keen.VRage.Core;
 using Keen.VRage.Core.Game.Data;
 using Keen.Game2.Simulation.WorldObjects.CubeGrids;
 using Keen.VRage.Core.Game.Systems;
@@ -11,16 +16,54 @@ namespace ClientPlugin.Flight;
 /// <summary>What the states of one flight share.</summary>
 internal sealed class FlightContext
 {
-    public FlightContext(Session session, FlightPlan plan, OreTarget target)
+    public FlightContext(Session session, FlightPlan plan, OreTarget target, ITraffic traffic, OreCount ores)
     {
         Session = session;
+        Traffic = traffic;
+        Ores = ores;
+        Routes = new FlightRoutes(this);
         Plan = plan;
         Target = target;
         Input = new ShipInput(plan.Miner.MinerTag, plan.Miner.Grid);
         Miner = plan.Miner;
+        Ship.HoldPoint(plan.Miner, plan.ShipPoint);
     }
 
     public Session Session { get; }
+    public ITraffic Traffic { get; }
+    public OreCount Ores { get; }
+    public FlightRoutes Routes { get; }
+
+    /// <summary>The miners this one waits for now; empty when it does not wait.</summary>
+    public IReadOnlyList<Blocker> WaitingFor { get; private set; } = Array.Empty<Blocker>();
+
+    private string shownTraffic;
+
+    /// <summary>Whether no other miner holds a part of the wanted room. If not, <see cref="WaitingFor"/> says who.</summary>
+    public bool WayIsClear(Claim wanted)
+    {
+        List<Claim> others = Traffic.ClaimsExcept(Tag).ToList();
+        WaitingFor = TrafficRules.Blockers(wanted, others);
+        string who = string.Join(",", WaitingFor.Select(b => b.Tag));
+        // Logged when who is in the way changes, with the distances to all who fly.
+        if (who != shownTraffic)
+            FlightLog.Info($"{Tag} TRAFFIC {(WaitingFor.Count == 0 ? "the way is clear" : "waits for " + who)}; " +
+                           $"flying miners: {Distances(wanted, others)}");
+        shownTraffic = who;
+        return WaitingFor.Count == 0;
+    }
+
+    /// <summary>The state that waited is left or has another reason to stand.</summary>
+    public void StopWaiting()
+    {
+        WaitingFor = Array.Empty<Blocker>();
+        shownTraffic = null;
+    }
+
+    private static string Distances(Claim wanted, IReadOnlyList<Claim> others) => others.Count == 0
+        ? "none"
+        : string.Join(", ", others.Select(o => $"{o.Tag} {TrafficRules.Distance(wanted, o):0.0} m " +
+                                               $"(needs {wanted.Radius + o.Radius + TrafficRules.Margin:0.0} m)"));
     public FlightPlan Plan { get; private set; }
     public OreTarget Target { get; private set; }
     public ShipInput Input { get; }
@@ -37,6 +80,9 @@ internal sealed class FlightContext
     /// </summary>
     public bool MotherSeen { get; set; }
     public double RealMotherSpeed { get; set; }
+
+    /// <summary>The line settings this flight started with, for all its trips.</summary>
+    public LineSettings Settings { get; } = LineSettings.Current;
 
     /// <summary>The player pressed Dock.</summary>
     public bool Recalled { get; set; }
@@ -56,40 +102,167 @@ internal sealed class FlightContext
 
     public ShipScan Scan { get; set; }
 
-    /// <summary>Forgets the last trip. The miner is docked.</summary>
+    /// <summary>Set by the first drilling of a deposit and kept for the next trips to it; null before that.</summary>
+    public SavePoint SavePoint { get; private set; }
+
+    /// <summary>The lines of this deposit; there when <see cref="SavePoint"/> is.</summary>
+    public LineBook Lines { get; private set; }
+
+    /// <summary>Whether another line may be tried once the current one is used up.</summary>
+    public bool CanAddLine => MiningScenario.NewLines && Lines is { CanAdd: true };
+
+    /// <summary>
+    /// A line beside the first one becomes the drill line: its start is where the next trips drill from, and a new
+    /// drilling begins on it.
+    /// </summary>
+    public void UseLine(LineCandidate candidate)
+    {
+        DrillRun old = Drill;
+        SavePoint = candidate.Point;
+        Lines.Begin(candidate.Place);
+        Line = SavePoint.Line;
+        RockAhead = null;
+        Drill = NewRun(SavePoint, old.Drills, old.Bodies);
+    }
+
+    private DrillRun NewRun(SavePoint point, DrillSwitch drills, VoxelBodies bodies) =>
+        new(this, point.Plan, new WorldTransform(point.Start.Position, point.Start.Orientation), drills, bodies)
+        {
+            SideShift = point.Side
+        };
+
+    /// <summary>
+    /// Sideways moves onto a line, drills off. Rock may be close beside the ship: it is ignored, as in drilling; grids
+    /// still end the flight.
+    /// </summary>
+    /// <param name="across">The way still to go to the line, in world axes.</param>
+    public SideLineUp OntoLine(Func<Vector3> across, Quaternion heading, string label) =>
+        new(this, Plan.Nose, across,
+            (axis, direction, distance) => new StraightLeg(Tag, Input, new ObstacleCheck(Session, Grid, new[] { Grid }),
+                axis, direction, MiningScenario.LineUp(distance), rockStandOff: null, inRock: true, heading: heading),
+            label);
+
+    /// <summary>The empty weight is taken while the cargo is still, before the drills start.</summary>
+    private void HoldEmptyWeight()
+    {
+        ShipCargo cargo = Ship.Of(Miner).Cargo;
+        if (cargo.HoldEmptyWeight())
+            FlightLog.Info($"{Tag} CARGO empty weight held for this trip: {cargo.HeldEmptyWeight:0} kg");
+    }
+
+    public void KeepSavePoint(DrillRun run)
+    {
+        SavePoint = new SavePoint(run.Plan, new Pose(run.Start.Position, run.Start.Orientation), Line, Target.Position);
+        Lines = new LineBook(SavePoint);
+        HoldEmptyWeight();
+        if (MiningScenario.NewLines) LineSearch.LogFirstCount(this, run);
+        FlightLog.Info($"{Tag} SAVEPOINT set: position=({run.Start.Position.X:0.000}, {run.Start.Position.Y:0.000}, " +
+                       $"{run.Start.Position.Z:0.000}) orientation={run.Start.Orientation} length={run.Plan.Length:0.00}");
+    }
+
+    /// <summary>From where the miner is to the first save point.</summary>
+    public Vector3 WayToSavePoint() => WorldMath.Offset(ShipAccess.ShipTransform(Grid).Position, SavePoint.Gate);
+
+    /// <summary>The drilling of a later trip: the plan and the line of a save point, from where it is.</summary>
+    public void BeginDrillAtSavePoint(SavePoint point)
+    {
+        Line = point.Line;
+        VoxelBodies bodies = new(Session, Grid);
+        bodies.Scan(VoxelBodies.Rays);
+        Drill = NewRun(point, new DrillSwitch(Tag, Miner), bodies);
+        HoldEmptyWeight();
+        CargoLoad load = ShipAccess.ReadCargoLoad(Miner);
+        FlightLog.Info($"{Tag} CARGO before drilling: {load.CargoMass:0} kg, max {load.MaxMass?.ToString("0") ?? "unknown"} kg");
+        OreLeft.Log(this, Drill, "at drill start");
+    }
+
+    /// <summary>Forgets the last trip; the save point stays while the deposit is the same. The miner is docked.</summary>
     public void StartTrip(FlightPlan plan, OreTarget target)
     {
-        Plan = plan;
+        if ((plan.ShipPoint - Plan.ShipPoint).Length() > MiningScenario.LineUpTolerance)
+            FlightLog.Info($"{Tag} SHIPPOINT the drills or the ship box changed, now {plan.ShipPoint}: the point of the " +
+                           "first trip is kept, the save point is measured at it");
+        Plan = plan with { ShipPoint = Plan.ShipPoint };
         Target = target;
         Trip++;
         (Line, RockAhead, Drill, CargoFull, Home) = (Vector3.Zero, null, null, false, null);
+        Ship.Of(Miner).Cargo.ReleaseEmptyWeight();
+        if (SavePoint != null && !SavePoint.Serves(target.Position))
+        {
+            FlightLog.Info($"{Tag} SAVEPOINT dropped: the marker is {(target.Position - SavePoint.Marker).Length():0.0} m " +
+                           "from the one it was set for");
+            (SavePoint, Lines) = (null, null);
+        }
         FlightLog.Info($"{Tag} TRIP {Trip} ore={target.Ore} source='{target.Source}' " +
                        $"marker=({target.Position.X:0.0}, {target.Position.Y:0.0}, {target.Position.Z:0.0}) " +
                        $"distance={Vector3D.Distance(ShipAccess.BoxCentre(Grid), target.Position):0.0} m");
     }
 
+    /// <summary>The flight as it is now, for the save file; <see cref="Home"/> must be set.</summary>
+    public SavedFlight Capture(FlightState state, string why) => new()
+    {
+        MinerTag = Tag,
+        MinerName = Miner.Name,
+        MotherName = Plan.Mother.Name,
+        SavedAt = DateTime.Now,
+        Why = why,
+        State = state,
+        CargoFull = CargoFull,
+        Trip = Trip,
+        DoneReason = DoneReason,
+        Ship = SavedPose.From(GridPoseOf(Grid)),
+        Dock = SavedDock.From(Home, Plan.AxisName, Plan.Nose, Plan.NoseName, Plan.ShipPoint),
+        Target = new SavedTarget(Target.Ore, Target.Name.Label, SavedVector.From(Target.Position),
+            SavedVector.From(Target.BoxSize), Target.Source, Target.FromMother),
+        Drill = Drill?.Capture()
+    };
+
+    /// <summary>
+    /// A saved flight, to bring the miner home: it counts as called home, so it ends in the dock. The dock moves are
+    /// logged from now on, not from the start of the trip.
+    /// </summary>
+    public void Restore(SavedFlight saved)
+    {
+        Trip = saved.Trip;
+        Recalled = true;
+        CargoFull = saved.CargoFull;
+        DoneReason = saved.DoneReason;
+        Home = saved.Dock.ToDockPose();
+        dockedAtStart = Home.Place(MotherPose);
+        if (saved.Drill is not { } drill) return;
+        Line = drill.Line.ToVector3();
+        RockAhead = drill.RockAhead;
+        VoxelBodies bodies = new(Session, Grid); // asteroid bodies are found anew in the loaded world
+        bodies.Scan(VoxelBodies.Rays);
+        Pose start = drill.Start.ToPose();
+        Drill = new DrillRun(this, new DrillPlan(drill.BoxNear, drill.BoxFar, drill.CollectReach, drill.Length),
+            new WorldTransform(start.Position, start.Orientation), new DrillSwitch(Tag, Miner), bodies);
+        Drill.Restore(drill);
+        FlightLog.Info($"{Tag} RESUME drilling restored: depth={Drill.Depth:0.000} of {Drill.Plan.Length:0.0}, " +
+                       $"{Drill.DescribeDrift()}; asteroid bodies found: {bodies.Found.Count}");
+    }
+
     private DockedPlace dockedAtStart;
 
-    private Pose MotherPose => PoseOf(Plan.Mother.Grid);
+    private Pose MotherPose => GridPoseOf(Plan.Mother.Grid);
 
-    public static Pose PoseOf(CubeGridComponent grid)
+    public static Pose GridPoseOf(CubeGridComponent grid)
     {
-        var transform = ShipAccess.Transform(grid);
+        WorldTransform transform = ShipAccess.GridTransform(grid);
         return new Pose(transform.Position, transform.Orientation);
     }
 
     public void RememberHome()
     {
-        var data = Grid.Entity.Data;
-        var centre = data.Has<BoundingBoxData>() ? data.Get<BoundingBoxData>().BoundingBox.Center : Vector3.Zero;
-        Home = DockPose.Capture(MotherPose, PoseOf(Grid), PivotNow(), Plan.Axis, centre);
+        Home = DockPose.Capture(MotherPose, GridPoseOf(Grid).At(Plan.ShipPoint), PivotNow(), Plan.Axis,
+            ShipAccess.BoxCentreInGrid(Grid) - Plan.ShipPoint);
         dockedAtStart = Home.Place(MotherPose);
     }
 
     /// <summary>For the log: how far the dock has moved and turned with the mother ship since the trip started.</summary>
     public string DescribeHomeMove()
     {
-        var place = HomePlace();
+        DockedPlace place = HomePlace();
         return $"dock moved {(place.Pivot - dockedAtStart.Pivot).Length():0.00} m and turned " +
                $"{ShipAccess.AngleDegrees(place.Orientation, dockedAtStart.Orientation):0.00} deg since the start";
     }
@@ -110,12 +283,26 @@ internal sealed class FlightContext
 
     public string DescribeDocking()
     {
-        var place = HomePlace();
-        var pivot = PivotNow();
+        DockedPlace place = HomePlace();
+        Vector3D pivot = PivotNow();
         return $"connector {(pivot - place.Pivot).Length():0.000} m from its docked point " +
                $"({DockPose.Across(pivot, place).Length():0.000} m across), turned " +
-               $"{ShipAccess.AngleDegrees(ShipAccess.Transform(Grid).Orientation, place.Orientation):0.00} deg from the docked rotation, " +
+               $"{ShipAccess.AngleDegrees(ShipAccess.GridTransform(Grid).Orientation, place.Orientation):0.00} deg from the docked rotation, " +
                $"speed={ShipAccess.Velocity(Grid).Length():0.000}, parkingBrake={Grid.HasActiveParkingBrake}{DescribeMagnet()}";
+    }
+
+    /// <summary>Log only: the docking values and what is joined to the miner, to find what holds a ship.</summary>
+    public void LogHolds(string when)
+    {
+        FlightLog.Info($"{Tag} {when}. {DescribeDocking()}");
+        try
+        {
+            foreach (string line in ShipHolds.Describe(Session, Grid)) FlightLog.Info($"{Tag} {when} JOINTS {line}");
+        }
+        catch (Exception e)
+        {
+            FlightLog.Warn($"{Tag} {when} JOINTS not readable: {e.Message}");
+        }
     }
 
     private MechanicalBlockCounterpartAlignmentComponent Alignment =>

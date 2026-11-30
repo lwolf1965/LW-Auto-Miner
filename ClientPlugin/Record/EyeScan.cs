@@ -44,14 +44,14 @@ internal sealed class EyeScan
     public string Step(Session session, GridInfo miner, Action<byte> sawMaterial)
     {
         materials ??= Singleton<DefinitionManager>.Instance.GetPostProcessor<VoxelMaterialDefinitionPostProcessor>();
-        var physics = session.SessionComponents.Single<IPhysics>();
-        var origin = ShipAccess.BoxCentre(miner.Grid);
-        var orientation = ShipAccess.Transform(miner.Grid).Orientation;
-        var line = new StringBuilder();
+        IPhysics physics = session.SessionComponents.Single<IPhysics>();
+        Vector3D origin = ShipAccess.BoxCentre(miner.Grid);
+        Quaternion orientation = ShipAccess.GridTransform(miner.Grid).Orientation;
+        StringBuilder line = new();
         line.Append(next).Append(':');
-        for (var i = 0; i < RaysPerStep; i++)
+        for (int i = 0; i < RaysPerStep; i++)
         {
-            var direction = Vector3.Transform(RayDirections.Get(next, Rays), orientation);
+            Vector3 direction = Vector3.Transform(RayDirections.Get(next, Rays), orientation);
             line.Append(' ').Append(Cast(session, physics, miner.Grid, origin, direction * (float)Range, sawMaterial));
             next = (next + 1) % Rays;
         }
@@ -61,48 +61,37 @@ internal sealed class EyeScan
     private string Cast(Session session, IPhysics physics, CubeGridComponent miner, Vector3D from, Vector3 path,
         Action<byte> sawMaterial)
     {
-        var hits = new Buffer<SweepQueryHit>();
-        var skip = new Buffer<DEntity>();
-        try
+        using RayHits cast = RayHits.Ray(physics, miner.Entity, from, path);
+        double nearest = double.MaxValue;
+        string result = "-";
+        foreach (SweepQueryHit hit in cast.All)
         {
-            skip.Add(miner.Entity.DEntity);
-            var args = new RayCastArgs { Position = from, Direction = path, IgnoredEntities = skip };
-            physics.CastRay(hits, in args, default);
-            ReadOnlySpan<SweepQueryHit> found = hits.Data;
-            var nearest = double.MaxValue;
-            var result = "-";
-            foreach (var hit in found)
-            {
-                if (hit.Fraction < 0) continue;
-                var entity = Entity.TryGetFromDataEntity((session.Scene, hit.Body));
-                var rock = entity != null && RockRay.IsRock(entity);
-                if (rock)
-                {
-                    // Every body along the ray is remembered, not only the nearest, so that none is left out of the map.
-                    var storage = VoxelAccess.Storage(entity);
-                    if (storage != null) Storages.Add(storage);
-                }
-                if (hit.Fraction >= nearest) continue;
-                nearest = hit.Fraction;
-                var distance = (hit.Fraction * Range).ToString("0.0", CultureInfo.InvariantCulture);
-                if (rock)
-                {
-                    if (materials.TryGetMaterialFromQueryHit(in hit, out _))
-                    {
-                        var index = (byte)hit.ColliderUserData;
-                        sawMaterial(index);
-                        result = distance + ":" + index.ToString(CultureInfo.InvariantCulture);
-                    }
-                    else result = distance + ":?";
-                }
-                else result = (entity?.TryGet<CubeGridComponent>() != null ? "G" : "O") + distance;
-            }
-            return result;
+            if (hit.Fraction < 0) continue;
+            Entity entity = RayHits.EntityOf(session, hit.Body);
+            bool rock = RockRay.IsRock(entity);
+            if (rock) Remember(entity);
+            if (hit.Fraction >= nearest) continue;
+            nearest = hit.Fraction;
+            string distance = (hit.Fraction * Range).ToString("0.0", CultureInfo.InvariantCulture);
+            if (rock) result = distance + ":" + Material(hit, sawMaterial);
+            else result = (entity?.TryGet<CubeGridComponent>() != null ? "G" : "O") + distance;
         }
-        finally
-        {
-            skip.Dispose();
-            hits.Dispose();
-        }
+        return result;
+    }
+
+    /// <summary>Every body along a ray is kept, not only the nearest, so that none is left out of the map.</summary>
+    private void Remember(Entity entity)
+    {
+        VoxelStorageComponentBase storage = VoxelAccess.Storage(entity);
+        if (storage != null) Storages.Add(storage);
+    }
+
+    /// <summary>The material number at a hit on rock; "?" when the game cannot tell.</summary>
+    private string Material(in SweepQueryHit hit, Action<byte> sawMaterial)
+    {
+        if (!materials.TryGetMaterialFromQueryHit(in hit, out _)) return "?";
+        byte index = (byte)hit.ColliderUserData;
+        sawMaterial(index);
+        return index.ToString(CultureInfo.InvariantCulture);
     }
 }

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using ClientPlugin.Probe;
@@ -36,14 +37,15 @@ internal sealed class DrillSwitch
     {
         Stop();
         mode = wanted; // set first, so that Stop also covers a failure half way
-        foreach (var (name, drill) in drills)
+        foreach ((string name, DrillComponent drill) in drills)
         {
-            var before = drill.CurrentAction;
+            DrillComponent.ToolAction before = drill.CurrentAction;
             Set(drill, wanted, enabled: true);
             FlightLog.Info($"{tag} DRILL on '{name}' {wanted}: before={before} now={drill.CurrentAction} soft={drill.IsSoftActivated}");
         }
-        var expected = wanted == DrillMode.Collect ? DrillComponent.ToolAction.Primary : DrillComponent.ToolAction.Secondary;
-        var started = drills.Count > 0 && drills.All(d => d.Drill.CurrentAction == expected);
+        DrillComponent.ToolAction expected =
+            wanted == DrillMode.Collect ? DrillComponent.ToolAction.Primary : DrillComponent.ToolAction.Secondary;
+        bool started = drills.Count > 0 && drills.All(d => d.Drill.CurrentAction == expected);
         if (!started) FlightLog.Error($"{tag} DRILL drills did not all start {wanted}: {Describe()}");
         return started;
     }
@@ -52,7 +54,7 @@ internal sealed class DrillSwitch
 
     public void Hold()
     {
-        var running = mode;
+        DrillMode? running = mode;
         Stop();
         held = running;
     }
@@ -69,14 +71,14 @@ internal sealed class DrillSwitch
     {
         if (mode is not { } running) return;
         mode = null;
-        foreach (var (name, drill) in drills)
+        foreach ((string name, DrillComponent drill) in drills)
         {
             try
             {
                 Set(drill, running, enabled: false);
                 FlightLog.Info($"{tag} DRILL off '{name}': now={drill.CurrentAction}");
             }
-            catch (System.Exception e)
+            catch (Exception e)
             {
                 FlightLog.Error($"{tag} COULD NOT SWITCH OFF DRILL '{name}': {e}");
             }

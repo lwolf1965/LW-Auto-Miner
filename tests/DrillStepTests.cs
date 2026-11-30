@@ -23,7 +23,7 @@ public static class DrillStepTests
 
     public static void PlanEndsWithTheCollectCutAtTheFarSide()
     {
-        Assert.True(DrillPlan.TryMake(54, 71, 5, out var plan));
+        Assert.True(DrillPlan.TryMake(54, 71, 5, out DrillPlan plan));
         Assert.Near(66, plan.Length, "far side minus collect reach");
         Assert.True(DrillPlan.TryMake(-4, 9, 5, out plan), "already inside the box");
         Assert.Near(4, plan.Length, "to the far side");
@@ -39,13 +39,14 @@ public static class DrillStepTests
 
     public static void LineThroughABox()
     {
-        var size = new Vector3D(10, 20, 30);
-        Assert.True(DrillPlan.TryCrossBox(Vector3D.Zero, new Vector3D(1, 0, 0), new Vector3D(50, 0, 0), size, out var near, out var far));
+        Vector3D size = new(10, 20, 30);
+        Assert.True(DrillPlan.TryCrossBox(Vector3D.Zero, new Vector3D(1, 0, 0), new Vector3D(50, 0, 0),
+            size, out double near, out double far));
         Assert.Near(45, near, "near");
         Assert.Near(55, far, "far");
         Assert.True(DrillPlan.TryCrossBox(Vector3D.Zero, new Vector3D(-1, 0, 0), new Vector3D(-50, 2, 3), size, out near, out far));
         Assert.Near(45, near, "other way");
-        var slant = new Vector3D(0.6, 0.8, 0);
+        Vector3D slant = new(0.6, 0.8, 0);
         Assert.True(DrillPlan.TryCrossBox(Vector3D.Zero, slant, slant * 60, size, out near, out far));
         Assert.Near(60 - 5 / 0.6, near, "slanted near: x side first");
         Assert.Near(60 + 5 / 0.6, far, "slanted far");
@@ -58,15 +59,15 @@ public static class DrillStepTests
     /// <summary>Checks that applying the turn gets the ship closer. Roll is part of it.</summary>
     public static void AlignTurnGoesTheRightWayWithRoll()
     {
-        var wanted = Quaternion.CreateFromAxisAngle(Vector3.Normalize(new Vector3(1, 2, 3)), 0.7f);
-        foreach (var axis in new[] { new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1) })
+        Quaternion wanted = Quaternion.CreateFromAxisAngle(Vector3.Normalize(new Vector3(1, 2, 3)), 0.7f);
+        foreach (Vector3 axis in new[] { new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1) })
         {
-            var off = Quaternion.CreateFromAxisAngle(axis, 0.05f);
+            Quaternion off = Quaternion.CreateFromAxisAngle(axis, 0.05f);
             // Built from vectors, so that no rule about the order of quaternion products is needed.
-            var current = Turned(wanted, off);
-            var (turn, radians) = Attitude.Error(current, wanted);
+            Quaternion current = Turned(wanted, off);
+            (Vector3 turn, double radians) = Attitude.Error(current, wanted);
             Assert.True(Math.Abs(radians - 0.05) < 0.001, $"angle {radians}");
-            var after = Turned(current, Quaternion.CreateFromAxisAngle(turn, (float)radians));
+            Quaternion after = Turned(current, Quaternion.CreateFromAxisAngle(turn, (float)radians));
             Assert.True(Attitude.Error(after, wanted).Radians < 0.001, "closed");
         }
         Assert.True(Attitude.Error(wanted, wanted).Radians < 0.001, "already there");
@@ -75,9 +76,9 @@ public static class DrillStepTests
     /// <summary>The orientation after turning <paramref name="start"/> by a turn given in world axes.</summary>
     private static Quaternion Turned(Quaternion start, Quaternion turn)
     {
-        var a = start * turn;
-        var b = turn * start;
-        var wanted = Vector3.Transform(Vector3.Transform(new Vector3(0.3f, 0.5f, 0.8f), start), turn);
+        Quaternion a = start * turn;
+        Quaternion b = turn * start;
+        Vector3 wanted = Vector3.Transform(Vector3.Transform(new Vector3(0.3f, 0.5f, 0.8f), start), turn);
         return Vector3.Distance(Vector3.Transform(new Vector3(0.3f, 0.5f, 0.8f), a), wanted) < 0.001f ? a : b;
     }
 
@@ -100,8 +101,8 @@ public static class DrillStepTests
 
     public static void NoProgressAfterThreeSecondsAtAStand()
     {
-        var watch = new ProgressWatch(0.1, 3);
-        for (var i = 0; i < 29; i++) Assert.False(watch.Stalled(0.05, 0.1), "step " + i);
+        ProgressWatch watch = new(0.1, 3);
+        for (int i = 0; i < 29; i++) Assert.False(watch.Stalled(0.05, 0.1), "step " + i);
         Assert.False(watch.Stalled(0.05, 0.05));
         Assert.True(watch.Stalled(0.05, 0.1), "over 3 s");
         Assert.Equal(0.05, watch.Furthest);
@@ -109,16 +110,16 @@ public static class DrillStepTests
 
     public static void SlowButSteadyIsProgress()
     {
-        var watch = new ProgressWatch(0.1, 3);
-        for (var i = 1; i <= 600; i++) Assert.False(watch.Stalled(i * 0.005, 0.1), "0.05 m/s, step " + i);
+        ProgressWatch watch = new(0.1, 3);
+        for (int i = 1; i <= 600; i++) Assert.False(watch.Stalled(i * 0.005, 0.1), "0.05 m/s, step " + i);
     }
 
     public static void MovingBackAndForthIsNotProgress()
     {
-        var watch = new ProgressWatch(0.1, 3);
+        ProgressWatch watch = new(0.1, 3);
         watch.Stalled(1.0, 0.1);
-        var stalled = false;
-        for (var i = 0; i < 31; i++) stalled |= watch.Stalled(i % 2 == 0 ? 0.8 : 1.05, 0.1);
+        bool stalled = false;
+        for (int i = 0; i < 31; i++) stalled |= watch.Stalled(i % 2 == 0 ? 0.8 : 1.05, 0.1);
         Assert.True(stalled);
         Assert.Equal(1.05, watch.Furthest);
     }

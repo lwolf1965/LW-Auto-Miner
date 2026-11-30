@@ -10,8 +10,8 @@ internal static class ReturnRules
     /// <summary>The drill line shift after a further sideways move, never longer than <paramref name="limit"/>.</summary>
     public static Vector3 Shifted(Vector3 shift, Vector3 moved, double limit)
     {
-        var next = shift + moved;
-        var length = next.Length();
+        Vector3 next = shift + moved;
+        float length = next.Length();
         return length > limit ? next * (float)(limit / length) : next;
     }
 }

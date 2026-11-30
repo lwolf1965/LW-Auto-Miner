@@ -32,8 +32,8 @@ internal sealed class DockState : IFlightState
 
     public StateOutcome Enter()
     {
-        var way = (Vector3)(context.HomePlace().Pivot - context.PivotNow());
-        var length = way.Length();
+        Vector3 way = WorldMath.Offset(context.PivotNow(), context.HomePlace().Pivot);
+        float length = way.Length();
         FlightLog.Info($"{context.Tag} DOCK final stretch {length:0.000} m. {context.DescribeDocking()}");
         if (length <= FlightLimits.ArriveDistance) return BeginCapture();
         leg = new StraightLeg(context.Tag, context.Input, context.DockCheck(), -context.Plan.Axis, way / length,
@@ -47,7 +47,7 @@ internal sealed class DockState : IFlightState
         if (context.DockedOnMother) return Connected();
         if (capturing) return Capture(dt);
 
-        var left = leg.Length - leg.Along;
+        double left = leg.Length - leg.Along;
         if (left <= MiningScenario.ConnectTryDistance) context.Plan.Connector.RequestConnect();
         if (!leg.Braking && progress.Stalled(leg.Along, dt))
         {
@@ -55,7 +55,7 @@ internal sealed class DockState : IFlightState
                 return StateOutcome.Fail(StopReason.DockingFailed);
             leg.EndHere($"no progress for {FlightLimits.NoProgressSeconds:0} s, {left:0.000} m before the dock point");
         }
-        var step = leg.Tick(dt, context.MotherSpeed);
+        StepState step = leg.Tick(dt, context.MotherSpeed);
         return step.Arrived ? BeginCapture() : StateOutcome.From(step);
     }
 
@@ -74,7 +74,7 @@ internal sealed class DockState : IFlightState
         if (!magnet && captureSeconds >= MiningScenario.MagnetAfter)
         {
             magnet = true;
-            var started = context.Magnet(true);
+            bool started = context.Magnet(true);
             FlightLog.Info($"{context.Tag} DOCK asking the game's connector pull: {(started ? "asked" : "the connector has none")}. " +
                            context.DescribeDocking());
         }

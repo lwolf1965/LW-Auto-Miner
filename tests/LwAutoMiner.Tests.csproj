@@ -20,6 +20,18 @@
     <Compile Include="../ClientPlugin/Flight/ClearanceRules.cs" Link="Plugin/ClearanceRules.cs" />
     <Compile Include="../ClientPlugin/Flight/ReturnRules.cs" Link="Plugin/ReturnRules.cs" />
     <Compile Include="../ClientPlugin/Flight/WayHomeWatch.cs" Link="Plugin/WayHomeWatch.cs" />
+    <Compile Include="../ClientPlugin/Flight/MotherMotion.cs" Link="Plugin/MotherMotion.cs" />
+    <Compile Include="../ClientPlugin/Flight/CollectSweep.cs" Link="Plugin/CollectSweep.cs" />
+    <Compile Include="../ClientPlugin/Flight/LineOreRule.cs" Link="Plugin/LineOreRule.cs" />
+    <Compile Include="../ClientPlugin/Flight/ParallelLine.cs" Link="Plugin/ParallelLine.cs" />
+    <Compile Include="../ClientPlugin/Flight/ShipPoint.cs" Link="Plugin/ShipPoint.cs" />
+    <Compile Include="../ClientPlugin/Flight/LineBook.cs" Link="Plugin/LineBook.cs" />
+    <Compile Include="../ClientPlugin/Flight/ResumePoint.cs" Link="Plugin/ResumePoint.cs" />
+    <Compile Include="../ClientPlugin/Flight/LineArray.cs" Link="Plugin/LineArray.cs" />
+    <Compile Include="../ClientPlugin/Flight/LineRoute.cs" Link="Plugin/LineRoute.cs" />
+    <Compile Include="../ClientPlugin/Flight/SweptBox.cs" Link="Plugin/SweptBox.cs" />
+    <Compile Include="../ClientPlugin/Flight/ThrustMath.cs" Link="Plugin/ThrustMath.cs" />
+    <Compile Include="../ClientPlugin/Flight/ShipModel/ShipCargo.cs" Link="Plugin/ShipCargo.cs" />
     <Compile Include="../ClientPlugin/Flight/TestRestartRule.cs" Link="Plugin/TestRestartRule.cs" />
     <Compile Include="../ClientPlugin/Flight/ScanRules.cs" Link="Plugin/ScanRules.cs" />
     <Compile Include="../ClientPlugin/Flight/OreSweep.cs" Link="Plugin/OreSweep.cs" />
@@ -34,12 +46,28 @@
     <Compile Include="../ClientPlugin/Flight/LoadLimits.cs" Link="Plugin/LoadLimits.cs" />
     <Compile Include="../ClientPlugin/Flight/MiningScenario.cs" Link="Plugin/MiningScenario.cs" />
     <Compile Include="../ClientPlugin/Flight/OreNames.cs" Link="Plugin/OreNames.cs" />
+    <Compile Include="../ClientPlugin/Flight/Traffic.cs" Link="Plugin/Traffic.cs" />
+    <Compile Include="../ClientPlugin/Flight/NotMovingRule.cs" Link="Plugin/NotMovingRule.cs" />
+    <Compile Include="../ClientPlugin/Flight/OrePoints.cs" Link="Plugin/OrePoints.cs" />
+    <Compile Include="../ClientPlugin/Flight/OreCountQueue.cs" Link="Plugin/OreCountQueue.cs" />
+    <Compile Include="../ClientPlugin/Flight/OreAmount.cs" Link="Plugin/OreAmount.cs" />
+    <Compile Include="../ClientPlugin/Flight/MinerFacts.cs" Link="Plugin/MinerFacts.cs" />
+    <Compile Include="../ClientPlugin/Flight/ThrustRules.cs" Link="Plugin/ThrustRules.cs" />
+    <Compile Include="../ClientPlugin/Flight/MinerSheet.cs" Link="Plugin/MinerSheet.cs" />
     <Compile Include="../ClientPlugin/Flight/ProgressWatch.cs" Link="Plugin/ProgressWatch.cs" />
     <Compile Include="../ClientPlugin/Flight/ShipAxes.cs" Link="Plugin/ShipAxes.cs" />
     <Compile Include="../ClientPlugin/Flight/StepState.cs" Link="Plugin/StepState.cs" />
     <Compile Include="../ClientPlugin/Flight/StatusLight.cs" Link="Plugin/StatusLight.cs" />
+    <Compile Include="../ClientPlugin/Flight/PilotWatch.cs" Link="Plugin/PilotWatch.cs" />
     <Compile Include="../ClientPlugin/Flight/GapRules.cs" Link="Plugin/GapRules.cs" />
+    <Compile Include="../ClientPlugin/Flight/ReachRules.cs" Link="Plugin/ReachRules.cs" />
+    <Compile Include="../ClientPlugin/Flight/PowerTally.cs" Link="Plugin/PowerTally.cs" />
     <Compile Include="../ClientPlugin/Flight/DockPose.cs" Link="Plugin/DockPose.cs" />
+    <Compile Include="../ClientPlugin/Flight/WorldMath.cs" Link="Plugin/WorldMath.cs" />
+    <Compile Include="../ClientPlugin/Record/CellBox.cs" Link="Plugin/CellBox.cs" />
+    <Compile Include="../ClientPlugin/Flight/SavePoint.cs" Link="Plugin/SavePoint.cs" />
+    <Compile Include="../ClientPlugin/Flight/FlightSave.cs" Link="Plugin/FlightSave.cs" />
+    <Compile Include="../ClientPlugin/Flight/ResumeRules.cs" Link="Plugin/ResumeRules.cs" />
     <Compile Include="../ClientPlugin/Flight/MinedRules.cs" Link="Plugin/MinedRules.cs" />
     <Compile Include="../ClientPlugin/Ui/OreChoice.cs" Link="Plugin/OreChoice.cs" />
     <Compile Include="../ClientPlugin/Record/RecordMath.cs" Link="Plugin/RecordMath.cs" />
@@ -47,6 +75,10 @@
     <Compile Include="../ClientPlugin/Record/RunLength.cs" Link="Plugin/RunLength.cs" />
     <Compile Include="../ClientPlugin/Record/RecordCheck.cs" Link="Plugin/RecordCheck.cs" />
     <Compile Include="../ClientPlugin/KeySettings.cs" Link="Plugin/KeySettings.cs" />
+    <Compile Include="../ClientPlugin/Settings/KeyNames.cs" Link="Plugin/KeyNames.cs" />
+    <Compile Include="../ClientPlugin/Flight/LineSettings.cs" Link="Plugin/LineSettings.cs" />
+    <Compile Include="../ClientPlugin/Settings/Binding.cs" Link="Plugin/Binding.cs" />
+    <Compile Include="../ClientPlugin/Config.cs" Link="Plugin/Config.cs" />
     <Compile Include="../ClientPlugin/Probe/NameTags.cs" Link="Plugin/NameTags.cs" />
   </ItemGroup>
 

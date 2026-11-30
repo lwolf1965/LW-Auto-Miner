@@ -1,3 +1,4 @@
+using ClientPlugin.Probe;
 using System;
 using System.Collections.Generic;
 using ClientPlugin.Flight;
@@ -22,6 +23,19 @@ internal sealed class VoxelBlock
     public int[] Codes;
 
     public static int Code(byte content, byte material) => content > SolidAbove ? material + 1 : 0;
+
+    /// <summary>The cells that are not empty: their code and their place, in cells.</summary>
+    public IEnumerable<(int Code, Vector3D Cell)> Solid()
+    {
+        int index = 0;
+        for (int z = 0; z < Size.Z; z++)
+        for (int y = 0; y < Size.Y; y++)
+        for (int x = 0; x < Size.X; x++)
+        {
+            int code = Codes[index++];
+            if (code != 0) yield return (code, new Vector3D(Min.X + x, Min.Y + y, Min.Z + z));
+        }
+    }
 }
 
 internal static class VoxelAccess
@@ -31,24 +45,19 @@ internal static class VoxelAccess
     private static VoxelMaterialDefinitionPostProcessor Materials =>
         materials ??= Singleton<DefinitionManager>.Instance.GetPostProcessor<VoxelMaterialDefinitionPostProcessor>();
 
-    /// <summary>Looks through the component list: asking an entity for a component by a base type found nothing before.</summary>
-    public static VoxelStorageComponentBase Storage(Entity entity)
-    {
-        foreach (var component in entity.Components)
-        {
-            if (component is VoxelStorageComponentBase storage) return storage;
-        }
-        return null;
-    }
+    public static VoxelStorageComponentBase Storage(Entity entity) => entity.FirstPart<VoxelStorageComponentBase>();
 
     /// <summary>False once the asteroid is unloaded.</summary>
     public static bool IsOpen(VoxelStorageComponentBase storage) =>
         storage.Storage is { Closed: false, MarkedForClose: false };
 
     public static string MaterialName(byte index) =>
-        Materials.TryGetMaterialByIndex(index, out var definition)
+        Materials.TryGetMaterialByIndex(index, out VoxelMaterialDefinition definition)
             ? OreNames.Short(definition.ToString()) ?? "?"
             : "unknown";
+
+    /// <summary>The material of a solid cell's code.</summary>
+    public static string MaterialOfCode(int code) => MaterialName((byte)(code - 1));
 
     /// <summary>The place of a world point in the storage, in full-detail cells (not rounded).</summary>
     public static Vector3D ToCells(VoxelStorageComponentBase storage, Vector3D world) =>
@@ -58,25 +67,25 @@ internal static class VoxelAccess
     public static VoxelBlock Read(VoxelStorageComponentBase storage, int lod, Vector3I min, Vector3I max)
     {
         if (!IsOpen(storage)) return null;
-        var full = storage.Storage.Size;
-        var low = new Vector3I(Math.Max(min.X, 0), Math.Max(min.Y, 0), Math.Max(min.Z, 0));
-        var high = new Vector3I(Math.Min(max.X, (full.X >> lod) - 1), Math.Min(max.Y, (full.Y >> lod) - 1),
+        Vector3I full = storage.Storage.Size;
+        Vector3I low = new(Math.Max(min.X, 0), Math.Max(min.Y, 0), Math.Max(min.Z, 0));
+        Vector3I high = new(Math.Min(max.X, (full.X >> lod) - 1), Math.Min(max.Y, (full.Y >> lod) - 1),
             Math.Min(max.Z, (full.Z >> lod) - 1));
         if (low.X > high.X || low.Y > high.Y || low.Z > high.Z) return null;
 
-        var size = new Vector3I(high.X - low.X + 1, high.Y - low.Y + 1, high.Z - low.Z + 1);
-        var data = new StorageData(size, StorageDataTypeFlags.ContentAndMaterial, sanitizeData: true, "LwAutoMiner");
+        Vector3I size = new(high.X - low.X + 1, high.Y - low.Y + 1, high.Z - low.Z + 1);
+        StorageData data = new(size, StorageDataTypeFlags.ContentAndMaterial, sanitizeData: true, "LwAutoMiner");
         try
         {
             storage.ReadRange(ref data, StorageDataTypeFlags.ContentAndMaterial, lod, low, high);
-            var codes = new int[size.X * size.Y * size.Z];
-            var next = 0;
-            for (var z = 0; z < size.Z; z++)
-            for (var y = 0; y < size.Y; y++)
-            for (var x = 0; x < size.X; x++)
+            int[] codes = new int[size.X * size.Y * size.Z];
+            int next = 0;
+            for (int z = 0; z < size.Z; z++)
+            for (int y = 0; y < size.Y; y++)
+            for (int x = 0; x < size.X; x++)
             {
-                var cell = new Vector3I(x, y, z);
-                var index = data.ComputeLinear(in cell);
+                Vector3I cell = new(x, y, z);
+                int index = data.ComputeLinear(in cell);
                 codes[next++] = VoxelBlock.Code(data.Content(index), data.Material(index));
             }
             return new VoxelBlock { Min = low, Size = size, Codes = codes };
@@ -91,31 +100,22 @@ internal static class VoxelAccess
     public static SortedDictionary<string, int> CountInSphere(VoxelStorageComponentBase storage, int lod,
         Vector3D worldCentre, double radius)
     {
-        var cell = storage.VoxelSize * (1 << lod);
-        var centre = ToCells(storage, worldCentre) / (1 << lod);
-        var reach = radius / cell;
-        var min = new Vector3I((int)Math.Floor(centre.X - reach), (int)Math.Floor(centre.Y - reach), (int)Math.Floor(centre.Z - reach));
-        var max = new Vector3I((int)Math.Ceiling(centre.X + reach), (int)Math.Ceiling(centre.Y + reach), (int)Math.Ceiling(centre.Z + reach));
-        var named = new SortedDictionary<string, int>(StringComparer.Ordinal);
-        var block = Read(storage, lod, min, max);
+        VoxelView view = new(storage, lod);
+        Vector3D centre = view.ToCells(worldCentre);
+        double reach = radius / view.CellMetres;
+        SortedDictionary<string, int> named = new(StringComparer.Ordinal);
+        VoxelBlock block = view.Read(CellBox.Around(centre, centre, reach));
         if (block == null) return named;
 
-        var byCode = new int[byte.MaxValue + 2]; // names are looked up once per material, not once per cell
-
-        var next = 0;
-        for (var z = 0; z < block.Size.Z; z++)
-        for (var y = 0; y < block.Size.Y; y++)
-        for (var x = 0; x < block.Size.X; x++)
+        int[] byCode = new int[byte.MaxValue + 2]; // names are looked up once per material, not once per cell
+        foreach ((int code, Vector3D cell) in block.Solid())
         {
-            var code = block.Codes[next++];
-            if (code == 0) continue;
-            var offset = new Vector3D(block.Min.X + x, block.Min.Y + y, block.Min.Z + z) - centre;
-            if (offset.Length() <= reach) byCode[code]++;
+            if ((cell - centre).Length() <= reach) byCode[code]++;
         }
-        for (var code = 1; code < byCode.Length; code++)
+        for (int code = 1; code < byCode.Length; code++)
         {
             if (byCode[code] == 0) continue;
-            var name = MaterialName((byte)(code - 1));
+            string name = MaterialOfCode(code);
             named[name] = named.GetValueOrDefault(name) + byCode[code];
         }
         return named;

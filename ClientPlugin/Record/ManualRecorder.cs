@@ -46,9 +46,7 @@ internal static class ManualRecorder
         try
         {
             if (string.IsNullOrEmpty(folder)) return;
-            var scene = ProbeEngine.Host?.Scene?.UserObject as GameCoreScene;
-            var world = scene?.GameServer?.TryGet<WorldSessionComponent>();
-            if (world == null || !ReferenceEquals(world.OwnedSession, session)) return;
+            if (!ServerWorld.TryFind(session, out GameCoreScene scene, out WorldSessionComponent world)) return;
 
             if (session.IsUnloading)
             {
@@ -57,33 +55,26 @@ internal static class ManualRecorder
             }
             if (!updateLifetime) return;
 
-            if (current == null || !current.TryGetTarget(out var known) || !ReferenceEquals(known, session))
-            {
-                EndAll("world changed");
-                current = new WeakReference<Session>(session);
-                stopped = false;
-                lastStep = Stopwatch.GetTimestamp();
-                nextScan = lastStep + 10 * Stopwatch.Frequency; // let the world settle first
-            }
+            FollowWorld(session);
             if (stopped) return;
 
-            var now = Stopwatch.GetTimestamp();
-            var seconds = Math.Min(MaxStepSeconds, (now - lastStep) / (double)Stopwatch.Frequency);
+            long now = Stopwatch.GetTimestamp();
+            double seconds = Math.Min(MaxStepSeconds, TickTime.Seconds(now - lastStep));
             lastStep = now;
 
-            var client = scene.GameClient?.TryGet<WorldSessionComponent>();
+            WorldSessionComponent client = scene.GameClient?.TryGet<WorldSessionComponent>();
             if (client == null || world.Pause.IsPaused || client.Pause.IsPaused || world.IsSaving) return;
             if (!session.Scene.IsCurrentThreadDCS())
                 throw new InvalidOperationException("Session.Update ran outside the DCS thread");
 
             if (now >= nextScan)
             {
-                nextScan = now + (long)(ScanSeconds * Stopwatch.Frequency);
+                nextScan = now + TickTime.Ticks(ScanSeconds);
                 Rescan(session);
             }
             if (scan == null) return;
 
-            foreach (var miner in Miners.Values)
+            foreach (Miner miner in Miners.Values)
                 Step(session, miner, seconds);
         }
         catch (Exception e)
@@ -94,26 +85,37 @@ internal static class ManualRecorder
         }
     }
 
+    /// <summary>Another world than at the last update: the recordings end and the recorder starts again.</summary>
+    private static void FollowWorld(Session session)
+    {
+        if (current != null && current.TryGetTarget(out Session known) && ReferenceEquals(known, session)) return;
+        EndAll("world changed");
+        current = new WeakReference<Session>(session);
+        stopped = false;
+        lastStep = Stopwatch.GetTimestamp();
+        nextScan = lastStep + 10 * Stopwatch.Frequency; // let the world settle first
+    }
+
     private static void Rescan(Session session)
     {
         scan = ShipScan.Build(session);
-        var found = scan.Miners.ToDictionary(m => m.Grid);
-        foreach (var (grid, miner) in Miners.ToList())
+        Dictionary<CubeGridComponent, GridInfo> found = scan.Miners.ToDictionary(m => m.Grid);
+        foreach ((CubeGridComponent grid, Miner miner) in Miners.ToList())
         {
             if (found.ContainsKey(grid)) continue;
             End(miner, "the miner is no longer in the scan", readShip: false);
             Miners.Remove(grid);
         }
-        foreach (var (grid, info) in found)
+        foreach ((CubeGridComponent grid, GridInfo info) in found)
         {
-            if (!Miners.TryGetValue(grid, out var miner)) Miners.Add(grid, miner = new Miner());
+            if (!Miners.TryGetValue(grid, out Miner miner)) Miners.Add(grid, miner = new Miner());
             miner.Info = info;
         }
     }
 
     private static void Step(Session session, Miner miner, double seconds)
     {
-        var wanted = ShipAccess.HasPilot(miner.Info) || FlightControl.IsAtRock(miner.Info.Grid) ||
+        bool wanted = ShipAccess.HasPilot(miner.Info) || FlightControl.IsAtRock(miner.Info.Grid) ||
                      miner.Info.Blocks.Any(b => b.Entity.TryGet<DrillComponent>() is { CurrentAction: not DrillComponent.ToolAction.None });
         if (!miner.Window.Step(wanted, seconds))
         {
@@ -123,8 +125,8 @@ internal static class ManualRecorder
 
         if (miner.Recording == null)
         {
-            var tag = miner.Info.MinerTag.Trim('[', ']');
-            var name = $"LwAutoMiner-manual-{DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}-{tag}.log";
+            string tag = miner.Info.MinerTag.Trim('[', ']');
+            string name = $"LwAutoMiner-manual-{DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}-{tag}.log";
             miner.Recording = new MiningRecording(Path.Combine(folder, name), miner.Info);
             ProbeLog.Info($"RECORD started for {miner.Info.MinerTag}: {miner.Recording.FilePath}");
         }
@@ -133,7 +135,7 @@ internal static class ManualRecorder
 
     private static void End(Miner miner, string reason, bool readShip)
     {
-        var recording = miner.Recording;
+        MiningRecording recording = miner.Recording;
         if (recording == null) return;
         miner.Recording = null;
         ProbeLog.Info($"RECORD ended ({reason}): {recording.FilePath}");
@@ -150,7 +152,7 @@ internal static class ManualRecorder
     /// <summary>The ships are not read: the world may be going away.</summary>
     private static void EndAll(string reason)
     {
-        foreach (var miner in Miners.Values)
+        foreach (Miner miner in Miners.Values)
             End(miner, reason, readShip: false);
         Miners.Clear();
         scan = null;

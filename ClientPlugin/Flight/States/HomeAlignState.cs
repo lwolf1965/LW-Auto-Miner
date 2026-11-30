@@ -1,5 +1,9 @@
 namespace ClientPlugin.Flight;
 
+/// <summary>
+/// On the spot to the docked rotation. After the flight home the ship has it already and this only checks it; after a
+/// short way, or a Dock on the way out of the dock, the turn is done here.
+/// </summary>
 internal sealed class HomeAlignState : IFlightState
 {
     private readonly FlightContext context;

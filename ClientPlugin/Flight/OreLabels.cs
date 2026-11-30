@@ -16,7 +16,7 @@ internal static class OreLabels
     {
         try
         {
-            var name = Singleton<DefinitionManager>.Instance.GetPostProcessor<VoxelMaterialGameDefinitionPostProcessor>()
+            string name = Singleton<DefinitionManager>.Instance.GetPostProcessor<VoxelMaterialGameDefinitionPostProcessor>()
                 .Get(material).YieldType.DisplayName.EvaluateText();
             return string.IsNullOrWhiteSpace(name) ? key : name;
         }

@@ -31,24 +31,20 @@ internal sealed record OreReport(bool Known, IReadOnlyDictionary<string, int> Or
 /// </summary>
 internal static class OreAhead
 {
-    private const double CellMetres = 1;
-
     public static OreReport Look(GridInfo miner, IEnumerable<VoxelStorageComponentBase> bodies, Vector3D direction,
         double metres)
     {
-        var ores = new SortedDictionary<string, int>(StringComparer.Ordinal);
-        var known = false;
-        var open = bodies.Where(VoxelAccess.IsOpen).ToList();
-        foreach (var block in miner.Blocks)
+        SortedDictionary<string, int> ores = new(StringComparer.Ordinal);
+        bool known = false;
+        List<VoxelStorageComponentBase> open = bodies.Where(VoxelAccess.IsOpen).ToList();
+        foreach (DrillCut cut in DrillAccess.Cuts(miner, collect: false))
         {
-            var drill = block.Entity.TryGet<DrillComponent>();
-            if (drill == null) continue;
-            var (shape, transform) = DrillAccess.Cut(drill, false);
-            if (DrillAccess.Radius(shape) is not { } radius) return new OreReport(false, ores);
-            foreach (var body in open)
+            if (cut.Radius is not { } radius) return new OreReport(false, ores);
+            Vector3D from = cut.Transform.Position;
+            foreach (VoxelStorageComponentBase body in open)
             {
                 known = true;
-                Count(body, transform.Position, transform.Position + direction * metres, radius, ores);
+                Count(body, from, from + direction * metres, radius, ores);
             }
         }
         return new OreReport(known, ores);
@@ -57,29 +53,17 @@ internal static class OreAhead
     private static void Count(VoxelStorageComponentBase body, Vector3D from, Vector3D to, double radius,
         SortedDictionary<string, int> ores)
     {
-        var lod = VoxelMap.LodFor(body.VoxelSize);
-        var scale = 1 << lod;
-        var cell = body.VoxelSize * scale;
-        var a = VoxelAccess.ToCells(body, from) / scale;
-        var b = VoxelAccess.ToCells(body, to) / scale;
-        var reach = radius / cell;
-        var min = new Vector3I((int)Math.Floor(Math.Min(a.X, b.X) - reach), (int)Math.Floor(Math.Min(a.Y, b.Y) - reach),
-            (int)Math.Floor(Math.Min(a.Z, b.Z) - reach));
-        var max = new Vector3I((int)Math.Ceiling(Math.Max(a.X, b.X) + reach), (int)Math.Ceiling(Math.Max(a.Y, b.Y) + reach),
-            (int)Math.Ceiling(Math.Max(a.Z, b.Z) + reach));
-        var data = VoxelAccess.Read(body, lod, min, max);
+        VoxelView view = new(body);
+        Vector3D a = view.ToCells(from);
+        Vector3D b = view.ToCells(to);
+        double reach = radius / view.CellMetres;
+        VoxelBlock data = view.Read(CellBox.Around(a, b, reach));
         if (data == null) return;
 
-        var index = 0;
-        for (var z = 0; z < data.Size.Z; z++)
-        for (var y = 0; y < data.Size.Y; y++)
-        for (var x = 0; x < data.Size.X; x++)
+        foreach ((int code, Vector3D point) in data.Solid())
         {
-            var code = data.Codes[index++];
-            if (code == 0) continue;
-            var point = new Vector3D(data.Min.X + x, data.Min.Y + y, data.Min.Z + z);
             if (!OreSweep.Contains(point, a, b, reach)) continue;
-            var name = VoxelAccess.MaterialName((byte)(code - 1));
+            string name = VoxelAccess.MaterialOfCode(code);
             if (OreNames.IsOre(name)) ores[name] = ores.GetValueOrDefault(name) + 1;
         }
     }

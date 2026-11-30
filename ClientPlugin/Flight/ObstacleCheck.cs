@@ -1,3 +1,4 @@
+using Keen.VRage.Core;
 using System;
 using System.Collections.Generic;
 using ClientPlugin.Localization;
@@ -53,89 +54,59 @@ internal sealed class ObstacleCheck
     /// </summary>
     public Sighting Find(Vector3 localAxis, Vector3 worldDirection, double range)
     {
-        var data = miner.Entity.Data;
-        if (!data.Has<BoundingBoxData>()) throw new System.InvalidOperationException("miner has no bounding box");
-        var bounds = data.Get<BoundingBoxData>().BoundingBox;
-        var half = bounds.Size * 0.5f;
-        var transform = ShipAccess.Transform(miner);
+        Sighting seen = new();
+        // A slanted move leads with more than one face of the box.
+        foreach (Vector3 face in ShipAxes.PartsOf(localAxis)) LookFrom(face, worldDirection, range, ref seen);
+        return seen;
+    }
 
-        var (sideA, sideB) = ShipAxes.SideAxes(localAxis);
-        var face = bounds.Center + localAxis * System.MathF.Abs(Vector3.Dot(half, localAxis));
-        var path = worldDirection * (float)range;
+    private void LookFrom(Vector3 localAxis, Vector3 worldDirection, double range, ref Sighting seen)
+    {
+        DEntityContext data = miner.Entity.Data;
+        if (!data.Has<BoundingBoxData>()) throw new InvalidOperationException("miner has no bounding box");
+        BoundingBox bounds = data.Get<BoundingBoxData>().BoundingBox;
+        Vector3 half = bounds.Size * 0.5f;
+        WorldTransform transform = ShipAccess.GridTransform(miner);
 
-        var seen = new Sighting();
-        for (var a = -1; a <= 1; a++)
-        for (var b = -1; b <= 1; b++)
+        (Vector3 sideA, Vector3 sideB) = ShipAxes.SideAxes(localAxis);
+        Vector3 face = bounds.Center + localAxis * MathF.Abs(Vector3.Dot(half, localAxis));
+        Vector3 path = worldDirection * (float)range;
+
+        for (int a = -1; a <= 1; a++)
+        for (int b = -1; b <= 1; b++)
         {
-            var offset = sideA * (Vector3.Dot(half, sideA) * a * 0.95f) + sideB * (Vector3.Dot(half, sideB) * b * 0.95f);
-            var start = transform.Position + (Vector3D)Vector3.Transform(face + offset, transform.Orientation);
+            Vector3 offset = sideA * (Vector3.Dot(half, sideA) * a * 0.95f) + sideB * (Vector3.Dot(half, sideB) * b * 0.95f);
+            Vector3D start = transform.ToWorld(face + offset);
             Cast(start, path, range, ref seen);
         }
-        return seen;
     }
 
     private void Cast(Vector3D from, Vector3 path, double range, ref Sighting seen)
     {
-        var hits = new Buffer<SweepQueryHit>();
-        var skip = new Buffer<DEntity>();
-        try
+        using RayHits cast = RayHits.Ray(physics, miner.Entity, from, path);
+        foreach (SweepQueryHit hit in cast.All)
         {
-            skip.Add(miner.Entity.DEntity);
-            var args = new RayCastArgs { Position = from, Direction = path, IgnoredEntities = skip };
-            physics.CastRay(hits, in args, default);
-            ReadOnlySpan<SweepQueryHit> found = hits.Data;
-            foreach (var hit in found)
-            {
-                if (hit.Fraction < 0) continue;
-                var distance = hit.Fraction * range;
-                var entity = Entity.TryGetFromDataEntity((session.Scene, hit.Body));
-                var grid = entity?.TryGet<CubeGridComponent>();
-                if (grid != null && ignored.Contains(grid)) continue;
-                if (grid == null && (Has<CharacterPhysicsEntityComponent>(entity) || Has<CharacterComponent>(entity)))
-                {
-                    seen = seen with { Player = GapRules.Nearer(seen.Player, distance) };
-                    continue;
-                }
-                if (grid == null && Has<FloatingObjectComponent>(entity))
-                {
-                    seen = seen with { Loose = GapRules.Nearer(seen.Loose, distance) };
-                    continue;
-                }
-                var isRock = grid == null && RockRay.IsRock(entity);
-                if (isRock) seen = seen with { Rock = GapRules.Nearer(seen.Rock, distance) };
-                if (seen.InTheWay is { } nearer && distance >= nearer.Distance) continue;
-                var name = grid != null ? grid.DisplayName.EvaluateText()
-                    : entity == null ? UiTexts.Current.UnknownObject : UiTexts.Current.TerrainOrObject;
-                seen = seen with { InTheWay = new Obstacle(name, distance, isRock, Parts(entity)) };
-            }
-        }
-        finally
-        {
-            skip.Dispose();
-            hits.Dispose();
+            if (hit.Fraction < 0) continue;
+            seen = With(seen, RayHits.EntityOf(session, hit.Body), hit.Fraction * range);
         }
     }
 
-    private static bool Has<TComponent>(Entity entity)
+    /// <summary>What was seen, with one more thing hit at a distance.</summary>
+    private Sighting With(Sighting seen, Entity entity, double distance)
     {
-        if (entity == null) return false;
-        foreach (var component in entity.Components)
-        {
-            if (component is TComponent) return true;
-        }
-        return false;
-    }
+        CubeGridComponent grid = entity?.TryGet<CubeGridComponent>();
+        if (grid != null && ignored.Contains(grid)) return seen;
+        if (grid == null && (entity.FirstPart<CharacterPhysicsEntityComponent>() != null ||
+                             entity.FirstPart<CharacterComponent>() != null))
+            return seen with { Player = GapRules.Nearer(seen.Player, distance) };
+        if (grid == null && entity.FirstPart<FloatingObjectComponent>() != null)
+            return seen with { Loose = GapRules.Nearer(seen.Loose, distance) };
 
-    /// <summary>For the log, so an unexpected obstacle can be named later.</summary>
-    private static string Parts(Entity entity)
-    {
-        if (entity == null) return "no entity";
-        var types = new List<string>();
-        foreach (var component in entity.Components)
-        {
-            types.Add(component.GetType().Name);
-            if (types.Count == 8) break;
-        }
-        return string.Join(",", types);
+        bool isRock = grid == null && RockRay.IsRock(entity);
+        if (isRock) seen = seen with { Rock = GapRules.Nearer(seen.Rock, distance) };
+        if (seen.InTheWay is { } nearer && distance >= nearer.Distance) return seen;
+        string name = grid != null ? grid.DisplayName.EvaluateText()
+            : entity == null ? UiTexts.Current.UnknownObject : UiTexts.Current.TerrainOrObject;
+        return seen with { InTheWay = new Obstacle(name, distance, isRock, entity?.PartNames(8) ?? "no entity") };
     }
 }

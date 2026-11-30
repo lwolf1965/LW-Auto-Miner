@@ -1,3 +1,4 @@
+using Keen.VRage.Core;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -54,7 +55,7 @@ internal sealed class VoxelMap : IDisposable
             nextStart = time + SnapshotSeconds;
         }
 
-        var snapshot = pending.Peek();
+        Snapshot snapshot = pending.Peek();
         if (snapshot.Header != null)
         {
             writer.WriteLine(snapshot.Header);
@@ -66,45 +67,51 @@ internal sealed class VoxelMap : IDisposable
             pending.Dequeue();
             return;
         }
-        var lastZ = Math.Min(snapshot.NextZ + LayersPerStep - 1, snapshot.Max.Z);
-        var block = VoxelAccess.Read(snapshot.Storage, snapshot.Lod,
-            new Vector3I(snapshot.Min.X, snapshot.Min.Y, snapshot.NextZ), new Vector3I(snapshot.Max.X, snapshot.Max.Y, lastZ));
-        if (block != null)
-        {
-            foreach (var code in block.Codes)
-            {
-                if (code != 0) snapshot.Materials.Add(code - 1);
-            }
-            foreach (var index in snapshot.Materials)
-            {
-                if (namedMaterials.Add(index)) writer.WriteLine($"MAT {index} {VoxelAccess.MaterialName((byte)index)}");
-            }
-            writer.WriteLine(FormattableString.Invariant(
-                $"SLAB {snapshot.Number} t={time:0.00} min=({block.Min.X},{block.Min.Y},{block.Min.Z}) size=({block.Size.X},{block.Size.Y},{block.Size.Z}) ") +
-                RunLength.Encode(block.Codes));
-        }
-        snapshot.NextZ = lastZ + 1;
+        WriteSlab(time, snapshot);
         if (snapshot.NextZ <= snapshot.Max.Z) return;
         writer.WriteLine($"END {snapshot.Number}");
         writer.Flush();
         pending.Dequeue();
     }
 
+    /// <summary>The next few layers of a snapshot, and the names of materials seen for the first time.</summary>
+    private void WriteSlab(double time, Snapshot snapshot)
+    {
+        int lastZ = Math.Min(snapshot.NextZ + LayersPerStep - 1, snapshot.Max.Z);
+        VoxelBlock block = VoxelAccess.Read(snapshot.Storage, snapshot.Lod,
+            new Vector3I(snapshot.Min.X, snapshot.Min.Y, snapshot.NextZ), new Vector3I(snapshot.Max.X, snapshot.Max.Y, lastZ));
+        snapshot.NextZ = lastZ + 1;
+        if (block == null) return;
+
+        foreach (int code in block.Codes)
+        {
+            if (code != 0) snapshot.Materials.Add(code - 1);
+        }
+        foreach (int index in snapshot.Materials)
+        {
+            if (namedMaterials.Add(index)) writer.WriteLine($"MAT {index} {VoxelAccess.MaterialName((byte)index)}");
+        }
+        writer.WriteLine(FormattableString.Invariant(
+            $"SLAB {snapshot.Number} t={time:0.00} min=({block.Min.X},{block.Min.Y},{block.Min.Z}) size=({block.Size.X},{block.Size.Y},{block.Size.Z}) ") +
+            RunLength.Encode(block.Codes));
+    }
+
     private void StartRound(double time, GridInfo miner, IEnumerable<VoxelStorageComponentBase> storages)
     {
-        var centre = ShipAccess.BoxCentre(miner.Grid);
-        var ship = ShipAccess.Transform(miner.Grid);
-        var started = false;
-        foreach (var storage in storages.ToList())
+        Vector3D centre = ShipAccess.BoxCentre(miner.Grid);
+        WorldTransform ship = ShipAccess.GridTransform(miner.Grid);
+        bool started = false;
+        foreach (VoxelStorageComponentBase storage in storages.ToList())
         {
             if (!VoxelAccess.IsOpen(storage)) continue;
-            var lod = LodFor(storage.VoxelSize);
-            var cell = storage.VoxelSize * (1 << lod);
-            var middle = VoxelAccess.ToCells(storage, centre) / (1 << lod);
-            var half = (int)Math.Ceiling(HalfSizeMetres / cell);
-            var min = new Vector3I((int)Math.Floor(middle.X) - half, (int)Math.Floor(middle.Y) - half, (int)Math.Floor(middle.Z) - half);
-            var max = new Vector3I(min.X + 2 * half - 1, min.Y + 2 * half - 1, min.Z + 2 * half - 1);
-            var size = storage.Storage.Size;
+            int lod = LodFor(storage.VoxelSize);
+            VoxelView view = new(storage, lod);
+            float cell = view.CellMetres;
+            int half = (int)Math.Ceiling(HalfSizeMetres / cell);
+            Vector3I middle = CellBox.Floor(view.ToCells(centre));
+            Vector3I min = new(middle.X - half, middle.Y - half, middle.Z - half);
+            Vector3I max = new(min.X + 2 * half - 1, min.Y + 2 * half - 1, min.Z + 2 * half - 1);
+            Vector3I size = storage.Storage.Size;
             if (max.X < 0 || max.Y < 0 || max.Z < 0 || min.X >= size.X >> lod || min.Y >= size.Y >> lod || min.Z >= size.Z >> lod)
                 continue;
 
@@ -114,9 +121,9 @@ internal sealed class VoxelMap : IDisposable
                 started = true;
                 round++;
             }
-            if (!bodies.TryGetValue(storage, out var body)) bodies.Add(storage, body = bodies.Count + 1);
-            var transform = storage.ComputeCenteredTransform();
-            var header = FormattableString.Invariant(
+            if (!bodies.TryGetValue(storage, out int body)) bodies.Add(storage, body = bodies.Count + 1);
+            WorldTransform transform = storage.ComputeCenteredTransform();
+            string header = FormattableString.Invariant(
                 $"SNAP {++count} t={time:0.00} round={round} body={body} voxelSize={storage.VoxelSize} lod={lod} cellMetres={cell} storageSize=({size.X},{size.Y},{size.Z}) ") +
                 $"storagePos={Format.World(transform.Position)} storageRot={Format.Rotation(transform.Orientation)} " +
                 $"shipCentre={Format.World(centre)} shipRot={Format.Rotation(ship.Orientation)}";

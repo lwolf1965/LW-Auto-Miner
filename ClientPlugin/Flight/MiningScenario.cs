@@ -1,3 +1,5 @@
+using System;
+
 namespace ClientPlugin.Flight;
 
 /// <summary>
@@ -29,6 +31,9 @@ internal static class MiningScenario
     /// <summary>The mother ship counts as stopped after this long below the speed limit.</summary>
     public const double MotherStillSeconds = 5;
 
+    /// <summary>The mother ship counts as moving after this long above the speed limit without a break.</summary>
+    public const double MotherMovingSeconds = 0.5;
+
     // The way home (turn, then nose first) and back into the dock the way out. First values.
     /// <summary>Closer than this to the point straight out from the dock, there is no turn and no flight to it.</summary>
     public const double HomeSkipDistance = 3;
@@ -46,7 +51,7 @@ internal static class MiningScenario
     public static LegProfile LineUp(double length) => new(length, DockSpeedCap, DockAbortSpeed);
 
     public static LegProfile Docking(double length) => new(length, DockSpeedCap, DockAbortSpeed,
-        System.Math.Max(120, 2 * length / DockSpeedCap + 60));
+        Math.Max(120, 2 * length / DockSpeedCap + 60));
 
     public static LegProfile Approach(double length) => new(length, ApproachSpeedCap, ApproachAbortSpeed);
 
@@ -60,6 +65,33 @@ internal static class MiningScenario
     public const double DrillAbortSpeed = 3;
     /// <summary>How far ahead of the remove cuts the data is checked for ore.</summary>
     public const double OreLookAhead = 2;
+    /// <summary>How often the rest of the line is checked for ore the collect cuts can reach, and how many empty
+    /// checks in a row end the line.</summary>
+    public const double LineOreInterval = 1;
+    public const int LineOreLooks = 2;
+
+    // New lines from the save point, when a line has no more ore in reach. First values.
+    /// <summary>False: one line only, as before.</summary>
+    public static readonly bool NewLines = true;
+    // The places for them are a grid around the first line, as far as lines cross the ore box. The one with the most
+    // ore in reach is drilled next, counted anew before each line, until the cargo is full or none has enough. The
+    // grid step and "enough" are plugin settings (LineSettings).
+    /// <summary>
+    /// Nearer than this to the drill start along the line, and farther than <see cref="SidewaysFrom"/> off it, the ship
+    /// is in a sideways move to or from a new line.
+    /// </summary>
+    public const double SidewaysDepth = 4;            // m
+    public const double SidewaysFrom = 1.5;           // m
+    /// <summary>The grid reaches at most this many steps from the first line to each side.</summary>
+    public const int MaxGridSteps = 12;
+    /// <summary>The count of all places goes on in the next update after this long in one.</summary>
+    public const double SearchSliceMilliseconds = 3;
+    /// <summary>The log-only count at the first drill start stands still at most this long.</summary>
+    public const double FirstCountMilliseconds = 500;
+    /// <summary>The check of a sideways move takes the ship box this much bigger on every side.</summary>
+    public const double PathMargin = 0.3;             // m
+    /// <summary>The moves to a new line, sideways and forward, may end this far short.</summary>
+    public const double NewLineShort = 0.5;           // m
     /// <summary>Not tuned. A stall is caught much sooner by the no-progress rule.</summary>
     public const double DrillTimeLimit = 300;
 
@@ -78,7 +110,7 @@ internal static class MiningScenario
 
     /// <summary>As fast as the approach.</summary>
     public static LegProfile GapTravel(double length) => new(length, ApproachSpeedCap, ApproachAbortSpeed,
-        System.Math.Max(DrillTimeLimit, 2 * length / DrillSpeedCap + 60));
+        Math.Max(DrillTimeLimit, 2 * length / DrillSpeedCap + 60));
 
     // Loose items: slow down to this and pass; a slow ship pushes them away.
     public const double LoosePassSpeed = 5;
@@ -107,8 +139,10 @@ internal static class MiningScenario
     public const double WiggleStopSeconds = 4;       // at most, to stand again
 
     // Fast back out: the collect part slowly, then lined up, fast through the removed part.
-    public const double FastBackSpeedCap = 5; // m/s, first value
-    public const double FastBackAbortSpeed = 6.5;    // faster than this stops the flight
+    public const double ReturnCollectedSpeedCap = 1; // m/s, the collected part on the way back
+    public const double FastBackSpeedCap = 10;       // m/s
+    public const double FastBackAbortSpeed = 11.5;   // faster than this stops the flight
+    public const double FastBackAcceleration = 0.5;  // m/s2, at most; a heavy ship plans with less
     public const double AlignedOffLine = 0.2;        // m, at most
     public const double AlignedTurned = 0.5;         // degrees from the drill start rotation, at most
     /// <summary>The turn straight may take this long; then the miner goes on slowly.</summary>
@@ -118,8 +152,30 @@ internal static class MiningScenario
     /// <summary>A way shorter than this is not worth lining up for.</summary>
     public const double FastBackShortest = 10;       // m
 
+    // Forward through the old tunnel to its end.
+    public const double TunnelEntrySpeedCap = 5;     // m/s
+    public const double TunnelEntryAbortSpeed = 6.5;
+
+    public static LegProfile TunnelEntry(double length) => new(length, TunnelEntrySpeedCap, TunnelEntryAbortSpeed,
+        FastLimitSeconds(length));
+
+    /// <summary>
+    /// The narrower part of the tunnel, that collecting left, rock ignored: planned braking sets the speed on a short
+    /// way. A touch ends the leg, and collecting starts there.
+    /// </summary>
+    public static LegProfile TunnelCollected(double length) => TunnelEntry(length);
+
+    /// <summary>
+    /// This many metres before the point where a line stopped, the drills start again. The flight with the rays ends
+    /// at least this far before the collected part.
+    /// </summary>
+    public const double ResumeShort = 2;
+
     public static LegProfile FastBack(double length) => new(length, FastBackSpeedCap, FastBackAbortSpeed,
-        System.Math.Max(DrillTimeLimit, 2 * length / BackOutSpeedCap + 60));
+        FastLimitSeconds(length), FastBackAcceleration);
+
+    private static double FastLimitSeconds(double length) =>
+        Math.Max(DrillTimeLimit, 2 * length / BackOutSpeedCap + 60);
 
     // Rays when stuck or blocked (log only).
     public const double ScanBackSpacing = 0.5;       // m between the rays that look back
@@ -140,6 +196,14 @@ internal static class MiningScenario
     /// <summary>The circle gives up when it gains less than 0.1 m in one time round.</summary>
     public const double CircleNoProgressSeconds = CircleTurnSeconds;
     public const double CircleTimeLimit = 120;
+
+    // Collect starts straight while the collect cuts and the ship have only empty space ahead. First values.
+    /// <summary>How far ahead the asteroid data is read for this.</summary>
+    public const double ReachLookAhead = 12;
+    /// <summary>The circle starts this far before the first material.</summary>
+    public const double ReachStopShort = 1;
+    public const double ReachSpeed = DrillSpeedCap;
+    public const double ReachBraking = 0.25;         // m/s2
     /// <summary>Reaching these during the circle is stuck (a straight stretch allows 0.3 m and 3 degrees).</summary>
     public const double CircleMaxOffLine = 1;
     public const double CircleMaxTurned = 25;        // degrees from the drill start rotation
@@ -155,6 +219,8 @@ internal static class MiningScenario
 
     public static LegProfile BackOut(double length) => InRock(length, BackOutSpeedCap);
 
+    public static LegProfile ReturnCollected(double length) => InRock(length, ReturnCollectedSpeedCap);
+
     private static LegProfile InRock(double length, double speedCap) => new(length, speedCap, DrillAbortSpeed,
-        System.Math.Max(DrillTimeLimit, 2 * length / speedCap + 60));
+        Math.Max(DrillTimeLimit, 2 * length / speedCap + 60));
 }

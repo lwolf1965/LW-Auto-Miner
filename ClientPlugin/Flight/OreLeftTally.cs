@@ -28,10 +28,11 @@ internal sealed class OreLeftTally
     public void Add(double depth, double right, double up, double plannedLength)
     {
         Cells++;
-        var across = Math.Sqrt(right * right + up * up);
-        var band = Array.FindIndex(AcrossLimits, limit => across <= limit);
+        double across = Math.Sqrt(right * right + up * up);
+        int band = Array.FindIndex(AcrossLimits, limit => across <= limit);
         ByAcross[band < 0 ? AcrossLimits.Length : band]++;
-        var part = depth < 0 ? 0 : depth > plannedLength ? 4 : plannedLength <= 0 ? 1 : 1 + Math.Min(2, (int)(3 * depth / plannedLength));
+        int part = depth < 0 ? 0 : depth > plannedLength ? 4
+            : plannedLength <= 0 ? 1 : 1 + Math.Min(2, (int)(3 * depth / plannedLength));
         ByDepth[part]++;
         BySide[Math.Abs(up) >= Math.Abs(right) ? up >= 0 ? 0 : 1 : right < 0 ? 2 : 3]++;
         Nearest = Math.Min(Nearest, across);
@@ -40,7 +41,7 @@ internal sealed class OreLeftTally
 
     public string Describe()
     {
-        var across = string.Join(" ", ByAcross.Select((n, i) =>
+        string across = string.Join(" ", ByAcross.Select((n, i) =>
             i < AcrossLimits.Length ? $"<={AcrossLimits[i]:0}m:{n}" : $">{AcrossLimits[^1]:0}m:{n}"));
         return $"cells={Cells}; from the line: {across}; nearest={(Cells > 0 ? Nearest : 0):0.0} m farthest={Farthest:0.0} m; " +
                $"along: behind:{ByDepth[0]} first:{ByDepth[1]} middle:{ByDepth[2]} last:{ByDepth[3]} beyond:{ByDepth[4]}; " +

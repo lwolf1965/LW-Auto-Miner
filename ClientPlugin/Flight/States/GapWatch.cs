@@ -15,7 +15,7 @@ internal sealed class GapWatch
         if (age < MiningScenario.GapCheckInterval) return false;
         age = 0;
 
-        var seen = context.RockInDrillPath().Look(context.Plan.Nose, context.Line, context.Drill.Start.Orientation,
+        RockInPath.Result seen = context.RockInDrillPath().Look(context.Plan.Nose, context.Line, context.Drill.Start.Orientation,
             MiningScenario.GapLookAhead);
         openLooks = seen.Open ? openLooks + 1 : 0;
         if (openLooks < MiningScenario.GapLooks) return false;

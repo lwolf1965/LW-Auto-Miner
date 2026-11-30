@@ -8,9 +8,9 @@ internal static class RecordMath
     /// <summary>0 inside the box.</summary>
     public static double DistanceToBox(Vector3D point, Vector3D centre, Vector3D size)
     {
-        var x = Math.Max(0, Math.Abs(point.X - centre.X) - size.X / 2);
-        var y = Math.Max(0, Math.Abs(point.Y - centre.Y) - size.Y / 2);
-        var z = Math.Max(0, Math.Abs(point.Z - centre.Z) - size.Z / 2);
+        double x = Math.Max(0, Math.Abs(point.X - centre.X) - size.X / 2);
+        double y = Math.Max(0, Math.Abs(point.Y - centre.Y) - size.Y / 2);
+        double z = Math.Max(0, Math.Abs(point.Z - centre.Z) - size.Z / 2);
         return Math.Sqrt(x * x + y * y + z * z);
     }
 }

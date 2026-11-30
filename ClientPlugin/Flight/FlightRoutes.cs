@@ -1,0 +1,73 @@
+﻿using System.Collections.Generic;
+using Keen.VRage.DCS.Accessors;
+using Keen.VRage.Core.Game.Data;
+using Keen.VRage.DCS.Components;
+using Keen.VRage.Library.Mathematics;
+
+namespace ClientPlugin.Flight;
+
+/// <summary>
+/// The room one flight needs from the other miners: the line it still has to fly, from the middle of the ship box,
+/// and the deposit box while it flies to it or works in it.
+/// </summary>
+internal sealed class FlightRoutes
+{
+    private readonly FlightContext context;
+
+    public FlightRoutes(FlightContext context) => this.context = context;
+
+    /// <summary>What the flight holds in a state; null: nothing, it is or waits in its dock.</summary>
+    public Claim For(FlightState state) => state switch
+    {
+        FlightState.Undock => context.Home == null ? null : Outbound(departing: true),
+        FlightState.Depart => Outbound(departing: true),
+        FlightState.Turn or FlightState.Approach or FlightState.SavePointAlign or FlightState.TunnelEntry =>
+            Outbound(departing: false),
+        FlightState.DrillRemove or FlightState.DrillCollect or FlightState.GapTravel or FlightState.Stuck or
+            FlightState.BackOff or FlightState.NoseCircle or FlightState.ReturnToStart or FlightState.Align or
+            FlightState.NewLine => Make(new[] { Centre, context.Target.Position }, DepositBox),
+        FlightState.FindWayHome => Make(new[] { Centre }),
+        FlightState.FlyHome or FlightState.HomeAlign => Home(),
+        FlightState.LineUp or FlightState.Dock or FlightState.Redock => Make(new[] { Centre, DockCentre }),
+        _ => null
+    };
+
+    /// <summary>Out of the dock, through the save point on a later trip, to the deposit.</summary>
+    public Claim Outbound(bool departing)
+    {
+        List<Vector3D> path = new() { Centre };
+        if (departing) path.Add(DepartureEnd);
+        // On the way there the ship passes the save point.
+        if (context.SavePoint != null) path.Add(context.SavePoint.Gate);
+        path.Add(context.Target.Position);
+        return Make(path, DepositBox);
+    }
+
+    /// <summary>To the point straight out from the dock and into it.</summary>
+    public Claim Home() => Make(new[] { Centre, context.HomePoint(), DockCentre });
+
+    private Vector3D Centre => ShipAccess.BoxCentre(context.Grid);
+
+    private Vector3D DockCentre => context.Home.BoxCentreOut(FlightContext.GridPoseOf(context.Plan.Mother.Grid), 0);
+
+    /// <summary>Before the miner leaves, there is no dock record yet: straight out from where it is.</summary>
+    private Vector3D DepartureEnd => context.Home != null
+        ? context.HomePoint()
+        : Centre + Vector3.Transform(context.Plan.Axis, ShipAccess.GridTransform(context.Grid).Orientation)
+            .Times(MiningScenario.Departure.Length);
+
+    private WorldBox DepositBox => new(context.Target.Position, context.Target.BoxSize);
+
+    /// <summary>Half the diagonal of the ship box.</summary>
+    private double Radius
+    {
+        get
+        {
+            DEntityContext data = context.Grid.Entity.Data;
+            return data.Has<BoundingBoxData>() ? data.Get<BoundingBoxData>().BoundingBox.Size.Length() / 2 : 0;
+        }
+    }
+
+    private Claim Make(IReadOnlyList<Vector3D> path, WorldBox? work = null) =>
+        new(context.Tag, context.Miner.Name, Radius, path, work);
+}

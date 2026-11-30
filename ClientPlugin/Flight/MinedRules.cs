@@ -1,3 +1,5 @@
+using System;
+
 namespace ClientPlugin.Flight;
 
 /// <summary>Which items must be unloaded before the next trip: ore and stone.</summary>
@@ -9,7 +11,7 @@ internal static class MinedRules
     /// </summary>
     public static bool IsMined(bool oreFlag, string definition) =>
         oreFlag || definition != null &&
-        (definition.Contains("\\Ores\\", System.StringComparison.OrdinalIgnoreCase) ||
-         definition.Contains("IceOre", System.StringComparison.OrdinalIgnoreCase) ||
-         definition.Contains("Stone", System.StringComparison.OrdinalIgnoreCase));
+        (definition.Contains("\\Ores\\", StringComparison.OrdinalIgnoreCase) ||
+         definition.Contains("IceOre", StringComparison.OrdinalIgnoreCase) ||
+         definition.Contains("Stone", StringComparison.OrdinalIgnoreCase));
 }

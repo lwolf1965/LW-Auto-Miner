@@ -30,8 +30,8 @@ internal sealed class EscapePolicy
             anchor = depth;
             StallsHere = 0;
         }
-        var left = ++StallsHere;
-        for (var method = 0; method < triesPerMethod.Length; method++)
+        int left = ++StallsHere;
+        for (int method = 0; method < triesPerMethod.Length; method++)
         {
             if (left <= triesPerMethod[method]) return method;
             left -= triesPerMethod[method];

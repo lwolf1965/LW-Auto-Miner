@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using ClientPlugin.Probe;
@@ -19,18 +20,18 @@ internal static class DrillNose
 {
     public static IReadOnlyList<DrillReach> Read(GridInfo miner)
     {
-        var ship = ShipAccess.Transform(miner.Grid);
-        var toShip = Quaternion.Inverse(ship.Orientation);
-        var drills = new List<DrillReach>();
-        foreach (var block in miner.Blocks)
+        WorldTransform ship = ShipAccess.GridTransform(miner.Grid);
+        Quaternion toShip = Quaternion.Inverse(ship.Orientation);
+        List<DrillReach> drills = new();
+        foreach (BlockInfo block in miner.Blocks)
         {
-            var drill = block.Entity.TryGet<DrillComponent>();
+            DrillComponent drill = block.Entity.TryGet<DrillComponent>();
             if (drill == null) continue;
-            var origin = ShipAccess.Transform(block.Entity);
-            var cut = DrillAccess.Cut(drill, true).Transform; // primary action: the one that collects ore
+            WorldTransform origin = ShipAccess.Transform(block.Entity);
+            WorldTransform cut = DrillAccess.Cut(drill, true).Transform; // primary action: the one that collects ore
             drills.Add(new DrillReach(block.Name,
-                Vector3.Transform((Vector3)(origin.Position - ship.Position), toShip),
-                Vector3.Transform((Vector3)(cut.Position - origin.Position), toShip),
+                Vector3.Transform(WorldMath.Offset(ship.Position, origin.Position), toShip),
+                Vector3.Transform(WorldMath.Offset(origin.Position, cut.Position), toShip),
                 Vector3.Transform(cut.Orientation.GetForward(), toShip)));
         }
         return drills;
@@ -43,17 +44,18 @@ internal static class DrillNose
     public static double? Reach(GridInfo miner, DrillMode mode, Vector3D from, Vector3D direction)
     {
         double? furthest = null;
-        foreach (var block in miner.Blocks)
+        foreach (DrillCut cut in DrillAccess.Cuts(miner, mode == DrillMode.Collect))
         {
-            var drill = block.Entity.TryGet<DrillComponent>();
-            if (drill == null) continue;
-            var (shape, transform) = DrillAccess.Cut(drill, mode == DrillMode.Collect);
-            if (DrillAccess.Radius(shape) is not { } radius) return null;
-            var reach = Vector3D.Dot(transform.Position - from, direction) + radius;
-            furthest = System.Math.Max(furthest ?? double.MinValue, reach);
+            if (cut.Radius is not { } radius) return null;
+            double reach = Vector3D.Dot(cut.Transform.Position - from, direction) + radius;
+            furthest = Math.Max(furthest ?? double.MinValue, reach);
         }
         return furthest;
     }
+
+    /// <summary>The ship's point, see <see cref="ShipPoint"/>, for drills that look along <paramref name="nose"/>.</summary>
+    public static Vector3 ReadShipPoint(GridInfo miner, Vector3 nose) =>
+        ShipPoint.Of(ShipAccess.BoxCentreInGrid(miner.Grid), Read(miner).Select(d => d.Origin + d.ToCut).ToList(), nose);
 
     public static bool TryFind(GridInfo miner, out Vector3 axis, out string name) =>
         ShipAxes.TryNose(Read(miner).Select(d => d.ToCut), out axis, out name);

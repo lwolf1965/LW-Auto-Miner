@@ -18,7 +18,7 @@ internal sealed class RecordCheck
     public void Run(Action action, Action<string> report)
     {
         if (failures >= MaxFailures) return;
-        var start = Stopwatch.GetTimestamp();
+        long start = Stopwatch.GetTimestamp();
         try
         {
             action();
@@ -28,7 +28,7 @@ internal sealed class RecordCheck
             failures++;
             report($"check '{name}' failed ({failures} of {MaxFailures}, then it is off): {e}");
         }
-        var ms = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        double ms = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         runs++;
         totalMs += ms;
         maxMs = Math.Max(maxMs, ms);
@@ -36,7 +36,7 @@ internal sealed class RecordCheck
 
     public string TakeCost()
     {
-        var text = FormattableString.Invariant(
+        string text = FormattableString.Invariant(
             $"{name}: runs={runs} avg={(runs == 0 ? 0 : totalMs / runs):0.00} ms max={maxMs:0.00} ms{(failures >= MaxFailures ? " OFF" : "")}");
         runs = 0;
         totalMs = maxMs = 0;

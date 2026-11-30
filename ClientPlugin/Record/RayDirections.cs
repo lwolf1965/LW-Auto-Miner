@@ -10,9 +10,9 @@ internal static class RayDirections
 
     public static Vector3 Get(int index, int count)
     {
-        var y = 1 - 2 * (index + 0.5) / count;
-        var ring = Math.Sqrt(1 - y * y);
-        var angle = index * GoldenAngle;
+        double y = 1 - 2 * (index + 0.5) / count;
+        double ring = Math.Sqrt(1 - y * y);
+        double angle = index * GoldenAngle;
         return new Vector3((float)(ring * Math.Cos(angle)), (float)y, (float)(ring * Math.Sin(angle)));
     }
 }

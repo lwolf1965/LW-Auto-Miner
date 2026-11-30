@@ -1,4 +1,6 @@
-﻿using ClientPlugin.Flight;
+﻿using System.Globalization;
+using System;
+using ClientPlugin.Flight;
 
 namespace ClientPlugin.Localization;
 
@@ -16,12 +18,85 @@ internal sealed class EnglishTexts : UiTexts
     public override string StopAllButton => "Stop all";
     public override string CloseButton => "Close";
     public override string NoMiners => "No tagged miners found";
+    public override string OreRow(string ore, double distance, string amount, bool fromMother) =>
+        $"{ore} · {distance:0} m · {amount} · {(fromMother ? "mother" : "miner")}";
+    public override string OreTonnes(double tonnes) => $"~{TwoDigits(tonnes)} t";
+    public override string OreNotCounted => "… t";
+    public override string OreUnreadable => "? t";
+    /// <summary>Two significant digits, with a space between thousands.</summary>
+    private static string TwoDigits(double value)
+    {
+        if (value <= 0) return "0";
+        double step = Math.Pow(10, Math.Floor(Math.Log10(value)) - 1);
+        double rounded = Math.Round(value / step, MidpointRounding.AwayFromZero) * step;
+        return rounded >= 10
+            ? rounded.ToString("#,0", CultureInfo.InvariantCulture).Replace(',', ' ')
+            : rounded.ToString("0.##", CultureInfo.InvariantCulture);
+    }
+
+    public override string OreRowUsed(string row, string minerName) => $"{row} · used by {minerName}";
     public override string Battery(string charge) => "Battery " + charge;
     public override string Hydrogen(string level) => "Hydrogen " + level;
     public override string Percent(double percent) => $"{percent:0}%";
     public override string Cargo(double tonnes, double? max) => $"{tonnes:0} / {max?.ToString("0") ?? NoValue} t";
 
+    public override string InfoProblems => "Problems";
+    public override string InfoNoAntenna => "No antenna";
+    public override string InfoNoOreDetector => "No ore detector";
+    public override string InfoDrillDirectionUnclear => "Drill direction unclear";
+    public override string InfoNoThrust(string directions) => "No thrust: " + directions;
+    public override string Direction(ShipDirection direction) => direction switch
+    {
+        ShipDirection.Forward => "Ahead",
+        ShipDirection.Back => "Back",
+        ShipDirection.Left => "Left",
+        ShipDirection.Right => "Right",
+        ShipDirection.Up => "Up",
+        _ => "Down",
+    };
+    public override string InfoMassSection => "Mass and cargo";
+    public override string InfoShipMass => "Ship mass";
+    public override string InfoFullMass => "Full mass (ship + cargo)";
+    public override string InfoCargoLimit => "Cargo limit";
+    public override string InfoStorage => "Storage";
+    public override string InfoThrustSection => "Thrust along drills";
+    public override string InfoKilonewtons => "kN";
+    public override string InfoSpace => "Space";
+    public override string InfoSpaceNote => "Space: max cargo";
+    public override string InfoGravityNote(string gravity) => gravity + ": total mass held";
+    public override string InfoWeakest => "weakest";
+    public override string InfoEnginesSection => "Engines and power";
+    public override string InfoThrusters(ThrusterKind kind) =>
+        kind == ThrusterKind.Hydrogen ? "Thrusters hydrogen" : "Thrusters electric";
+    public override string InfoGyroscopes => "Gyroscopes";
+    public override string InfoBattery => "Battery";
+    public override string InfoHydrogen => "Hydrogen";
+    public override string InfoOtherPower => "Other power";
+    public override string InfoNone => "none";
+    public override string InfoPowerDraw => "Power draw";
+    public override string InfoMiningSection => "Mining";
+    public override string InfoDrills => "Drills";
+    public override string InfoDrillArea => "Drill area";
+    public override string InfoOreDetector => "Ore detector";
+    public override string InfoLinkSection => "Link";
+    public override string InfoAntenna => "Antenna";
+    public override string InfoPresent => "present";
+    public override string InfoNotFound => "not found";
+    public override string InfoMotherShip => "Mother ship";
+    public override string Number(double value, int decimals) =>
+        Math.Round(value, decimals, MidpointRounding.AwayFromZero)
+            .ToString("N" + decimals, CultureInfo.InvariantCulture).Replace(',', ' ');
+    public override string TonnesValue(double tonnes, int decimals) => Number(tonnes, decimals) + " t";
+    public override string GravityValue(double g) => g.ToString("0.00", CultureInfo.InvariantCulture) + " g";
+    public override string WorkingOf(int working, int total) => $"{working} / {total}";
+    public override string CountOf(string name, int count) => $"{name} × {count}";
+    public override string Kilowatts(double kilowatts) => Number(kilowatts, 0) + " kW";
+    public override string Metres(double metres) => Number(metres, 0) + " m";
+    public override string AreaValue(double width, double height) =>
+        FormattableString.Invariant($"{width:0.0} × {height:0.0} m");
+
     public override string Ready => "Ready";
+    public override string PilotInControl => "Pilot in control";
     public override string UnloadWaiting => "Unload waiting";
     public override string Undocking => "Undocking";
     public override string Turning => "Turning";
@@ -38,6 +113,8 @@ internal sealed class EnglishTexts : UiTexts
     public override string FindWayHomeMotherMoving => "Find way home: mother moving";
     public override string Moving(double along, double length) => $"Moving {along:0} / {length:0} m";
     public override string Returning(double along, double length) => $"Returning {along:0} / {length:0} m";
+    public override string WaitingFor(string minerName) => "Waiting for " + minerName;
+    public override string WaitingForOneThatWaits(string minerName) => $"waiting for {minerName}, which waits too";
     public override string Drilling(double depth, double length) => $"Drilling {depth:0}/{length:0} m";
     public override string BackingOut(double depth, double length) => $"Backing out {depth:0}/{length:0} m";
     public override string Stuck(bool inOre, double depth, double length) =>
@@ -51,8 +128,7 @@ internal sealed class EnglishTexts : UiTexts
 
     public override string Describe(StartRefusal refusal) => refusal.Problem switch
     {
-        StartProblem.OnlyFirstMiner => "only [M1] in test 1",
-        StartProblem.TwoGridsWithTag => "two grids tagged [M1]",
+        StartProblem.TwoGridsWithTag => "two grids tagged " + refusal.Tag,
         StartProblem.NoMotherTag => "no mother ship tag",
         StartProblem.SeveralMothers => "more than one mother ship",
         StartProblem.SeveralConnectorsLocked => "more than one connector locked",
@@ -101,6 +177,10 @@ internal sealed class EnglishTexts : UiTexts
         StopReason.BackOutBlocked => "back out blocked",
         StopReason.DockingFailed => "docking failed",
         StopReason.Stuck => "stuck",
+        StopReason.NotMovingDocked => "not moving after undock, docked",
+        StopReason.NotMovingNotDocked => "not moving after undock, not docked",
+        // Shown with the other miner's name, see WaitingForOneThatWaits.
+        StopReason.MinersWait => "miners wait for each other",
         _ => "error (see log)",
     };
 }

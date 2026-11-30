@@ -12,7 +12,7 @@ namespace ClientPlugin.Ui;
 
 /// <summary>
 /// Reads the keyboard device directly, so the stop key does not depend on input focus. Stop key (<see
-/// cref="KeySettings"/>) stops all miners; Alt+Insert opens the dialog.
+/// cref="Config.StopKey"/>) stops all miners; Alt+Insert opens the dialog.
 /// </summary>
 internal static class Hotkeys
 {
@@ -23,9 +23,7 @@ internal static class Hotkeys
     {
         try
         {
-            var scene = ProbeEngine.Host?.Scene?.UserObject as GameCoreScene;
-            var world = scene?.GameServer?.TryGet<WorldSessionComponent>();
-            if (world == null || !ReferenceEquals(world.OwnedSession, session)) return;
+            if (!ServerWorld.TryFind(session, out _, out _)) return;
             Read();
         }
         catch (Exception e)
@@ -37,14 +35,14 @@ internal static class Hotkeys
 
     private static void Read()
     {
-        var keyboard = Singleton<InputDeviceManager>.Instance?.Keyboard;
+        IInputDevice keyboard = Singleton<InputDeviceManager>.Instance?.Keyboard;
         if (keyboard == null) return;
 
-        var stop = keyboard.GetDigitalState(KeySettings.EmergencyStop);
+        bool stop = Config.Current.StopKey.IsDown(keyboard);
         if (stop && !stopDown) FlightControl.RequestEmergencyStop();
         stopDown = stop;
 
-        var insert = keyboard.GetDigitalState(KeyboardInputs.Insert);
+        bool insert = keyboard.GetDigitalState(KeyboardInputs.Insert);
         if (insert && !insertDown && keyboard.GetDigitalState(KeyboardInputs.Alt)) MinerScreen.Open();
         insertDown = insert;
     }

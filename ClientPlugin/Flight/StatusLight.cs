@@ -3,8 +3,8 @@ namespace ClientPlugin.Flight;
 /// <summary>Colour in sRGB, as a colour picker shows it.</summary>
 internal sealed record StatusLight(string Name, bool On, byte Red = 0, byte Green = 0, byte Blue = 0);
 
-/// <summary>How the dialog colours a status text.</summary>
-internal enum StatusTone { Normal, Waiting, Failed }
+/// <summary>How the dialog colours a miner's name and status. Problem: not ready, or the flight was aborted.</summary>
+internal enum StatusTone { Normal, Working, Waiting, Problem }
 
 /// <summary>A colour belongs to a state and changes only with it: collect green, done off, failed red.</summary>
 internal static class StatusLights
@@ -18,13 +18,18 @@ internal static class StatusLights
     public static readonly StatusLight Return = new("orange", true, 255, 100, 0);
     public static readonly StatusLight Waiting = new("yellow", true, 255, 200, 0);
     public static readonly StatusLight Failed = new("red", true, 255, 0, 0);
+    public static readonly StatusLight Pilot = new("white, pilot in control", true, 255, 255, 255);
     public static readonly StatusLight Off = new("off", false);
 
-    /// <summary>In the dialog only waiting and failed have a colour of their own.</summary>
+    /// <summary>
+    /// The dialog's tone for the look of a flight state or of a flight's end. A state without a light is at work too.
+    /// </summary>
     public static StatusTone ToneOf(StatusLight look) =>
-        look == Waiting ? StatusTone.Waiting : look == Failed ? StatusTone.Failed : StatusTone.Normal;
+        look == Waiting ? StatusTone.Waiting
+        : look == Failed ? StatusTone.Problem
+        : look == Off ? StatusTone.Normal
+        : StatusTone.Working;
 
-    /// <summary>Failed means the miner had to abort; the player's own stop is not a failure.</summary>
-    public static StatusLight ForEnd(StopReason reason) =>
-        reason is StopReason.None or StopReason.Emergency or StopReason.StopButton ? Off : Failed;
+    /// <summary>The look at the end: every aborted flight is failed, also one the player stopped.</summary>
+    public static StatusLight ForEnd(StopReason reason) => reason == StopReason.None ? Off : Failed;
 }

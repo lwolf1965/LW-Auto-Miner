@@ -6,7 +6,7 @@ public static class OreLeftTests
 {
     public static void CellsFallIntoBandsByDistanceAndDepth()
     {
-        var tally = new OreLeftTally();
+        OreLeftTally tally = new();
         tally.Add(-2, 0, 2, 60);   // behind, 2 m up
         tally.Add(5, 5, 0, 60);    // first third, 5 m right
         tally.Add(30, 0, -8, 60);  // middle, 8 m down

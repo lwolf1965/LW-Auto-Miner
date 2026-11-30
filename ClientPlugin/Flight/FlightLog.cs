@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Text;
 using ClientPlugin.Probe;
 
 namespace ClientPlugin.Flight;
@@ -14,21 +13,7 @@ internal static class FlightLog
     private static StreamWriter writer;
     private static readonly object Gate = new(); // the dialog logs its errors from the UI thread
 
-    public static void Open(string dataDir)
-    {
-        if (string.IsNullOrEmpty(dataDir)) return;
-        try
-        {
-            Directory.CreateDirectory(dataDir);
-            var path = Path.Combine(dataDir, "LwAutoMiner-flight.log");
-            if (File.Exists(path)) File.Copy(path, Path.Combine(dataDir, "LwAutoMiner-flight.previous.log"), overwrite: true);
-            writer = new StreamWriter(path, append: false, Encoding.UTF8) { AutoFlush = true };
-        }
-        catch (Exception e)
-        {
-            ProbeLog.Warn("Cannot write the flight log file: " + e.Message);
-        }
-    }
+    public static void Open(string dataDir) => writer = LogFiles.StartNew(dataDir, "LwAutoMiner-flight", "flight log file");
 
     public static void Info(string message) { ProbeLog.Info("FLIGHT " + message); Line("INFO ", message); }
     public static void Warn(string message) { ProbeLog.Warn("FLIGHT " + message); Line("WARN ", message); }

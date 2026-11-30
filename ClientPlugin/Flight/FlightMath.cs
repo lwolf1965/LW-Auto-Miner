@@ -1,3 +1,4 @@
+using Keen.VRage.Library.Mathematics;
 using System;
 
 namespace ClientPlugin.Flight;
@@ -6,11 +7,16 @@ internal enum StopReason
 {
     None, Emergency, StopButton, OffLine, Rotated, TooFast, WrongWay, MotherMoved, PilotInCockpit,
     TimeLimit, Obstacle, DisconnectFailed, ParkingBrakeOn, SteeringModeActive, DampenersOff, NoThrust,
-    GyroLost, ShipLost, WorldClosing, TurnFailed, BackOutBlocked, DockingFailed, Stuck, Error
+    GyroLost, ShipLost, WorldClosing, TurnFailed, BackOutBlocked, DockingFailed, Stuck, MinersWait,
+    NotMovingDocked, NotMovingNotDocked, Error
 }
 
-/// <summary>One straight stretch. <c>MaxSeconds</c> replaces the calculated time limit, where rock sets the pace.</summary>
-internal readonly record struct LegProfile(double Length, double SpeedCap, double AbortSpeed, double? MaxSeconds = null);
+/// <summary>
+/// One straight stretch. <c>MaxSeconds</c> replaces the calculated time limit, where rock sets the pace.
+/// <c>MaxAcceleration</c>: the most this stretch plans with, in m/s2.
+/// </summary>
+internal readonly record struct LegProfile(double Length, double SpeedCap, double AbortSpeed, double? MaxSeconds = null,
+    double MaxAcceleration = FlightLimits.MaxPlannedAcceleration);
 
 /// <summary>Flight limits (first values, not tuned) and controller constants.</summary>
 internal static class FlightLimits
@@ -23,10 +29,10 @@ internal static class FlightLimits
     public const double ObstacleMargin = 5;       // m beyond the braking distance
 
     // Controller (not part of the agreed limits).
-    public const double MaxPlannedAcceleration = 0.25; // m/s2, for speeding up and for the braking curve (light ship)
+    public const double MaxPlannedAcceleration = 0.25; // m/s2, speeding up and the braking curve; a leg may allow more
     public const double PlanShare = 0.8;             // a heavy ship plans with this part of what MaxInput can give
     public const double SimulationStep = 1.0 / 60;   // s, one game physics step (matches the logged start push)
-    public const double MaxCorrection = 0.5;         // m/s2
+    public const double MaxCorrection = 0.5;         // m/s2, at least; see FlightMath.BrakeLimit
     public const double SpeedGain = 2.0;             // 1/s
     public const double ArriveDistance = 0.05;       // m
     public const double CreepSpeed = 0.1;            // m/s, so the last centimetres do not take for ever
@@ -49,6 +55,9 @@ internal static class FlightLimits
     public const double SideSpeedGain = 4.0;         // 1/s
     public const double SideMaxAcceleration = 0.6;   // m/s2
 
+    // A leg on which the ship turns while it flies (the way home). It is steered by its centre of mass.
+    public const double TurningMaxSideDrift = 1;     // m from the straight line
+
     // In rock (drilling and backing out).
     public const double NoProgressSeconds = 3;       // s
     public const double ProgressDistance = 0.1;      // m the ship must gain in that time
@@ -58,7 +67,7 @@ internal static class FlightLimits
     public static double TimeLimit(in LegProfile leg, double planned)
     {
         if (leg.MaxSeconds is { } fixedLimit) return fixedLimit;
-        var expected = leg.Length / leg.SpeedCap + leg.SpeedCap / planned;
+        double expected = leg.Length / leg.SpeedCap + leg.SpeedCap / planned;
         return 2 * expected + 10;
     }
 
@@ -81,8 +90,9 @@ internal static class FlightMath
     /// Acceleration to plan with, from mass and thrust forwards and back. The game brakes harder (about 2x in one
     /// logged flight); the plan does not count on it.
     /// </summary>
-    public static double PlanAcceleration(double mass, double thrustForward, double thrustBack) =>
-        Math.Min(FlightLimits.MaxPlannedAcceleration,
+    public static double PlanAcceleration(double mass, double thrustForward, double thrustBack,
+        double most = FlightLimits.MaxPlannedAcceleration) =>
+        Math.Min(most,
             FlightLimits.PlanShare * FlightLimits.MaxInput * Math.Min(thrustForward, thrustBack) / mass);
 
     /// <param name="turnAllowance">How far the ship was already off its heading when the stretch began, in degrees.</param>
@@ -101,7 +111,7 @@ internal static class FlightMath
     public static double TargetSpeed(double remaining, double speedCap, double planned)
     {
         if (remaining <= FlightLimits.ArriveDistance) return 0;
-        var curve = Math.Sqrt(2 * planned * remaining);
+        double curve = Math.Sqrt(2 * planned * remaining);
         return Math.Min(speedCap, Math.Max(FlightLimits.CreepSpeed, curve));
     }
 
@@ -116,18 +126,22 @@ internal static class FlightMath
 
     public static double Acceleration(double remaining, double speedAlong, double speedCap, double planned)
     {
-        var target = TargetSpeed(remaining, speedCap, planned);
-        var feedForward = IsBraking(remaining, speedCap, planned) && speedAlong > FlightLimits.CreepSpeed ? -planned : 0;
-        var wanted = feedForward + FlightLimits.SpeedGain * (target - speedAlong);
-        return Math.Clamp(wanted, -FlightLimits.MaxCorrection, planned);
+        double target = TargetSpeed(remaining, speedCap, planned);
+        double feedForward = IsBraking(remaining, speedCap, planned) && speedAlong > FlightLimits.CreepSpeed ? -planned : 0;
+        double wanted = feedForward + FlightLimits.SpeedGain * (target - speedAlong);
+        return Math.Clamp(wanted, -BrakeLimit(planned), planned);
     }
+
+    /// <summary>The strongest braking the controller asks for: twice the planned one, and at least MaxCorrection.</summary>
+    public static double BrakeLimit(double planned) => Math.Max(FlightLimits.MaxCorrection, 2 * planned);
 
     /// <summary>
     /// True when the planned braking can no longer stop in time (the stop point moved closer). Then the input goes to
     /// zero and the dampeners brake with all they have.
     /// </summary>
-    public static bool MustBrakeHard(double remaining, double speedAlong) =>
-        speedAlong > FlightLimits.CreepSpeed && BrakingDistance(speedAlong, FlightLimits.MaxCorrection) >= remaining;
+    public static bool MustBrakeHard(double remaining, double speedAlong,
+        double planned = FlightLimits.MaxPlannedAcceleration) =>
+        speedAlong > FlightLimits.CreepSpeed && BrakingDistance(speedAlong, BrakeLimit(planned)) >= remaining;
 
     /// <summary>
     /// Wanted acceleration on one side axis, in m/s2. Not engaged means zero input, which leaves that axis to the
@@ -138,8 +152,21 @@ internal static class FlightMath
         if (!engaged) engaged = Math.Abs(offset) > FlightLimits.SideEngageOffset;
         else if (Math.Abs(offset) < FlightLimits.SideReleaseOffset && Math.Abs(speed) < FlightLimits.SideReleaseSpeed) engaged = false;
         if (!engaged) return 0;
-        var wanted = -FlightLimits.SideOffsetGain * offset - FlightLimits.SideSpeedGain * speed;
+        double wanted = -FlightLimits.SideOffsetGain * offset - FlightLimits.SideSpeedGain * speed;
         return Math.Clamp(wanted, -FlightLimits.SideMaxAcceleration, FlightLimits.SideMaxAcceleration);
+    }
+
+    /// <summary>
+    /// The acceleration back onto the line, for a leg that steers all axes all the time: from the way off the line and
+    /// the speed across it, at most <see cref="FlightLimits.SideMaxAcceleration"/>.
+    /// </summary>
+    public static Vector3 SideCorrection(Vector3 offLine, Vector3 sideVelocity)
+    {
+        Vector3 wanted = -offLine * (float)FlightLimits.SideOffsetGain - sideVelocity * (float)FlightLimits.SideSpeedGain;
+        float length = wanted.Length();
+        return length > FlightLimits.SideMaxAcceleration
+            ? wanted * (float)(FlightLimits.SideMaxAcceleration / length)
+            : wanted;
     }
 
     /// <summary>
@@ -149,9 +176,9 @@ internal static class FlightMath
     public static bool TryInput(double acceleration, double mass, double thrustForward, double thrustBack, out float input)
     {
         input = 0;
-        var thrust = acceleration >= 0 ? thrustForward : thrustBack;
+        double thrust = acceleration >= 0 ? thrustForward : thrustBack;
         if (!(thrust > 0) || !(mass > 0)) return false;
-        var share = Math.Clamp(acceleration * mass / thrust, -FlightLimits.MaxInput, FlightLimits.MaxInput);
+        double share = Math.Clamp(acceleration * mass / thrust, -FlightLimits.MaxInput, FlightLimits.MaxInput);
         if (Math.Abs(share) < FlightLimits.MinInput) share = acceleration >= 0 ? FlightLimits.MinInput : -FlightLimits.MinInput;
         input = (float)share;
         return true;

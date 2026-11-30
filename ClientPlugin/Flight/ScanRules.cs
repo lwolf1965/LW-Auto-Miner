@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace ClientPlugin.Flight;
@@ -15,5 +16,5 @@ internal static class ScanRules
 
     /// <summary>One row, each value 6 wide; "." where a ray hit no rock.</summary>
     public static string Row(IEnumerable<double?> metres) => string.Concat(metres.Select(m =>
-        (m is { } value ? value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : ".").PadLeft(6)));
+        (m is { } value ? value.ToString("0.00", CultureInfo.InvariantCulture) : ".").PadLeft(6)));
 }

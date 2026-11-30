@@ -25,9 +25,9 @@ internal static class NameTags
     /// <summary>In upper case.</summary>
     public static string FindMiner(IEnumerable<string> names)
     {
-        foreach (var name in names)
+        foreach (string name in names)
         {
-            var match = MinerPattern.Match(name);
+            Match match = MinerPattern.Match(name);
             if (match.Success) return match.Value.ToUpperInvariant();
         }
         return null;

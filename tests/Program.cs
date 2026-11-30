@@ -12,13 +12,13 @@ public static class Program
     public static int Main()
     {
         int passed = 0, failed = 0;
-        var tests = typeof(Program).Assembly.GetTypes()
+        IOrderedEnumerable<MethodInfo> tests = typeof(Program).Assembly.GetTypes()
             .Where(t => t.Name.EndsWith("Tests"))
             .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static))
             .Where(m => m.ReturnType == typeof(void) && m.GetParameters().Length == 0)
             .OrderBy(m => m.DeclaringType.Name).ThenBy(m => m.Name);
 
-        foreach (var test in tests)
+        foreach (MethodInfo test in tests)
         {
             try
             {

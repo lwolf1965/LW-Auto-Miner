@@ -1,4 +1,6 @@
-﻿using System;
+﻿using Keen.VRage.Core;
+using Keen.VRage.DCS.Accessors;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using ClientPlugin.Probe;
@@ -20,29 +22,27 @@ internal static class ClearanceProbe
 
     public static IReadOnlyList<SideRoom> Look(Session session, CubeGridComponent miner, Vector3 nose)
     {
-        var data = miner.Entity.Data;
+        DEntityContext data = miner.Entity.Data;
         if (!data.Has<BoundingBoxData>()) throw new InvalidOperationException("miner has no bounding box");
-        var bounds = data.Get<BoundingBoxData>().BoundingBox;
-        var half = bounds.Size * 0.5f;
-        var pose = ShipAccess.Transform(miner);
-        var rays = new RockRay(session, miner);
-        var (a, b) = ShipAxes.SideAxes(nose);
-
-        Vector3D World(Vector3 local) => pose.Position + (Vector3D)Vector3.Transform(local, pose.Orientation);
+        BoundingBox bounds = data.Get<BoundingBoxData>().BoundingBox;
+        Vector3 half = bounds.Size * 0.5f;
+        WorldTransform pose = ShipAccess.GridTransform(miner);
+        RockRay rays = new(session, miner);
+        (Vector3 a, Vector3 b) = ShipAxes.SideAxes(nose);
 
         return new[] { a, -a, b, -b }.Select(side =>
         {
-            var across = Vector3.Dot(side, a) != 0 ? b : a;
-            var reach = Math.Abs(Vector3.Dot(half, side));
-            var room = new SideRoom(side, NameOf(side), null, null);
-            for (var along = -1; along <= 1; along++)
-            for (var wide = -1; wide <= 1; wide++)
+            Vector3 across = Vector3.Dot(side, a) != 0 ? b : a;
+            float reach = Math.Abs(Vector3.Dot(half, side));
+            SideRoom room = new(side, NameOf(side), null, null);
+            for (int along = -1; along <= 1; along++)
+            for (int wide = -1; wide <= 1; wide++)
             {
-                var start = bounds.Center + nose * (Math.Abs(Vector3.Dot(half, nose)) * along * Spread) +
-                            across * (Math.Abs(Vector3.Dot(half, across)) * wide * Spread);
-                var end = start + side * (reach + (float)MiningScenario.ClearanceRange);
-                if (rays.Cast(World(start), World(end)).Rock is not { } hit) continue;
-                var metres = hit - reach;
+                Vector3 start = bounds.Center + nose * (Math.Abs(Vector3.Dot(half, nose)) * along * Spread) +
+                    across * (Math.Abs(Vector3.Dot(half, across)) * wide * Spread);
+                Vector3 end = start + side.Times(reach + MiningScenario.ClearanceRange);
+                if (rays.Cast(pose.ToWorld(start), pose.ToWorld(end)).Rock is not { } hit) continue;
+                double metres = hit - reach;
                 if (room.Metres is { } known && metres >= known) continue;
                 room = room with { Metres = metres, Where = along > 0 ? "front" : along < 0 ? "rear" : "middle" };
             }

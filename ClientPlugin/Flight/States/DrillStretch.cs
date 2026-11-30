@@ -1,4 +1,6 @@
-﻿using Keen.VRage.Library.Mathematics;
+﻿using Keen.Game2.Simulation.WorldObjects.CubeGrids;
+using Keen.VRage.Core;
+using Keen.VRage.Library.Mathematics;
 
 namespace ClientPlugin.Flight;
 
@@ -19,9 +21,14 @@ internal sealed class DrillStretch
     private ProgressWatch progress;
     private double startDepth, oreAge = OreInterval, cargoAge = CargoInterval;
     private readonly BodyRescan bodySearch = new();
+    private readonly LineOreWatch lineOre;
     private bool blocked;
 
-    public DrillStretch(FlightContext context) => this.context = context;
+    public DrillStretch(FlightContext context)
+    {
+        this.context = context;
+        lineOre = new LineOreWatch(context);
+    }
 
     public double Depth => leg == null ? startDepth : startDepth + leg.Along;
     public bool Braking => leg is { Braking: true };
@@ -39,7 +46,7 @@ internal sealed class DrillStretch
         run = context.Drill;
         startDepth = run.Depth;
         if (context.Recalled) return StateOutcome.Completed;
-        var (direction, distance) = run.WayTo(run.Plan.Length);
+        (Vector3 direction, double distance) = run.WayTo(run.Plan.Length);
         if (distance < ArrivedDistance || startDepth >= run.Plan.Length) return StateOutcome.Completed;
 
         leg = context.InRockLeg(context.Plan.Nose, direction, MiningScenario.Drilling(distance), contactEndsLeg: true);
@@ -56,73 +63,96 @@ internal sealed class DrillStretch
         cargoAge += dt;
         if (context.Recalled) leg.EndHere("dock button");
         bodySearch.Tick(run.Bodies, dt, allowed: !leg.Braking);
-        if (!leg.Braking && gap.Open(dt))
-        {
-            // The travel state goes on from here with its own stretch; the ship keeps moving.
-            run.Drills.Stop();
-            LogCargo($"drill stretch ended at depth={Depth:0.000} for a gap", ShipAccess.ReadCargoLoad(context.Miner));
-            return StateOutcome.Raise(FlightSignal.GapAhead);
-        }
-        if (!leg.Braking && oreAge >= OreInterval) CheckAhead();
-        if (!leg.Braking && cargoAge >= CargoInterval)
-        {
-            cargoAge = 0;
-            var load = ShipAccess.ReadCargoLoad(context.Miner);
-            LogCargo($"depth={Depth:0.000} noProgress={progress.Seconds:0.0} s restarts={leg.Restarts} " +
-                     $"drills={run.Drills.Describe()}", load);
-            if (load.Full)
-            {
-                context.CargoFull = true;
-                leg.EndHere("cargo limit reached");
-            }
-        }
-        if (!leg.Braking && progress.Stalled(leg.Along, dt))
-        {
-            var ahead = Look();
-            blocked = true;
-            run.BlockedDepth = Depth;
-            run.BlockedInOre = ahead.OreSeen;
-            leg.EndHere($"no progress for {FlightLimits.NoProgressSeconds:0} s at depth={Depth:0.000} in Remove mode; " +
-                        $"ahead: {ahead.Describe()}");
-        }
+        if (!leg.Braking && gap.Open(dt)) return EndForGap();
+        LookForReasonsToEnd(dt);
 
-        var step = leg.Tick(dt, context.MotherSpeed);
-        if (!blocked && leg.LimitHit != StopReason.None)
-        {
-            blocked = true;
-            run.BlockedDepth = Depth;
-            run.BlockedInOre = Look().OreSeen;
-            FlightLog.Info($"{context.Tag} DRILL contact limit {leg.LimitHit} at depth={Depth:0.000}, {run.DescribeDrift()}: stuck handling");
-        }
+        StepState step = leg.Tick(dt, context.MotherSpeed);
+        NoteContactLimit();
         if (leg.Braking) run.Drills.Stop();
-        if (!step.Arrived) return StateOutcome.From(step);
+        return step.Arrived ? End() : StateOutcome.From(step);
+    }
 
+    /// <summary>The travel state goes on from here with its own stretch; the ship keeps moving.</summary>
+    private StateOutcome EndForGap()
+    {
         run.Drills.Stop();
-        var last = ShipAccess.ReadCargoLoad(context.Miner);
+        LogCargo($"drill stretch ended at depth={Depth:0.000} for a gap", ShipAccess.ReadCargoLoad(context.Miner));
+        return StateOutcome.Raise(FlightSignal.GapAhead);
+    }
+
+    /// <summary>Each of these may end the leg; a braking leg is left alone.</summary>
+    private void LookForReasonsToEnd(double dt)
+    {
+        if (!leg.Braking && oreAge >= OreInterval) CheckAhead();
+        if (!leg.Braking && cargoAge >= CargoInterval) CheckCargo();
+        // After an escape the ship first removes its way past the place, with or without ore further on.
+        if (!leg.Braking && Depth >= run.RemoveUntil && lineOre.Over(run, dt))
+            leg.EndHere("no ore the collect cuts can reach on the rest of the line");
+        if (!leg.Braking && progress.Stalled(leg.Along, dt)) EndStalled();
+    }
+
+    private void CheckCargo()
+    {
+        cargoAge = 0;
+        CargoLoad load = ShipAccess.ReadCargoLoad(context.Miner);
+        LogCargo($"depth={Depth:0.000} noProgress={progress.Seconds:0.0} s restarts={leg.Restarts} " +
+                 $"{lineOre.Describe()} drills={run.Drills.Describe()}", load);
+        if (!load.Full) return;
+        context.CargoFull = true;
+        leg.EndHere("cargo limit reached");
+    }
+
+    private void EndStalled()
+    {
+        OreReport ahead = Look();
+        NoteBlocked(ahead.OreSeen);
+        leg.EndHere($"no progress for {FlightLimits.NoProgressSeconds:0} s at depth={Depth:0.000} in Remove mode; " +
+                    $"ahead: {ahead.Describe()}");
+    }
+
+    private void NoteContactLimit()
+    {
+        if (blocked || leg.LimitHit == StopReason.None) return;
+        NoteBlocked(Look().OreSeen);
+        FlightLog.Info($"{context.Tag} DRILL contact limit {leg.LimitHit} at depth={Depth:0.000}, {run.DescribeDrift()}: stuck handling");
+    }
+
+    private void NoteBlocked(bool oreSeen)
+    {
+        blocked = true;
+        run.BlockedDepth = Depth;
+        run.BlockedInOre = oreSeen;
+    }
+
+    private StateOutcome End()
+    {
+        run.Drills.Stop();
+        CargoLoad last = ShipAccess.ReadCargoLoad(context.Miner);
         context.CargoFull |= last.Full;
         LogCargo($"drill stretch ended at depth={Depth:0.000}, restarts={leg.Restarts}", last);
         return blocked ? StateOutcome.Raise(FlightSignal.Blocked) : StateOutcome.Completed;
     }
 
     private OreReport Look() =>
-        OreAhead.Look(context.Miner, run.Bodies.Found, (Vector3D)context.Line, MiningScenario.OreLookAhead);
+        OreAhead.Look(context.Miner, run.Bodies.Found, context.Line, MiningScenario.OreLookAhead);
 
     /// <summary>After an escape ore is not looked for up to a depth.</summary>
     private void CheckAhead()
     {
         oreAge = 0;
-        var forced = Depth < run.RemoveUntil;
-        var ahead = forced ? null : Look();
+        bool forced = Depth < run.RemoveUntil;
+        OreReport ahead = forced ? null : Look();
         OreFound = ahead is { Collect: true };
         Why = forced ? $"removing after an escape up to depth {run.RemoveUntil:0.0}" : $"ahead: {ahead.Describe()}";
     }
 
     private bool TryBeginRun()
     {
-        var grid = context.Grid;
-        var centre = ShipAccess.BoxCentre(grid);
-        var direction = (Vector3D)context.Line;
-        if (!DrillPlan.TryCrossBox(centre, direction, context.Target.Position, context.Target.BoxSize, out var near, out var far))
+        CubeGridComponent grid = context.Grid;
+        Vector3D centre = ShipAccess.BoxCentre(grid);
+        Vector3D direction = context.Line;
+        if (!DrillPlan.TryCrossBox(centre, direction, context.Target.Position, context.Target.BoxSize,
+            out double near, out double far))
         {
             FlightLog.Error($"{context.Tag} DRILL PLAN the drill line does not cross the ore box");
             return false;
@@ -132,7 +162,7 @@ internal sealed class DrillStretch
             FlightLog.Error($"{context.Tag} DRILL PLAN the drill cuts could not be read (no drill, or not a sphere)");
             return false;
         }
-        if (!DrillPlan.TryMake(near, far, reach, out var plan))
+        if (!DrillPlan.TryMake(near, far, reach, out DrillPlan plan))
         {
             FlightLog.Error($"{context.Tag} DRILL PLAN the far side of the box is already reached ({far:0.00} m ahead)");
             return false;
@@ -140,12 +170,13 @@ internal sealed class DrillStretch
         FlightLog.Info($"{context.Tag} DRILL PLAN box enters {plan.BoxNear:0.00} m and leaves {plan.BoxFar:0.00} m ahead of the ship box centre; " +
                        $"collect cut reach {plan.CollectReach:0.00}; length {plan.Length:0.00} m; nearest rock seen {context.RockAhead:0.00} m ahead");
 
-        var bodies = new VoxelBodies(context.Session, grid);
+        VoxelBodies bodies = new(context.Session, grid);
         bodies.Scan(VoxelBodies.Rays);
-        var start = ShipAccess.Transform(grid);
+        WorldTransform start = ShipAccess.ShipTransform(grid);
         FlightLog.Info($"{context.Tag} DRILL START POSE position=({start.Position.X:0.000}, {start.Position.Y:0.000}, {start.Position.Z:0.000}) " +
                        $"orientation={start.Orientation}; asteroid bodies found: {bodies.Found.Count}");
         context.Drill = new DrillRun(context, plan, start, new DrillSwitch(context.Tag, context.Miner), bodies);
+        context.KeepSavePoint(context.Drill);
         LogCargo("before drilling", ShipAccess.ReadCargoLoad(context.Miner));
         OreLeft.Log(context, context.Drill, "at drill start");
         return true;

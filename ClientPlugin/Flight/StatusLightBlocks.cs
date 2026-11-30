@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using ClientPlugin.Probe;
 using Keen.Game2.Simulation.WorldObjects.CubeBlocks;
@@ -15,20 +16,20 @@ internal static class StatusLightBlocks
 {
     public static void Show(string tag, GridInfo miner, StatusLight look)
     {
-        var written = 0;
-        foreach (var block in miner.Blocks.Where(b => NameTags.IsStatusLight(b.Name)))
+        int written = 0;
+        foreach (BlockInfo block in miner.Blocks.Where(b => NameTags.IsStatusLight(b.Name)))
         {
             try
             {
-                var lights = block.Entity.Components.OfType<LightComponent>().ToList();
-                var power = block.Entity.Components.OfType<PowerableBlockComponent>().FirstOrDefault();
+                List<LightComponent> lights = block.Entity.Components.OfType<LightComponent>().ToList();
+                PowerableBlockComponent power = block.Entity.Components.OfType<PowerableBlockComponent>().FirstOrDefault();
                 if (lights.Count == 0 || power == null)
                 {
                     FlightLog.Warn($"{tag} LIGHT '{block.Name}' is not a light that can be set (lights={lights.Count}, switch={power != null})");
                     continue;
                 }
                 if (look.On)
-                    foreach (var light in lights)
+                    foreach (LightComponent light in lights)
                         light.LightColor = new ColorSRGB(look.Red, look.Green, look.Blue).ToLinear();
                 power.Enabled = look.On;
                 written++;

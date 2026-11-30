@@ -26,23 +26,23 @@ internal sealed class OreProbe
 
     public void Attach(ShipScan scan)
     {
-        foreach (var grid in scan.Miners.Concat(scan.Mothers.Select(m => m.Grid)))
-        foreach (var block in grid.Blocks)
+        foreach (GridInfo grid in scan.Miners.Concat(scan.Mothers.Select(m => m.Grid)))
+        foreach (BlockInfo block in grid.Blocks)
         {
-            var server = block.Entity.TryGet<OreDetectorBlockServerComponent>();
+            OreDetectorBlockServerComponent server = block.Entity.TryGet<OreDetectorBlockServerComponent>();
             if (server?.Detector == null) continue;
             ProbeLog.Try("ore subscribe", () => Subscribe(server.Detector, $"{grid.Name} / {block.Name}"));
         }
     }
 
-    public Watch Find(OreDetectorComponent detector) => watches.TryGetValue(detector, out var watch) ? watch : null;
+    public Watch Find(OreDetectorComponent detector) => watches.TryGetValue(detector, out Watch watch) ? watch : null;
 
     private void Subscribe(OreDetectorComponent detector, string owner)
     {
         if (watches.TryGetValue(detector, out _)) return;
-        var watch = new Watch { Owner = owner };
+        Watch watch = new() { Owner = owner };
         watches.Add(detector, watch);
-        var entity = detector.Entity; // the detection signals are raised on the detector's own entity
+        Entity entity = detector.Entity; // the detection signals are raised on the detector's own entity
 
         OreDetectorComponent.OreDetectionAddedSignal.Subscribe(entity, (_, id, deposit) =>
         {

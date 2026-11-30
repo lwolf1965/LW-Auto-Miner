@@ -37,7 +37,7 @@ internal sealed class ShipInput
 
     public Vector3 Check()
     {
-        var readBack = ShipAccess.ReadMovement(Grid);
+        Vector3 readBack = ShipAccess.ReadMovement(Grid);
         if (written && (readBack - LastWritten).Length() > 0.0001f && Differences++ < LoggedDifferences)
             FlightLog.Warn($"{tag} input changed by something else: wrote {LastWritten}, now {readBack}");
         return readBack;

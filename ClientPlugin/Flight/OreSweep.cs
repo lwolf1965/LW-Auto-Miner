@@ -11,9 +11,9 @@ internal static class OreSweep
 {
     public static bool Contains(Vector3D point, Vector3D from, Vector3D to, double radius)
     {
-        var path = to - from;
-        var lengthSquared = Vector3D.Dot(path, path);
-        var share = lengthSquared > 0 ? Math.Clamp(Vector3D.Dot(point - from, path) / lengthSquared, 0, 1) : 0;
+        Vector3D path = to - from;
+        double lengthSquared = Vector3D.Dot(path, path);
+        double share = lengthSquared > 0 ? Math.Clamp(Vector3D.Dot(point - from, path) / lengthSquared, 0, 1) : 0;
         return (point - (from + path * share)).Length() <= radius;
     }
 }

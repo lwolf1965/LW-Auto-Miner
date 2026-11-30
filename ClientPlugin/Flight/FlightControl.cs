@@ -9,6 +9,7 @@ using Keen.Game2.Game.SessionComponents;
 using Keen.Game2.Simulation.RuntimeSystems.CoreScenes;
 using Keen.Game2.Simulation.WorldObjects.CubeGrids;
 using Keen.VRage.Core.Game.Systems;
+using Keen.VRage.Library.Mathematics;
 
 namespace ClientPlugin.Flight;
 
@@ -19,7 +20,7 @@ namespace ClientPlugin.Flight;
 internal static class FlightControl
 {
     private abstract record Command;
-    private sealed record StartCommand(string Tag, string Ore) : Command;
+    private sealed record StartCommand(string Tag, OreTarget Picked) : Command;
     private sealed record DockCommand(string Tag) : Command;
     private sealed record DockAllCommand : Command;
     private sealed record StopCommand(string Tag) : Command;
@@ -27,6 +28,7 @@ internal static class FlightControl
 
     private const double RowSeconds = 0.5;
     private const double MaxStepSeconds = 0.1;
+    private const double PilotSeconds = 0.5;
 
     private static readonly ConcurrentQueue<Command> Commands = new();
     private static int emergency;
@@ -34,12 +36,22 @@ internal static class FlightControl
     private static long lastViewRequest;
 
     private static WeakReference<Session> current;
-    private static MinerFlight flight;
-    private static long lastStep, nextRows;
+    private static readonly Fleet fleet = new();
+    private static readonly MutualWait mutualWait = new();
+    private static long lastStep, nextRows, nextPilotCheck;
+    private static readonly PilotWatch pilots = new();
     private static readonly CostMeter scanCost = new(), rowCost = new();
+    private static readonly OreCount oreCount = new();
+    private static readonly MinerSheets sheets = new();
     /// <summary>The last result per miner tag, shown until that miner is docked again or started again.</summary>
     private static readonly Dictionary<string, (string Text, StatusTone Tone, bool LeftDock)> Results = new();
     private static volatile bool canDockAny, canStopAny;
+    /// <summary>
+    /// The flights in the save file when this world was loaded. Only these can bring a miner home, and only until a
+    /// flight of that miner begins.
+    /// </summary>
+    private static List<SavedFlight> loaded = new();
+    private static readonly HashSet<string> notedSaves = new();
 
     /// <summary>Null until rows are built for this world; empty when no grid has a miner tag.</summary>
     public static IReadOnlyList<MinerRow> Rows => Volatile.Read(ref rows);
@@ -48,7 +60,8 @@ internal static class FlightControl
     /// <summary>Whether Stop all changes something. As fresh as <see cref="Rows"/>.</summary>
     public static bool CanStopAny => canStopAny;
 
-    public static void RequestStart(string tag, string ore) => Commands.Enqueue(new StartCommand(tag, ore));
+    /// <param name="picked">The marker picked in the dialog, as the row had it.</param>
+    public static void RequestStart(string tag, OreTarget picked) => Commands.Enqueue(new StartCommand(tag, picked));
     public static void RequestDock(string tag) => Commands.Enqueue(new DockCommand(tag));
     public static void RequestDockAll() => Commands.Enqueue(new DockAllCommand());
     public static void RequestStop(string tag) => Commands.Enqueue(new StopCommand(tag));
@@ -56,7 +69,7 @@ internal static class FlightControl
     public static void RequestEmergencyStop() => Interlocked.Exchange(ref emergency, 1);
 
     /// <summary>Server update thread only.</summary>
-    public static bool IsAtRock(CubeGridComponent grid) => flight is { AtRock: true } && flight.Grid == grid;
+    public static bool IsAtRock(CubeGridComponent grid) => fleet.ActiveOn(grid) is { AtRock: true };
 
     /// <summary>Called by the open dialog, so that rows are built only when someone looks.</summary>
     public static void KeepRowsFresh() => Interlocked.Exchange(ref lastViewRequest, Stopwatch.GetTimestamp());
@@ -65,98 +78,170 @@ internal static class FlightControl
     {
         try
         {
-            var scene = ProbeEngine.Host?.Scene?.UserObject as GameCoreScene;
-            var world = scene?.GameServer?.TryGet<WorldSessionComponent>();
-            if (world == null || !ReferenceEquals(world.OwnedSession, session)) return;
+            if (!ServerWorld.TryFind(session, out _, out WorldSessionComponent world)) return;
 
             if (session.IsUnloading)
             {
-                flight?.Finish(StopReason.WorldClosing);
+                FinishAll(StopReason.WorldClosing);
                 Forget();
                 return;
             }
             if (!updateLifetime) return;
 
-            if (current == null || !current.TryGetTarget(out var known) || !ReferenceEquals(known, session))
-            {
-                if (flight is { Active: true }) FlightLog.Warn("World changed during a flight; the flight is dropped.");
-                Forget();
-                current = new WeakReference<Session>(session);
-            }
-
+            FollowWorld(session);
             if (!session.Scene.IsCurrentThreadDCS())
                 throw new InvalidOperationException("Session.Update ran outside the DCS thread");
 
             // Stops come first, also while paused or saving.
-            if (Interlocked.Exchange(ref emergency, 0) == 1)
-            {
-                FlightLog.Info("Emergency stop requested.");
-                Commands.Clear();
-                flight?.Finish(StopReason.Emergency);
-            }
-            if (world.IsSaving) flight?.Hold();
-
-            var now = Stopwatch.GetTimestamp();
-            var dt = Math.Min(MaxStepSeconds, (now - lastStep) / (double)Stopwatch.Frequency);
-            lastStep = now;
-
-            // Only the server pause counts: while the server simulates, the safety checks must keep running.
-            var paused = world.Pause.IsPaused;
-            var viewed = now - Interlocked.Read(ref lastViewRequest) < 2 * Stopwatch.Frequency;
-            var rowsDue = viewed && now >= nextRows;
-            if (Commands.IsEmpty && flight is not { Active: true } && !rowsDue) return;
-
-            var scanStart = Stopwatch.GetTimestamp();
-            var scan = ShipScan.Build(session);
-            if (flight is { Active: true }) scanCost.Add(Stopwatch.GetElapsedTime(scanStart));
-            RunCommands(session, scan, paused || world.IsSaving);
-            if (!paused && !world.IsSaving)
-            {
-                flight?.Continue();
-                flight?.Tick(dt, scan);
-            }
-            CollectResult(scan);
-            // While the dialog is open a flight updates it on every step; else twice a second is enough.
-            if (rowsDue || viewed && flight != null)
-            {
-                nextRows = now + (long)(RowSeconds * Stopwatch.Frequency); // first: a failure must not retry every step
-                var rowsStart = Stopwatch.GetTimestamp();
-                Volatile.Write(ref rows, BuildRows(scan));
-                canDockAny = flight is { CanDock: true };
-                canStopAny = flight is { Active: true };
-                if (flight != null) rowCost.Add(Stopwatch.GetElapsedTime(rowsStart));
-            }
+            RunEmergencyStop();
+            if (world.IsSaving) ForEachFlight(f => f.Hold());
+            Step(session, world);
         }
         catch (Exception e)
         {
             FlightLog.Error("Flight control failed: " + e);
-            flight?.Finish(StopReason.Error);
+            FinishAll(StopReason.Error);
         }
+    }
+
+    private static void FinishAll(StopReason reason)
+    {
+        foreach (MinerFlight flight in fleet.All) flight.Finish(reason);
+    }
+
+    /// <summary>A failure in one flight ends that one and leaves the others flying.</summary>
+    private static void ForEachFlight(Action<MinerFlight> action)
+    {
+        foreach (MinerFlight flight in fleet.All)
+        {
+            try
+            {
+                action(flight);
+            }
+            catch (Exception e)
+            {
+                FlightLog.Error($"{flight.Tag} flight failed: {e}");
+                flight.Finish(StopReason.Error);
+            }
+        }
+    }
+
+    /// <summary>Another world than at the last update: nothing is kept, and its save file records are read.</summary>
+    private static void FollowWorld(Session session)
+    {
+        if (current != null && current.TryGetTarget(out Session known) && ReferenceEquals(known, session)) return;
+        if (fleet.AnyActive) FlightLog.Warn("World changed during a flight; the flights are dropped.");
+        Forget();
+        current = new WeakReference<Session>(session);
+        loaded = FlightSaveStore.Read().ToList();
+        FlightLog.Info($"SAVE at world load: {loaded.Count} saved flight records");
+    }
+
+    private static void RunEmergencyStop()
+    {
+        if (Interlocked.Exchange(ref emergency, 0) != 1) return;
+        FlightLog.Info("Emergency stop requested.");
+        Commands.Clear();
+        FinishAll(StopReason.Emergency);
+    }
+
+    /// <summary>One update of a running world: commands, the flight, pilots and dialog rows, each only when due.</summary>
+    private static void Step(Session session, WorldSessionComponent world)
+    {
+        long now = Stopwatch.GetTimestamp();
+        double dt = Math.Min(MaxStepSeconds, TickTime.Seconds(now - lastStep));
+        lastStep = now;
+
+        // Only the server pause counts: while the server simulates, the safety checks must keep running.
+        bool paused = world.Pause.IsPaused;
+        bool viewed = now - Interlocked.Read(ref lastViewRequest) < 2 * Stopwatch.Frequency;
+        bool rowsDue = viewed && now >= nextRows;
+        bool pilotsDue = !paused && !world.IsSaving && now >= nextPilotCheck;
+        if (pilotsDue) nextPilotCheck = now + TickTime.Ticks(PilotSeconds);
+        if (Commands.IsEmpty && !fleet.AnyActive && !rowsDue)
+        {
+            // No new scan just for this: only the seats of the probe's last one are read.
+            if (pilotsDue) WatchPilots(ProbeEngine.ScanOf(session));
+            return;
+        }
+
+        long scanStart = Stopwatch.GetTimestamp();
+        ShipScan scan = ShipScan.Build(session);
+        if (fleet.AnyActive) scanCost.Add(Stopwatch.GetElapsedTime(scanStart));
+        RunCommands(session, scan, paused || world.IsSaving);
+        if (!paused && !world.IsSaving)
+        {
+            ForEachFlight(f =>
+            {
+                f.Continue();
+                f.Tick(dt, scan);
+            });
+            StopMinersThatWaitForEachOther(dt);
+        }
+        CollectResults(scan);
+        if (pilotsDue) WatchPilots(scan);
+        // While the dialog is open the flights update it on every step; else twice a second is enough.
+        if (rowsDue || viewed && fleet.Count > 0) RefreshRows(scan, now);
+        if (viewed) oreCount.Step(session, scan, now);
+    }
+
+    /// <summary>All of them stop where they are: the player has to sort it out.</summary>
+    private static void StopMinersThatWaitForEachOther(double dt)
+    {
+        List<MinerFlight> waiting = fleet.All.Where(f => f.WaitingFor.Count > 0).ToList();
+        List<string> stuck = mutualWait.Update(waiting.ToDictionary(f => f.Tag,
+            f => (IReadOnlyList<string>)f.WaitingFor.Select(b => b.Tag).ToList()), dt);
+        if (stuck.Count == 0) return;
+        // The names first: a stopped miner waits for nobody.
+        List<(MinerFlight Flight, Blocker Other)> stops = waiting.Where(f => stuck.Contains(f.Tag))
+            .Select(f => (f, f.WaitingFor.FirstOrDefault(b => stuck.Contains(b.Tag)) ?? f.WaitingFor[0]))
+            .ToList();
+        foreach ((MinerFlight flight, Blocker other) in stops) flight.StopWaitingFor(other);
+    }
+
+    private static void RefreshRows(ShipScan scan, long now)
+    {
+        nextRows = now + TickTime.Ticks(RowSeconds); // first: a failure must not retry every step
+        long rowsStart = Stopwatch.GetTimestamp();
+        Volatile.Write(ref rows, BuildRows(scan, now));
+        canDockAny = rows.Any(r => r.CanDock);
+        canStopAny = fleet.AnyActive;
+        if (fleet.Count > 0) rowCost.Add(Stopwatch.GetElapsedTime(rowsStart));
     }
 
     private static void RunCommands(Session session, ShipScan scan, bool cannotStart)
     {
-        while (Commands.TryDequeue(out var command))
+        while (Commands.TryDequeue(out Command command))
         {
             switch (command)
             {
                 case DockAllCommand:
-                    flight?.Recall();
+                    ForEachFlight(f => f.Recall());
+                    if (cannotStart) break;
+                    foreach (GridInfo miner in scan.Miners)
+                        if (fleet.ActiveOf(miner.MinerTag) == null) TryResume(session, scan, miner);
                     break;
-                case DockCommand dock when flight?.Tag == dock.Tag:
-                    flight.Recall();
+                case DockCommand dock when fleet.ActiveOf(dock.Tag) is { } flying:
+                    flying.Recall();
+                    break;
+                case DockCommand dock when !cannotStart:
+                    if (scan.Miners.FirstOrDefault(m => m.MinerTag == dock.Tag) is { } stranded)
+                        TryResume(session, scan, stranded);
+                    break;
+                case DockCommand:
+                    FlightLog.Info("Dock ignored (paused or saving).");
                     break;
                 case StopAllCommand:
-                    flight?.Stop();
+                    ForEachFlight(f => f.Stop());
                     break;
-                case StopCommand stop when flight?.Tag == stop.Tag:
-                    flight.Stop();
+                case StopCommand stop:
+                    fleet.ActiveOf(stop.Tag)?.Stop();
                     break;
-                case StartCommand start when !cannotStart && flight is not { Active: true }:
+                case StartCommand start when !cannotStart && fleet.ActiveOf(start.Tag) == null:
                     Start(session, scan, start);
                     break;
                 case StartCommand start:
-                    FlightLog.Info($"Start of {start.Tag} ignored (paused, saving or another flight running).");
+                    FlightLog.Info($"Start of {start.Tag} ignored (paused, saving or already flying).");
                     break;
             }
         }
@@ -164,74 +249,195 @@ internal static class FlightControl
 
     private static void Start(Session session, ShipScan scan, StartCommand command)
     {
-        var miner = scan.Miners.FirstOrDefault(m => m.MinerTag == command.Tag);
+        GridInfo miner = scan.Miners.FirstOrDefault(m => m.MinerTag == command.Tag);
         if (miner == null) return;
-        var plan = Preflight.Check(scan, miner, ProbeEngine.Ore, out var refusal);
+        FlightPlan plan = Preflight.Check(scan, miner, ProbeEngine.Ore, out StartRefusal refusal);
         if (plan == null)
         {
             FlightLog.Info($"Start of {command.Tag} refused: {FlightText.Refused(refusal)}");
             return;
         }
-        var target = OreTargets.Nearest(scan, miner, ProbeEngine.Ore, command.Ore, ShipAccess.BoxCentre(miner.Grid));
-        if (target is not { } marker)
+        IReadOnlyList<OrePoint> points =
+            OrePoints.MarkUsed(OreTargets.List(scan, miner, ProbeEngine.Ore), fleet.TargetsExcept(command.Tag));
+        OrePoint point = OrePoints.Closest(points, command.Picked.Ore, command.Picked.Position, OrePoints.PickReach);
+        if (point == null)
         {
-            FlightLog.Info($"Start of {command.Tag} refused: no marker for ore '{command.Ore}'");
+            FlightLog.Info($"Start of {command.Tag} refused: the picked '{command.Picked.Ore}' marker is gone");
             return;
         }
-        Results.Remove(command.Tag);
-        scanCost.Reset();
-        rowCost.Reset();
-        flight = new MinerFlight(session, plan, marker);
-        flight.Start(); // an exception here goes to OnUpdate, which finishes the flight
+        if (point.UsedBy != null)
+        {
+            FlightLog.Info($"Start of {command.Tag} refused: the picked '{command.Picked.Ore}' marker is used by {point.UsedBy}");
+            return;
+        }
+        LogOreList(command, scan, miner, points, point);
+        MinerFlight flight = Begin(new MinerFlight(session, plan, point.Target, fleet, oreCount));
+        flight.Start(); // an exception here goes to OnUpdate, which finishes the flights
     }
 
-    private static void CollectResult(ShipScan scan)
+    /// <summary>Log only: what the dropdown had, and what the detectors saw before one deposit was listed once.</summary>
+    private static void LogOreList(StartCommand command, ShipScan scan, GridInfo miner, IReadOnlyList<OrePoint> points,
+        OrePoint chosen)
     {
-        if (flight is { Active: false })
+        List<OrePoint> seen = OreTargets.Seen(scan, miner, ProbeEngine.Ore).ToList();
+        FlightLog.Info($"{command.Tag} ORELIST {points.Count} markers listed, {seen.Count} seen; picked '{chosen.Target.Ore}', " +
+                       $"moved {(chosen.Target.Position - command.Picked.Position).Length():0.00} m since the dialog row");
+        foreach (OrePoint point in seen)
+            FlightLog.Info($"{command.Tag} ORELIST {point.Target.Ore} at=({point.Target.Position.X:0.0}, " +
+                           $"{point.Target.Position.Y:0.0}, {point.Target.Position.Z:0.0}) box=({point.Target.BoxSize.X:0.0}, " +
+                           $"{point.Target.BoxSize.Y:0.0}, {point.Target.BoxSize.Z:0.0}) distance={point.Distance:0.0} " +
+                           $"mother={point.Target.FromMother} source='{point.Target.Source}' " +
+                           $"listed={points.Any(p => p.Target == point.Target)}");
+    }
+
+    private static MinerFlight Begin(MinerFlight next)
+    {
+        Results.Remove(next.Tag);
+        loaded.RemoveAll(f => f.MinerTag == next.Tag);
+        if (!fleet.AnyActive)
         {
-            FlightLog.Info($"{flight.Tag} COST on the game thread during the flight: ship scan {scanCost.Describe()}; " +
+            scanCost.Reset();
+            rowCost.Reset();
+        }
+        fleet.Add(next);
+        FlightLog.Info($"{next.Tag} SETTINGS {Config.Current.Describe()}");
+        return next;
+    }
+
+    /// <summary>
+    /// The loaded record that fits a miner standing outside the dock without a pilot, or null. The first look at each
+    /// miner is logged, with how far off the nearest record is when none fits.
+    /// </summary>
+    private static SaveMatch? Saved(ShipScan scan, GridInfo miner)
+    {
+        if (loaded.Count == 0 || fleet.ActiveOf(miner.MinerTag) != null || scan.Mothers.Count != 1 ||
+            scan.Links.Any(l => l.Grid == miner) || ShipAccess.HasPilot(miner)) return null;
+        if (ResumeRules.Best(loaded, miner.MinerTag, miner.Name, scan.Mothers[0].Grid.Name,
+                FlightContext.GridPoseOf(miner.Grid)) is not { } match) return null;
+        if (notedSaves.Add($"{miner.MinerTag} {match.Fits}"))
+            FlightLog.Info($"{miner.MinerTag} RESUME {(match.Fits ? "possible with Dock" : "not possible, no record fits")}: " +
+                           $"nearest record saved in {match.Flight.State} at {match.Flight.SavedAt:HH:mm:ss}, " +
+                           $"{match.Metres:0.000} m and {match.Degrees:0.00} deg off");
+        return match.Fits ? match : null;
+    }
+
+    /// <summary>Dock for a miner that a loaded world left outside. False: nothing began; the log says why.</summary>
+    private static bool TryResume(Session session, ShipScan scan, GridInfo miner)
+    {
+        if (Saved(scan, miner) is not { } match) return false;
+        SavedFlight saved = match.Flight;
+        FlightPlan plan = Preflight.CheckResume(scan, miner, saved, out string problem);
+        FlightState? first = null;
+        if (plan != null)
+        {
+            DockedPlace place = saved.Dock.ToDockPose().Place(FlightContext.GridPoseOf(plan.Mother.Grid));
+            Vector3D pivot = plan.Connector.WorldSpacePivotTransform.Position;
+            first = ResumeRules.FirstState(saved, WorldMath.Offset(pivot, place.Pivot), DockPose.Across(pivot, place),
+                place.Outward, out problem);
+        }
+        if (first is not { } state)
+        {
+            FlightLog.Warn($"{miner.MinerTag} RESUME refused: {problem}");
+            return false;
+        }
+        SavedTarget target = saved.Target;
+        OreTarget marker = new(new OreName(target.Ore, target.Label ?? target.Ore), target.Position.ToVector3D(),
+            target.BoxSize.ToVector3D(), target.Source, target.FromMother);
+        Begin(new MinerFlight(session, plan, marker, fleet, oreCount)).Resume(saved, state, match);
+        return true;
+    }
+
+    private static void CollectResults(ShipScan scan)
+    {
+        foreach (MinerFlight flight in fleet.All.Where(f => !f.Active))
+        {
+            FlightLog.Info($"{flight.Tag} COST on the game thread during the flights: ship scan {scanCost.Describe()}; " +
                            $"dialog rows {rowCost.Describe()}");
             if (flight.KeepResult) Results[flight.Tag] = (flight.Status, flight.Tone, false);
-            flight = null;
+            fleet.Remove(flight);
             nextRows = 0;
         }
-        foreach (var tag in Results.Keys.ToList())
+        foreach (string tag in Results.Keys.ToList())
         {
-            var miner = scan.Miners.FirstOrDefault(m => m.MinerTag == tag);
-            var docked = miner != null && scan.Links.Any(l => l.Grid == miner);
-            var (text, tone, leftDock) = Results[tag];
+            GridInfo miner = scan.Miners.FirstOrDefault(m => m.MinerTag == tag);
+            bool docked = miner != null && scan.Links.Any(l => l.Grid == miner);
+            (string text, StatusTone tone, bool leftDock) = Results[tag];
             if (!docked) Results[tag] = (text, tone, true);
             else if (leftDock) Results.Remove(tag);
         }
     }
 
-    private static IReadOnlyList<MinerRow> BuildRows(ShipScan scan)
+    /// <summary>
+    /// A pilot who takes a miner over clears its last result and gets a white status light; the light goes off when he
+    /// leaves. A failure for one miner never ends a flight.
+    /// </summary>
+    private static void WatchPilots(ShipScan scan)
     {
-        var list = new List<MinerRow>();
-        foreach (var miner in scan.Miners)
+        if (scan == null) return;
+        foreach (GridInfo miner in scan.Miners)
         {
-            var plan = Preflight.Check(scan, miner, ProbeEngine.Ore, out var refusal);
-            var flying = flight is { Active: true } && flight.Grid == miner.Grid;
-            var (status, tone) = flying ? (flight.Status, flight.Tone)
-                : Results.TryGetValue(miner.MinerTag, out var result) ? (result.Text, result.Tone)
+            try
+            {
+                bool flying = fleet.ActiveOn(miner.Grid) != null;
+                // By tag and grid: two grids with the same tag must not take turns.
+                string key = $"{miner.MinerTag} {miner.Grid.GetHashCode()}";
+                PilotChange change = pilots.Update(key, ShipAccess.HasPilot(miner), flying);
+                if (change == PilotChange.None) continue;
+                if (change == PilotChange.Entered) Results.Remove(miner.MinerTag);
+                FlightLog.Info($"PILOT {miner.MinerTag} {change}");
+                StatusLightBlocks.Show(miner.MinerTag, miner,
+                    change == PilotChange.Entered ? StatusLights.Pilot : StatusLights.Off);
+            }
+            catch (Exception e)
+            {
+                FlightLog.Warn($"PILOT {miner.MinerTag} could not be checked: {e.Message}");
+            }
+        }
+    }
+
+    private static IReadOnlyList<MinerRow> BuildRows(ShipScan scan, long now)
+    {
+        List<MinerRow> list = new();
+        foreach (GridInfo miner in scan.Miners)
+        {
+            FlightPlan plan = Preflight.Check(scan, miner, ProbeEngine.Ore, out StartRefusal refusal);
+            MinerFlight flight = fleet.ActiveOn(miner.Grid);
+            bool flying = flight != null;
+            (string status, StatusTone tone) = flying ? (flight.Status, flight.Tone)
+                : ShipAccess.HasPilot(miner) ? (FlightText.PilotInControl, StatusTone.Normal)
+                : Results.TryGetValue(miner.MinerTag, out (string Text, StatusTone Tone, bool LeftDock) result) ? (result.Text, result.Tone)
                 : plan != null ? (FlightText.Ready, StatusTone.Normal)
                 : (FlightText.Refused(refusal), refusal.Problem == StartProblem.CargoOverMaximum
                     ? StatusTone.Waiting // its text is "Unload waiting"
-                    : StatusTone.Normal);
-            var load = ShipAccess.ReadCargoLoad(miner);
+                    : StatusTone.Problem);
+            CargoLoad load = ShipAccess.ReadCargoLoad(miner);
             list.Add(new MinerRow(miner.MinerTag, miner.Name, status, tone,
                 MinerRows.Battery(miner), MinerRows.Hydrogen(miner), MinerRows.Cargo(load), load.OverMax,
-                MinerRows.Ores(scan, miner, ProbeEngine.Ore), CanStart: plan != null && flight is not { Active: true },
-                CanDock: flying && flight.CanDock, CanStop: flying, MiningOre: flying ? flight.Ore : null));
+                oreCount.Listed(miner.MinerTag,
+                    OrePoints.MarkUsed(OreTargets.List(scan, miner, ProbeEngine.Ore), fleet.TargetsExcept(miner.MinerTag)),
+                    now),
+                CanStart: plan != null && fleet.ActiveOf(miner.MinerTag) == null,
+                CanDock: flying ? flight.CanDock : Saved(scan, miner) != null, CanStop: flying,
+                Mining: flying ? oreCount.WithAmount(miner.MinerTag, Mining(flight.Target, miner), now) : null,
+                Info: sheets.For(scan, miner, now)));
         }
         return list;
     }
 
+    private static OrePoint Mining(OreTarget target, GridInfo miner) =>
+        new(target, Vector3D.Distance(ShipAccess.BoxCentre(miner.Grid), target.Position));
+
     private static void Forget()
     {
-        flight = null;
+        fleet.Clear();
+        mutualWait.Forget();
+        oreCount.Clear();
+        sheets.Clear();
         current = null;
         Results.Clear();
+        loaded = new List<SavedFlight>();
+        notedSaves.Clear();
+        pilots.Forget();
         canDockAny = canStopAny = false;
         Commands.Clear();
         Volatile.Write(ref rows, null);

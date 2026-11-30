@@ -35,7 +35,7 @@ public static class FlightMathTests
 
     public static void HeavyShipPlansFromTheWeakerSide()
     {
-        var planned = FlightMath.PlanAcceleration(120_000, 90_000, 60_000);
+        double planned = FlightMath.PlanAcceleration(120_000, 90_000, 60_000);
         Assert.True(Math.Abs(planned - 0.8 * 0.3 * 60_000 / 120_000) < 1e-12, planned.ToString());
     }
 
@@ -53,20 +53,30 @@ public static class FlightMathTests
         Assert.False(FlightMath.MustBrakeHard(remaining: 0, speedAlong: 0.05), "creeping is not hard braking");
     }
 
+    public static void OnlyALegThatAllowsMoreBrakesHarder()
+    {
+        Assert.Equal(FlightLimits.MaxCorrection, FlightMath.BrakeLimit(FlightLimits.MaxPlannedAcceleration), "as before");
+        Assert.Equal(FlightLimits.MaxCorrection, FlightMath.BrakeLimit(0.1), "heavy ship");
+        double most = MiningScenario.FastBack(40).MaxAcceleration;
+        Assert.Equal(0.5, FlightMath.PlanAcceleration(38_000, 165_000, 165_000, most), "light ship on the fast way back");
+        Assert.Equal(1.0, FlightMath.BrakeLimit(0.5));
+        Assert.Equal(FlightLimits.MaxPlannedAcceleration, MiningScenario.TunnelEntry(40).MaxAcceleration, "forward unchanged");
+    }
+
     public static void InputNeverFallsIntoTheDampenerDeadBand()
     {
-        foreach (var acceleration in new[] { 0.0, 1e-9, -1e-9, 0.00001, -0.00001 })
+        foreach (double acceleration in new[] { 0.0, 1e-9, -1e-9, 0.00001, -0.00001 })
         {
-            Assert.True(FlightMath.TryInput(acceleration, 15_000, 60_000, 60_000, out var input));
+            Assert.True(FlightMath.TryInput(acceleration, 15_000, 60_000, 60_000, out float input));
             Assert.True(Math.Abs(input) > 0.001f, $"input {input} for {acceleration}");
         }
     }
 
     public static void InputIsCappedAndNeedsThrustOnTheRightSide()
     {
-        Assert.True(FlightMath.TryInput(100, 15_000, 60_000, 60_000, out var forward));
+        Assert.True(FlightMath.TryInput(100, 15_000, 60_000, 60_000, out float forward));
         Assert.Equal((float)FlightLimits.MaxInput, forward);
-        Assert.True(FlightMath.TryInput(-100, 15_000, 60_000, 60_000, out var back));
+        Assert.True(FlightMath.TryInput(-100, 15_000, 60_000, 60_000, out float back));
         Assert.Equal(-(float)FlightLimits.MaxInput, back);
         Assert.False(FlightMath.TryInput(0.2, 15_000, 0, 60_000, out _), "no forward thrust");
         Assert.False(FlightMath.TryInput(-0.2, 15_000, 60_000, 0, out _), "no backward thrust");
@@ -75,7 +85,7 @@ public static class FlightMathTests
 
     public static void SideCorrectionEngagesAndReleasesWithAGap()
     {
-        var engaged = false;
+        bool engaged = false;
         Assert.Equal(0.0, FlightMath.SideAcceleration(0.04, 0, ref engaged), "under the engage offset");
         Assert.True(FlightMath.SideAcceleration(0.06, 0, ref engaged) < 0, "pushes back");
         Assert.True(FlightMath.SideAcceleration(0.03, 0, ref engaged) < 0, "stays on between the two offsets");
@@ -89,29 +99,33 @@ public static class FlightMathTests
     /// </summary>
     public static void ControllerArrivesOnAnIdealLine()
     {
-        foreach (var leg in new[] { MiningScenario.Departure, MiningScenario.Approach(370), MiningScenario.Approach(1_000),
+        foreach (LegProfile leg in new[] { MiningScenario.Departure, MiningScenario.Approach(370), MiningScenario.Approach(1_000),
                      MiningScenario.BackOut(15), MiningScenario.BackOut(1), MiningScenario.BackOut(90),
-                     MiningScenario.Drilling(115), MiningScenario.Drilling(2) })
-        foreach (var mass in new[] { 15_000.0, 70_000.0 })
+                     MiningScenario.Drilling(115), MiningScenario.Drilling(2), MiningScenario.ReturnCollected(16),
+                     MiningScenario.FastBack(10), MiningScenario.FastBack(43), MiningScenario.FastBack(400),
+                     MiningScenario.TunnelEntry(43) })
+        foreach (double mass in new[] { 15_000.0, 70_000.0 })
         {
             const double thrust = 53_702, dt = FlightLimits.SimulationStep;
-            var planned = FlightMath.PlanAcceleration(mass, thrust, thrust);
+            double planned = FlightMath.PlanAcceleration(mass, thrust, thrust, leg.MaxAcceleration);
             double along = 0, speed = 0, top = 0, seconds = 0;
-            while (leg.Length - along > FlightLimits.ArriveDistance && !FlightMath.MustBrakeHard(leg.Length - along, speed))
+            while (leg.Length - along > FlightLimits.ArriveDistance && !FlightMath.MustBrakeHard(leg.Length - along, speed, planned))
             {
-                var wanted = FlightMath.Acceleration(leg.Length - along, speed, leg.SpeedCap, planned);
-                Assert.True(FlightMath.TryInput(wanted, mass, thrust, thrust, out var input));
+                double wanted = FlightMath.Acceleration(leg.Length - along, speed, leg.SpeedCap, planned);
+                Assert.True(FlightMath.TryInput(wanted, mass, thrust, thrust, out float input));
                 speed += input * thrust / mass * dt;
                 along += speed * dt;
                 seconds += dt;
                 top = Math.Max(top, speed);
                 if (seconds > FlightLimits.TimeLimit(leg, planned)) break;
             }
-            var what = $"{leg.Length} m at {mass} kg";
+            string what = $"{leg.Length} m at {mass} kg";
             Assert.True(seconds <= FlightLimits.TimeLimit(leg, planned), what + ": time limit");
             Assert.True(top <= leg.AbortSpeed, what + $": top speed {top:0.00}");
             Assert.True(Math.Abs(leg.Length - along) < 0.3, what + $": ended at {along:0.000}");
-            Assert.True(speed < 0.2, what + $": still moving {speed:0.000}");
+            // The braking curve has this speed where the leg arrives; the dampeners take the rest.
+            double arriving = Math.Max(0.2, Math.Sqrt(2 * planned * FlightLimits.ArriveDistance));
+            Assert.True(speed < arriving, what + $": still moving {speed:0.000}");
         }
     }
 }
@@ -148,8 +162,8 @@ public static class ScenarioAndTextTests
     /// <summary>A new stop reason without its own text would show as "error".</summary>
     public static void EveryStopReasonHasItsOwnText()
     {
-        var fallback = FlightText.Describe(StopReason.Error);
-        foreach (var reason in Enum.GetValues<StopReason>())
+        string fallback = FlightText.Describe(StopReason.Error);
+        foreach (StopReason reason in Enum.GetValues<StopReason>())
         {
             if (reason is StopReason.None or StopReason.Error) continue;
             Assert.True(FlightText.Describe(reason) != fallback, reason + " has no text");

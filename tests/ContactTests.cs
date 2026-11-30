@@ -1,6 +1,5 @@
 using System;
 using ClientPlugin.Flight;
-using ClientPlugin.Ui;
 using Keen.VRage.Library.Mathematics;
 
 namespace LwAutoMiner.Tests;
@@ -25,16 +24,17 @@ public static class ContactTests
 
     public static void TheHeadingHoldTurnsTheShipBackFromAnySide()
     {
-        var heading = Quaternion.CreateFromAxisAngle(Vector3.Normalize(new Vector3(1, 2, 3)), 2.4f);
-        foreach (var axis in new[] { new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1), Vector3.Normalize(new Vector3(-1, 1, -2)) })
+        Quaternion heading = Quaternion.CreateFromAxisAngle(Vector3.Normalize(new Vector3(1, 2, 3)), 2.4f);
+        foreach (Vector3 axis in new[] { new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1),
+            Vector3.Normalize(new Vector3(-1, 1, -2)) })
         {
-            var ship = Quaternion.CreateFromAxisAngle(axis, 0.05f) * heading;
-            for (var i = 0; i < 300; i++)
+            Quaternion ship = Quaternion.CreateFromAxisAngle(axis, 0.05f) * heading;
+            for (int i = 0; i < 300; i++)
             {
-                var local = Attitude.LocalRate(ship, heading, FlightLimits.HeadingGain, FlightLimits.TurnMaxRate);
+                Vector3 local = Attitude.LocalRate(ship, heading, FlightLimits.HeadingGain, FlightLimits.TurnMaxRate);
                 Assert.True(local.Length() <= FlightLimits.TurnMaxRate + 1e-5);
-                var world = Vector3.Transform(local, ship); // the rate is in the ship's own axes
-                var speed = world.Length();
+                Vector3 world = Vector3.Transform(local, ship); // the rate is in the ship's own axes
+                float speed = world.Length();
                 if (speed > 1e-9f) ship = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(world / speed, speed / 60) * ship);
             }
             Assert.Near(0, Attitude.Error(ship, heading).Radians, "back on the heading");
@@ -44,20 +44,4 @@ public static class ContactTests
 
     public static void ALimitInTheEscapeCircleIsStuckAgain() =>
         Assert.Equal(FlightState.Stuck, Transitions.Next(FlightState.NoseCircle, FlightSignal.Blocked));
-
-    public static void TheOreDropdownShowsTheMinedOreThenTheLastPickThenTheFirst()
-    {
-        OreName Ore(string key) => new(key, key.Replace("Ore", ""));
-        var detected = new[] { Ore("CobaltOre"), Ore("CopperOre"), Ore("IceOre") };
-        Assert.Equal(0, OreChoice.For(detected, null, null).Index, "first");
-        Assert.Equal(1, OreChoice.For(detected, null, "CopperOre").Index, "picked");
-        Assert.Equal(2, OreChoice.For(detected, new OreName("IceOre", "other label"), "CopperOre").Index, "mined wins");
-        Assert.Equal(3, OreChoice.For(detected, new OreName("IceOre", "other label"), null).Items.Count, "found by its key");
-        Assert.Equal(0, OreChoice.For(detected, null, "GoldOre").Index, "picked ore not detected");
-        var gone = OreChoice.For(detected, Ore("GoldOre"), null);
-        Assert.Equal("GoldOre", gone.Items[gone.Index].Key, "mined ore not detected any more");
-        Assert.Equal("Gold", gone.Items[gone.Index].ToString(), "the dropdown shows the label");
-        var empty = OreChoice.For(Array.Empty<OreName>(), null, "IceOre");
-        Assert.Equal(OreChoice.None, empty.Items[empty.Index], "nothing detected");
-    }
 }

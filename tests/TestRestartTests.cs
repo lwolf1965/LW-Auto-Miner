@@ -8,7 +8,7 @@ public static class TestRestartTests
 
     public static void ItRestartsWhenTheCargoWasStillForTenSecondsWithRoom()
     {
-        var rule = new TestRestartRule();
+        TestRestartRule rule = new();
         Assert.False(rule.Ready(Load(84), true, 0.5), "first look");
         Assert.False(rule.Ready(Load(84), true, 9.9), "not yet");
         Assert.True(rule.Ready(Load(84), true, 0.2), "ten seconds");
@@ -16,7 +16,7 @@ public static class TestRestartTests
 
     public static void ChangingCargoStartsTheTimeAgain()
     {
-        var rule = new TestRestartRule();
+        TestRestartRule rule = new();
         rule.Ready(Load(139), true, 0.5);
         rule.Ready(Load(120), true, 9.9);
         Assert.False(rule.Ready(Load(100), true, 0.5), "still unloading");
@@ -26,12 +26,12 @@ public static class TestRestartTests
 
     public static void ItNeedsTenTonnesFree()
     {
-        var rule = new TestRestartRule();
+        TestRestartRule rule = new();
         rule.Ready(Load(131), true, 0.5);
         Assert.False(rule.Ready(Load(131), true, 60), "9 t free");
         rule.Ready(Load(130), true, 0.5);
         Assert.True(rule.Ready(Load(130), true, 10), "10 t free");
-        var unknown = new TestRestartRule();
+        TestRestartRule unknown = new();
         unknown.Ready(new CargoLoad(0, null), true, 0.5);
         Assert.False(unknown.Ready(new CargoLoad(0, null), true, 60), "no maximum");
     }
@@ -42,7 +42,7 @@ public static class TestRestartTests
         Assert.False(TestRestartRule.Repeats(false, false, false), "no rock, never drilled");
         Assert.False(TestRestartRule.Repeats(true, true, false), "dock");
         Assert.False(TestRestartRule.Repeats(true, false, true), "stuck");
-        var rule = new TestRestartRule();
+        TestRestartRule rule = new();
         rule.Ready(Load(0), true, 0.5);
         Assert.False(rule.Ready(Load(0), false, 60), "not connected");
         Assert.False(rule.Ready(Load(0), true, 0.5), "the time starts again");

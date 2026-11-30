@@ -7,7 +7,7 @@ internal enum ShipDirection { Forward, Back, Left, Right, Up, Down }
 /// <summary>Normal thrust of a ship in newtons, in all six grid directions.</summary>
 internal readonly record struct ShipThrust(double Forward, double Backward, double Left, double Right, double Up, double Down)
 {
-    private const double MinimumThrust = 1; // N; less than this counts as none (guards against rounding leftovers)
+    public const double MinimumThrust = 1; // N; less than this counts as none (guards against rounding leftovers)
 
     public double Weakest => Math.Min(Math.Min(Math.Min(Forward, Backward), Math.Min(Left, Right)), Math.Min(Up, Down));
 
@@ -45,7 +45,7 @@ internal static class LoadLimits
     public const double SafeShare = 0.9;
 
     /// <summary>1 / square root of 3: the smallest possible largest part of a direction on the world axes.</summary>
-    private static readonly double WorstAnglePart = 1 / Math.Sqrt(3);
+    public static readonly double WorstAnglePart = 1 / Math.Sqrt(3);
 
     public static double StartAcceleration(double minSpeed) => minSpeed / FlightLimits.SimulationStep;
 

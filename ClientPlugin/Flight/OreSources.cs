@@ -22,26 +22,26 @@ internal static class OreSources
 
     public static IEnumerable<OreFinding> For(ShipScan scan, GridInfo miner, OreProbe probe)
     {
-        foreach (var finding in Of(miner, probe, sharedOnly: false))
+        foreach (OreFinding finding in Of(miner, probe, sharedOnly: false))
             yield return finding;
-        foreach (var (mother, _) in scan.Mothers)
+        foreach ((GridInfo mother, string _) in scan.Mothers)
         {
             if (!HasAntenna(mother)) continue;
-            foreach (var finding in Of(mother, probe, sharedOnly: true))
+            foreach (OreFinding finding in Of(mother, probe, sharedOnly: true))
                 yield return finding;
         }
     }
 
     private static IEnumerable<OreFinding> Of(GridInfo grid, OreProbe probe, bool sharedOnly)
     {
-        foreach (var block in grid.Blocks)
+        foreach (BlockInfo block in grid.Blocks)
         {
-            var detector = block.Entity.TryGet<OreDetectorBlockServerComponent>()?.Detector;
+            OreDetectorComponent detector = block.Entity.TryGet<OreDetectorBlockServerComponent>()?.Detector;
             if (detector == null || sharedOnly && (!block.Block.Working || !Broadcasts(block))) continue;
-            var watch = probe.Find(detector);
+            OreProbe.Watch watch = probe.Find(detector);
             if (watch == null) continue;
-            var source = $"{grid.Name} / {block.Name}";
-            foreach (var deposit in watch.Deposits.Values)
+            string source = $"{grid.Name} / {block.Name}";
+            foreach (VoxelMaterialDeposit deposit in watch.Deposits.Values)
                 yield return new OreFinding(deposit, source, sharedOnly);
         }
     }

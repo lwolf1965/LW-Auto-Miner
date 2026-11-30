@@ -8,10 +8,10 @@ internal static class RunLength
 {
     public static string Encode(ReadOnlySpan<int> codes)
     {
-        var text = new StringBuilder();
-        for (var start = 0; start < codes.Length;)
+        StringBuilder text = new();
+        for (int start = 0; start < codes.Length;)
         {
-            var end = start + 1;
+            int end = start + 1;
             while (end < codes.Length && codes[end] == codes[start]) end++;
             if (start > 0) text.Append(' ');
             text.Append(end - start).Append(':').Append(codes[start]);

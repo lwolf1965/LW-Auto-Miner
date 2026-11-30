@@ -1,3 +1,4 @@
+using ClientPlugin.Flight;
 using System;
 using Keen.Game2.Simulation.WorldObjects.CubeGrids;
 using Keen.VRage.Core;
@@ -36,45 +37,21 @@ internal sealed class RockRay
 
     public Result Cast(Vector3D from, Vector3D to)
     {
-        var path = (Vector3)(to - from);
-        var length = (to - from).Length();
-        var hits = new Buffer<SweepQueryHit>();
-        var skip = new Buffer<DEntity>();
-        try
+        Vector3 path = WorldMath.Offset(from, to);
+        double length = (to - from).Length();
+        using RayHits cast = RayHits.Ray(physics, miner.Entity, from, path);
+        double? nearest = null;
+        int rockHits = 0;
+        foreach (SweepQueryHit hit in cast.All)
         {
-            skip.Add(miner.Entity.DEntity);
-            var args = new RayCastArgs { Position = from, Direction = path, IgnoredEntities = skip };
-            physics.CastRay(hits, in args, default);
-            ReadOnlySpan<SweepQueryHit> found = hits.Data;
-            double? nearest = null;
-            var rockHits = 0;
-            foreach (var hit in found)
-            {
-                if (hit.Fraction < 0) continue;
-                if (!IsRock(Entity.TryGetFromDataEntity((session.Scene, hit.Body)))) continue;
-                rockHits++;
-                var distance = hit.Fraction * length;
-                if (nearest is null || distance < nearest) nearest = distance;
-            }
-            return new Result(nearest, found.Length, rockHits);
+            if (hit.Fraction < 0) continue;
+            if (!IsRock(RayHits.EntityOf(session, hit.Body))) continue;
+            rockHits++;
+            double distance = hit.Fraction * length;
+            if (nearest is null || distance < nearest) nearest = distance;
         }
-        finally
-        {
-            skip.Dispose();
-            hits.Dispose();
-        }
+        return new Result(nearest, cast.All.Length, rockHits);
     }
 
-    /// <summary>
-    /// Looks through the component list: asking the entity for the component by type found no rock, even next to rock.
-    /// </summary>
-    public static bool IsRock(Entity entity)
-    {
-        if (entity == null) return false;
-        foreach (var component in entity.Components)
-        {
-            if (component is VoxelPhysicsComponent) return true;
-        }
-        return false;
-    }
+    public static bool IsRock(Entity entity) => entity.FirstPart<VoxelPhysicsComponent>() != null;
 }

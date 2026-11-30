@@ -1,10 +1,13 @@
-﻿using Keen.VRage.Library.Mathematics;
+﻿using System;
+using Keen.VRage.Library.Mathematics;
+using System.Diagnostics;
 
 namespace ClientPlugin.Flight;
 
 /// <summary>
-/// At ore: collect while the nose circles, because a straight collect cut is smaller than the ship. Before the next
-/// state the ship turns straight again.
+/// At ore: collect while the nose circles, because a straight collect cut can be smaller than the ship. Ore is seen
+/// as far as the remove cuts reach, so there can be empty space before the collect cuts: that part is flown straight.
+/// Before the next state the ship turns straight again.
 /// </summary>
 internal sealed class DrillCollectState : IFlightState
 {
@@ -20,9 +23,18 @@ internal sealed class DrillCollectState : IFlightState
     private Part part = Part.Circle;
     private FlightSignal? next; // null: the flight goes on to the end of drilling
     private double startDepth, startCargo, noOreSeconds, oreAge, cargoAge;
+    private bool reaching, ballLogFailed;
+    private readonly CostMeter ballCost = new();
+    private Clear clear;
+    private double clearDepth, reachSeconds, reached;
     private readonly BodyRescan bodySearch = new();
+    private readonly LineOreWatch lineOre;
 
-    public DrillCollectState(FlightContext context) => this.context = context;
+    public DrillCollectState(FlightContext context)
+    {
+        this.context = context;
+        lineOre = new LineOreWatch(context);
+    }
 
     private DrillRun Run => context.Drill;
 
@@ -43,6 +55,11 @@ internal sealed class DrillCollectState : IFlightState
         FlightLog.Info($"{context.Tag} DRILL mode Collect at depth={startDepth:0.000}, speed={ShipAccess.Velocity(context.Grid).Length():0.000}: " +
                        $"nose circle {MiningScenario.CircleDegrees:0} deg, {MiningScenario.CircleTurnSeconds:0} s per turn, " +
                        $"cargo {startCargo:0} kg, {Run.DescribeDrift()}");
+        reaching = true;
+        LookClear();
+        FlightLog.Info($"{context.Tag} REACH look at depth={startDepth:0.000}: {clear.Describe()}");
+        LogBalls(toGameLog: true);
+        EndReachAtMaterial();
         return Run.Drills.TryStart(DrillMode.Collect) ? StateOutcome.Running : StateOutcome.Fail(StopReason.Error);
     }
 
@@ -55,45 +72,132 @@ internal sealed class DrillCollectState : IFlightState
 
     private StateOutcome Drill(double dt)
     {
-        var step = circle.Circle(dt);
+        StateOutcome step = reaching ? Reach(dt) : circle.Circle(dt);
         if (FlightMath.IsContactLimit(step.Failure)) return StartHalt($"limit {step.Failure}");
         if (step.Failure != StopReason.None) return step;
 
-        var depth = Run.Depth;
+        double depth = Run.Depth;
         oreAge += dt;
         cargoAge += dt;
         bodySearch.Tick(Run.Bodies, dt);
-        if (oreAge >= OreInterval)
-        {
-            noOreSeconds = Look().Collect ? 0 : noOreSeconds + oreAge;
-            oreAge = 0;
-        }
+        if (oreAge >= OreInterval) CheckAhead();
+        return ReasonToEnd(dt, depth) is { } ending
+            ? StartStraighten(ending.Then, ending.Why)
+            : StateOutcome.Running;
+    }
 
-        if (context.Recalled) return StartStraighten(null, "dock button");
-        if (depth >= Run.Plan.Length) return StartStraighten(null, "far side of the ore box reached");
-        if (gap.Open(dt)) return StartStraighten(FlightSignal.GapAhead, "open space ahead");
-        if (cargoAge >= CargoInterval)
-        {
-            cargoAge = 0;
-            var load = ShipAccess.ReadCargoLoad(context.Miner);
-            FlightLog.Info($"{context.Tag} CARGO depth={depth:0.000} noProgress={progress.Seconds:0.0} s noOre={noOreSeconds:0.0} s " +
-                           $"drills={Run.Drills.Describe()}: {load.CargoMass:0} kg, max {load.MaxMass?.ToString("0") ?? "unknown"} kg");
-            if (load.Full)
-            {
-                context.CargoFull = true;
-                return StartStraighten(null, "cargo limit reached");
-            }
-        }
+    private void CheckAhead()
+    {
+        noOreSeconds = Look().Collect ? 0 : noOreSeconds + oreAge;
+        oreAge = 0;
+        if (!reaching) return;
+        LookClear();
+        EndReachAtMaterial();
+    }
+
+    /// <summary>Why collecting ends, and what the flight does then (null: the end of drilling).</summary>
+    private readonly record struct Ending(FlightSignal? Then, string Why);
+
+    /// <summary>The first reason that holds; null while collecting goes on.</summary>
+    private Ending? ReasonToEnd(double dt, double depth)
+    {
+        if (context.Recalled) return new Ending(null, "dock button");
+        if (depth >= Run.Plan.Length) return new Ending(null, "far side of the ore box reached");
+        if (gap.Open(dt)) return new Ending(FlightSignal.GapAhead, "open space ahead");
+        if (cargoAge >= CargoInterval && CheckCargo(depth)) return new Ending(null, "cargo limit reached");
+        if (lineOre.Over(Run, dt)) return new Ending(null, "no ore the collect cuts can reach on the rest of the line");
         if (noOreSeconds >= MiningScenario.CircleClearSeconds)
-            return StartStraighten(FlightSignal.NoOreAhead, $"no ore ahead for {MiningScenario.CircleClearSeconds:0} s");
+            return new Ending(FlightSignal.NoOreAhead, $"no ore ahead for {MiningScenario.CircleClearSeconds:0} s");
         if (progress.Stalled(depth, dt))
-            return StartStraighten(FlightSignal.Blocked, $"no progress for {MiningScenario.CircleNoProgressSeconds:0} s");
-        return StateOutcome.Running;
+            return new Ending(FlightSignal.Blocked, $"no progress for {MiningScenario.CircleNoProgressSeconds:0} s");
+        return null;
+    }
+
+    /// <summary>Logs the cargo; true when it is full.</summary>
+    private bool CheckCargo(double depth)
+    {
+        cargoAge = 0;
+        CargoLoad load = ShipAccess.ReadCargoLoad(context.Miner);
+        if (!reaching) LookClear(); // for the log only
+        LogBalls(toGameLog: false);
+        FlightLog.Info($"{context.Tag} CARGO depth={depth:0.000} noProgress={progress.Seconds:0.0} s noOre={noOreSeconds:0.0} s " +
+                       $"part={(reaching ? "reach" : "circle")} {clear.Describe()} {lineOre.Describe()} " +
+                       $"drills={Run.Drills.Describe()}: {load.CargoMass:0} kg, max {load.MaxMass?.ToString("0") ?? "unknown"} kg");
+        if (load.Full) context.CargoFull = true;
+        return load.Full;
+    }
+
+    /// <summary>Log only, see <see cref="CollectBallLog"/>. The first set also goes to the game log.</summary>
+    private void LogBalls(bool toGameLog)
+    {
+        if (ballLogFailed) return;
+        try
+        {
+            Stopwatch watch = Stopwatch.StartNew();
+            Quaternion orientation = ShipAccess.GridTransform(context.Grid).Orientation;
+            foreach (string line in CollectBallLog.Describe(context.Miner, Run.Bodies.Found, context.Line,
+                         Vector3.Transform(Vector3.UnitX, orientation),
+                         Vector3.Transform(Vector3.UnitY, orientation)))
+            {
+                string text = FormattableString.Invariant($"{context.Tag} depth={Run.Depth:0.000} {line}");
+                if (toGameLog) FlightLog.Info(text);
+                else FlightLog.Sample(text);
+            }
+            ballCost.Add(watch.Elapsed);
+        }
+        catch (Exception e)
+        {
+            ballLogFailed = true;
+            FlightLog.Warn($"{context.Tag} BALL log stopped, the flight goes on: {e}");
+        }
+    }
+
+    /// <summary>Straight at up to the drill speed, slower as the material comes near.</summary>
+    private StateOutcome Reach(double dt)
+    {
+        reachSeconds += dt;
+        double left = clear.Free - (Run.Depth - clearDepth);
+        return circle.Reach(dt, ReachRules.Speed(left, MiningScenario.ReachStopShort, MiningScenario.CircleForwardSpeed,
+            MiningScenario.ReachSpeed, MiningScenario.ReachBraking));
+    }
+
+    /// <summary>Once the circle has begun, the state does not go straight again.</summary>
+    private void EndReachAtMaterial()
+    {
+        if (clear.Free > MiningScenario.ReachStopShort) return;
+        reaching = false;
+        reached = Run.Depth - startDepth;
+        FlightLog.Info($"{context.Tag} REACH ended, circle from depth={Run.Depth:0.000}: straight {reached:0.00} m in " +
+                       $"{reachSeconds:0.0} s, speed={ShipAccess.Velocity(context.Grid).Length():0.000}, {clear.Describe()}");
+    }
+
+    /// <summary>
+    /// Empty space ahead of the collect cuts and, because they may be narrower than the ship, in the ship's own path.
+    /// </summary>
+    private void LookClear()
+    {
+        const double range = MiningScenario.ReachLookAhead;
+        (bool Known, double? Distance) cuts = CollectAhead.Look(context.Miner, Run.Bodies.Found, context.Line, range);
+        (bool Known, double? Distance) ship = context.RockInDrillPath()
+            .InData(context.Plan.Nose, context.Line, Run.Start.Orientation, range);
+        // Rays also see what the asteroid data does not hold, as a grid.
+        double? hit = context.DrillPathCheck().Find(context.Plan.Nose, context.Line, range).InTheWay?.Distance;
+        clear = new Clear(cuts.Known && ship.Known, cuts.Distance, GapRules.Nearer(ship.Distance, hit));
+        clearDepth = Run.Depth;
+    }
+
+    /// <summary>Distances to the first material; null: none within the range.</summary>
+    private readonly record struct Clear(bool Known, double? Cuts, double? Ship)
+    {
+        /// <summary>No data counts as material right ahead: the state circles.</summary>
+        public double Free => !Known ? 0 : GapRules.Nearer(Cuts, Ship) ?? MiningScenario.ReachLookAhead;
+
+        public string Describe() => !Known ? "material ahead: no asteroid data" :
+            $"material ahead: collect path {Cuts?.ToString("0.0") ?? "clear"}, ship path {Ship?.ToString("0.0") ?? "clear"}";
     }
 
     private OreReport Look() =>
-        OreAhead.Look(context.Miner, Run.Bodies.Found, (Vector3D)context.Line,
-            MiningScenario.OreLookAhead);
+        OreAhead.Look(context.Miner, Run.Bodies.Found, context.Line, MiningScenario.OreLookAhead);
 
     private StateOutcome StartStraighten(FlightSignal? then, string why)
     {
@@ -114,7 +218,7 @@ internal sealed class DrillCollectState : IFlightState
 
     private StateOutcome Straighten(double dt)
     {
-        var step = circle.Straighten(dt, out var done);
+        StateOutcome step = circle.Straighten(dt, out bool done);
         if (FlightMath.IsContactLimit(step.Failure))
         {
             FlightLog.Info($"{context.Tag} CIRCLE limit {step.Failure} while straightening, {Run.DescribeDrift()}");
@@ -134,11 +238,12 @@ internal sealed class DrillCollectState : IFlightState
 
     private void End(string why)
     {
+        FlightLog.Info($"{context.Tag} COST collect ball log: {ballCost.Describe()}");
         Run.Drills.Stop();
-        var cargo = ShipAccess.ReadCargoLoad(context.Miner).CargoMass;
+        if (reaching) reached = Run.Depth - startDepth;
+        double cargo = ShipAccess.ReadCargoLoad(context.Miner).CargoMass;
         FlightLog.Info($"{context.Tag} CIRCLE end ({why}): depth={Run.Depth:0.000} (gained {Run.Depth - startDepth:0.000}), " +
-                       $"turns {circle.TurnsMade:0.00}, largest nose angle reached {circle.ReachedMost:0.0} of " +
-                       $"{MiningScenario.CircleDegrees:0} deg, pushes {circle.Pushes}, " +
+                       $"straight first {reached:0.00} m, {circle.Describe()}, " +
                        $"cargo {cargo:0} kg (gained {cargo - startCargo:0}), {Run.DescribeDrift()}");
     }
 

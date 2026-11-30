@@ -1,5 +1,7 @@
 using ClientPlugin.Record;
 using Keen.VRage.Library.Mathematics;
+using System;
+using System.Collections.Generic;
 
 namespace LwAutoMiner.Tests;
 
@@ -22,18 +24,18 @@ internal static class RecordTests
 
     public static void OutsideTwoFacesTheDistanceIsToTheEdge()
     {
-        var distance = RecordMath.DistanceToBox(new Vector3D(108, 14, 0), Centre, Size);
+        double distance = RecordMath.DistanceToBox(new Vector3D(108, 14, 0), Centre, Size);
         Assert.True(distance > 4.999 && distance < 5.001, "3 and 4 give 5");
     }
 
     public static void RayDirectionsAreUnitVectorsInAllDirections()
     {
-        var sum = Vector3.Zero;
-        var octants = new System.Collections.Generic.HashSet<(bool, bool, bool)>();
-        for (var i = 0; i < 1000; i++)
+        Vector3 sum = Vector3.Zero;
+        HashSet<(bool, bool, bool)> octants = new();
+        for (int i = 0; i < 1000; i++)
         {
-            var direction = RayDirections.Get(i, 1000);
-            Assert.True(System.Math.Abs(direction.Length() - 1) < 0.001, "unit length");
+            Vector3 direction = RayDirections.Get(i, 1000);
+            Assert.True(Math.Abs(direction.Length() - 1) < 0.001, "unit length");
             sum += direction;
             octants.Add((direction.X > 0, direction.Y > 0, direction.Z > 0));
         }
@@ -45,17 +47,17 @@ internal static class RecordTests
     {
         Assert.Equal("3:0 1:5 2:0", RunLength.Encode(new[] { 0, 0, 0, 5, 0, 0 }));
         Assert.Equal("1:7", RunLength.Encode(new[] { 7 }));
-        Assert.Equal("", RunLength.Encode(System.Array.Empty<int>()));
+        Assert.Equal("", RunLength.Encode(Array.Empty<int>()));
     }
 
     public static void ACheckThatKeepsFailingIsSwitchedOff()
     {
-        var check = new RecordCheck("test");
-        var runs = 0;
-        var reports = 0;
-        for (var i = 0; i < 6; i++)
+        RecordCheck check = new("test");
+        int runs = 0;
+        int reports = 0;
+        for (int i = 0; i < 6; i++)
         {
-            check.Run(() => { runs++; throw new System.InvalidOperationException("x"); }, _ => reports++);
+            check.Run(() => { runs++; throw new InvalidOperationException("x"); }, _ => reports++);
         }
         Assert.Equal(3, runs);
         Assert.Equal(3, reports);
@@ -64,14 +66,14 @@ internal static class RecordTests
 
     public static void ARecordingStartsOnlyWhenWanted()
     {
-        var window = new RecordWindow(10);
+        RecordWindow window = new(10);
         Assert.False(window.Step(false, 1));
         Assert.True(window.Step(true, 1));
     }
 
     public static void AShortBreakDoesNotEndTheRecording()
     {
-        var window = new RecordWindow(10);
+        RecordWindow window = new(10);
         window.Step(true, 1);
         Assert.True(window.Step(false, 9));
         Assert.True(window.Step(true, 1));
@@ -80,7 +82,7 @@ internal static class RecordTests
 
     public static void TheRecordingEndsAfterTheGraceTime()
     {
-        var window = new RecordWindow(10);
+        RecordWindow window = new(10);
         window.Step(true, 1);
         Assert.True(window.Step(false, 6));
         Assert.False(window.Step(false, 4));

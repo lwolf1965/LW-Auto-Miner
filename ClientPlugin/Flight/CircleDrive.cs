@@ -1,4 +1,6 @@
-﻿using System;
+﻿using Keen.Game2.Simulation.WorldObjects.CubeGrids;
+using Keen.VRage.Core;
+using System;
 using Keen.VRage.Library.Mathematics;
 
 namespace ClientPlugin.Flight;
@@ -33,23 +35,28 @@ internal sealed class CircleDrive
     public double ReachedMost { get; private set; }
     public int Pushes { get; private set; }
 
+    /// <summary>For the log at the end of a circle.</summary>
+    public string Describe() =>
+        $"turns {TurnsMade:0.00}, largest nose angle reached {ReachedMost:0.0} of {MiningScenario.CircleDegrees:0} deg, " +
+        $"pushes {Pushes}";
+
     public void Resumed() => (pushing, pushSeconds, standSeconds) = (circling, 0, 0);
 
     /// <summary>Failure: a limit, or the ship cannot be steered.</summary>
     public StateOutcome Circle(double dt)
     {
         circleSeconds += dt;
-        var depth = Run.Depth;
-        var cone = CircleMath.Cone(circleSeconds, MiningScenario.CircleDegrees * Math.PI / 180, MiningScenario.CircleOpenSeconds);
-        var phase = 2 * Math.PI * circleSeconds / MiningScenario.CircleTurnSeconds;
-        var wanted = CircleMath.Wanted(Run.Start.Orientation, context.Plan.Nose, cone, phase);
+        double depth = Run.Depth;
+        double cone = CircleMath.Cone(circleSeconds, MiningScenario.CircleDegrees * Math.PI / 180, MiningScenario.CircleOpenSeconds);
+        double phase = 2 * Math.PI * circleSeconds / MiningScenario.CircleTurnSeconds;
+        Quaternion wanted = CircleMath.Wanted(Run.Start.Orientation, context.Plan.Nose, cone, phase);
 
-        var step = Steer(dt, "circle", wanted, MiningScenario.CircleForwardSpeed, depth, cone);
+        StateOutcome step = Steer(dt, "circle", wanted, MiningScenario.CircleForwardSpeed, depth, cone);
         if (step.Failure != StopReason.None) return step;
 
         ReachedMost = Math.Max(ReachedMost, reached);
         reachedThisTurn = Math.Max(reachedThisTurn, reached);
-        if ((int)TurnsMade > Turns)
+        if (TurnsMade >= Turns + 1)
         {
             Turns++;
             FlightLog.Info($"{context.Tag} CIRCLE turn {Turns} done: depth={depth:0.000} (gained {depth - startDepth:0.000}), " +
@@ -60,6 +67,11 @@ internal sealed class CircleDrive
     }
 
     /// <summary>
+    /// Straight along the drill line with the drill start rotation, through empty space before the circle begins.
+    /// </summary>
+    public StateOutcome Reach(double dt, double speed) => Steer(dt, "reach", Run.Start.Orientation, speed, Run.Depth, 0);
+
+    /// <summary>
     /// No forward flight: turns back to the drill start rotation. <paramref name="done"/> when the ship is straight and
     /// stands, or when the time for it is up.
     /// </summary>
@@ -68,11 +80,11 @@ internal sealed class CircleDrive
         done = false;
         circling = pushing = false;
         straightenSeconds += dt;
-        var step = Steer(dt, "straighten", Run.Start.Orientation, 0, Run.Depth, 0);
+        StateOutcome step = Steer(dt, "straighten", Run.Start.Orientation, 0, Run.Depth, 0);
         if (step.Failure != StopReason.None) return step;
 
-        var left = ShipAccess.AngleDegrees(ShipAccess.Transform(context.Grid).Orientation, Run.Start.Orientation);
-        var straight = left <= MiningScenario.StraightenDegrees &&
+        double left = ShipAccess.AngleDegrees(ShipAccess.GridTransform(context.Grid).Orientation, Run.Start.Orientation);
+        bool straight = left <= MiningScenario.StraightenDegrees &&
                        ShipAccess.Velocity(context.Grid).Length() <= FlightLimits.StoppedSpeed;
         if (!straight && straightenSeconds < MiningScenario.StraightenSeconds) return StateOutcome.Running;
 
@@ -92,59 +104,82 @@ internal sealed class CircleDrive
         return stillSeconds >= StillSeconds || haltSeconds >= MiningScenario.StraightenSeconds;
     }
 
+    /// <summary>The ship at one update, as the circle sees it.</summary>
+    private readonly record struct Moment(
+        WorldTransform Pose, Vector3 Velocity, Vector3 OffLine, double Turned, Vector3 ReadBack);
+
     private StateOutcome Steer(double dt, string part, Quaternion wanted, double forwardSpeed, double depth, double cone)
     {
         seconds += dt;
-        var grid = context.Grid;
-        var pose = ShipAccess.Transform(grid);
-        var velocity = ShipAccess.Velocity(grid);
-        var line = context.Line;
-        var offset = (Vector3)(pose.Position - Run.Origin);
-        var offLine = offset - line * Vector3.Dot(offset, line);
-        var turned = ShipAccess.AngleDegrees(pose.Orientation, Run.Start.Orientation);
-        reached = CircleMath.DegreesBetween(Vector3.Transform(context.Plan.Nose, pose.Orientation),
-            Vector3.Transform(context.Plan.Nose, Run.Start.Orientation));
-        var readBack = context.Input.Check();
+        Moment now = Measure();
+        StopReason limit = LimitPassed(now, depth);
+        if (limit != StopReason.None) return StateOutcome.Fail(limit);
 
-        if (!double.IsFinite(depth + offLine.Length() + velocity.Length() + turned)) return StateOutcome.Fail(StopReason.Error);
-        if (velocity.Length() > MiningScenario.DrillAbortSpeed) return StateOutcome.Fail(StopReason.TooFast);
-        if (offLine.Length() > MiningScenario.CircleMaxOffLine) return StateOutcome.Fail(StopReason.OffLine);
-        if (turned > MiningScenario.CircleMaxTurned) return StateOutcome.Fail(StopReason.Rotated);
-        if (depth < startDepth - MiningScenario.CircleMaxOffLine) return StateOutcome.Fail(StopReason.WrongWay);
-
-        var turn = Attitude.LocalRate(pose.Orientation, wanted, MiningScenario.CircleGain, FlightLimits.TurnMaxRate);
-        var toShip = Quaternion.Inverse(pose.Orientation);
-
-        var movement = Vector3.Zero; // straightening: no input, the dampeners stop and hold the ship
-        if (forwardSpeed > 0)
-        {
-            WatchForStand(Vector3.Dot(velocity, line), dt);
-            if (pushing) movement = Vector3.Transform(line, toShip) * FlightLimits.StartPushInput;
-            else
-            {
-                var acceleration = Vector3.Transform(CircleMath.Acceleration(line, offLine, velocity, forwardSpeed,
-                    MiningScenario.CircleBackSpeed, MiningScenario.CircleAcceleration), toShip);
-                if (!TryAxisInput(new Vector3(1, 0, 0), acceleration.X, out var x) ||
-                    !TryAxisInput(new Vector3(0, 1, 0), acceleration.Y, out var y) ||
-                    !TryAxisInput(new Vector3(0, 0, 1), acceleration.Z, out var z))
-                    return StateOutcome.Fail(StopReason.NoThrust);
-                movement = new Vector3(x, y, z);
-            }
-        }
+        Vector3 turn = Attitude.LocalRate(now.Pose.Orientation, wanted, MiningScenario.CircleGain, FlightLimits.TurnMaxRate);
+        Vector3 movement = Vector3.Zero; // straightening: no input, the dampeners stop and hold the ship
+        if (forwardSpeed > 0 && !TryForward(dt, now, forwardSpeed, out movement))
+            return StateOutcome.Fail(StopReason.NoThrust);
         if (!context.Input.WriteMoveAndTurn(movement, turn)) return StateOutcome.Fail(StopReason.TurnFailed);
 
         logAge += dt;
         if (logAge >= LogInterval)
         {
             logAge = 0;
-            var mass = ShipAccess.TryThrust(grid, context.Plan.Nose, out _, out _, out var now) ? now : 0;
-            FlightLog.Sample($"{context.Tag} CIRCLE t={seconds:0.00} part={part} depth={depth:0.000} v={Vector3.Dot(velocity, line):0.000} " +
+            double mass = ShipAccess.TryThrust(context.Grid, context.Plan.Nose, out _, out _, out double read) ? read : 0;
+            FlightLog.Sample($"{context.Tag} CIRCLE t={seconds:0.00} part={part} depth={depth:0.000} " +
+                             $"v={Vector3.Dot(now.Velocity, context.Line):0.000} " +
                              $"wantedAngle={cone * 180 / Math.PI:0.0} noseAngle={reached:0.0} " +
-                             $"turnError={Attitude.Error(pose.Orientation, wanted).Radians * 180 / Math.PI:0.0} turned={turned:0.0} " +
-                             $"turnSpeed={ShipAccess.AngularVelocity(grid).Length():0.000} off={offLine.Length():0.000} mass={mass:0} " +
-                             $"lastWritten={movement} readBack={readBack}");
+                             $"turnError={Attitude.Error(now.Pose.Orientation, wanted).Radians * 180 / Math.PI:0.0} " +
+                             $"turned={now.Turned:0.0} " +
+                             $"turnSpeed={ShipAccess.AngularVelocity(context.Grid).Length():0.000} " +
+                             $"off={now.OffLine.Length():0.000} mass={mass:0} " +
+                             $"lastWritten={movement} readBack={now.ReadBack}");
         }
         return StateOutcome.Running;
+    }
+
+    private Moment Measure()
+    {
+        CubeGridComponent grid = context.Grid;
+        WorldTransform pose = ShipAccess.ShipTransform(grid);
+        Vector3 velocity = ShipAccess.Velocity(grid);
+        Vector3 offset = WorldMath.Offset(Run.Origin, pose.Position);
+        Vector3 offLine = offset - context.Line * Vector3.Dot(offset, context.Line);
+        double turned = ShipAccess.AngleDegrees(pose.Orientation, Run.Start.Orientation);
+        reached = CircleMath.DegreesBetween(Vector3.Transform(context.Plan.Nose, pose.Orientation),
+            Vector3.Transform(context.Plan.Nose, Run.Start.Orientation));
+        return new Moment(pose, velocity, offLine, turned, context.Input.Check());
+    }
+
+    private StopReason LimitPassed(in Moment now, double depth)
+    {
+        if (!double.IsFinite(depth + now.OffLine.Length() + now.Velocity.Length() + now.Turned)) return StopReason.Error;
+        if (now.Velocity.Length() > MiningScenario.DrillAbortSpeed) return StopReason.TooFast;
+        if (now.OffLine.Length() > MiningScenario.CircleMaxOffLine) return StopReason.OffLine;
+        if (now.Turned > MiningScenario.CircleMaxTurned) return StopReason.Rotated;
+        return depth < startDepth - MiningScenario.CircleMaxOffLine ? StopReason.WrongWay : StopReason.None;
+    }
+
+    /// <summary>The input that creeps along the line; false when there is no thrust for it.</summary>
+    private bool TryForward(double dt, in Moment now, double forwardSpeed, out Vector3 movement)
+    {
+        movement = Vector3.Zero;
+        Vector3 line = context.Line;
+        Quaternion toShip = Quaternion.Inverse(now.Pose.Orientation);
+        WatchForStand(Vector3.Dot(now.Velocity, line), dt);
+        if (pushing)
+        {
+            movement = Vector3.Transform(line, toShip) * FlightLimits.StartPushInput;
+            return true;
+        }
+        Vector3 acceleration = Vector3.Transform(CircleMath.Acceleration(line, now.OffLine, now.Velocity, forwardSpeed,
+            MiningScenario.CircleBackSpeed, MiningScenario.CircleAcceleration), toShip);
+        if (!TryAxisInput(new Vector3(1, 0, 0), acceleration.X, out float x) ||
+            !TryAxisInput(new Vector3(0, 1, 0), acceleration.Y, out float y) ||
+            !TryAxisInput(new Vector3(0, 0, 1), acceleration.Z, out float z))
+            return false;
+        movement = new Vector3(x, y, z);
+        return true;
     }
 
     /// <summary>As on a straight stretch: from a stand only a short strong push gets the ship moving.</summary>
@@ -167,7 +202,7 @@ internal sealed class CircleDrive
     private bool TryAxisInput(Vector3 shipAxis, double acceleration, out float share)
     {
         share = 0;
-        return ShipAccess.TryThrust(context.Grid, shipAxis, out var forward, out var back, out var mass) &&
+        return ShipAccess.TryThrust(context.Grid, shipAxis, out double forward, out double back, out double mass) &&
                FlightMath.TryInput(acceleration, mass, forward, back, out share);
     }
 }

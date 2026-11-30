@@ -6,7 +6,8 @@ using Keen.VRage.Library.Mathematics;
 namespace ClientPlugin.Flight;
 
 /// <summary>
-/// One straight stretch from where the ship is, along a world direction close to a ship axis, then stop. Without a rock
+/// One straight stretch from where the ship is, along a world direction close to the thrust axis (a ship axis, or a
+/// slanted one for a move across two of them), then stop. Without a rock
 /// stand-off anything in the way fails it. With one, rock moves the stop point closer. In rock, rock is ignored and the
 /// start push is repeated after a stand; other things still fail it.
 /// </summary>
@@ -54,7 +55,7 @@ internal sealed class StraightLeg
         this.direction = direction;
         this.profile = profile;
         this.rockStandOff = rockStandOff;
-        start = ShipAccess.Transform(grid);
+        start = ShipAccess.ShipTransform(grid);
         this.heading = heading ?? start.Orientation;
         startTurn = ShipAccess.AngleDegrees(start.Orientation, this.heading);
         stopAt = profile.Length;
@@ -97,6 +98,14 @@ internal sealed class StraightLeg
         FlightLog.Info($"{tag} input off, leg ended early ({why}): along={Along:0.000}");
     }
 
+    /// <summary>On a way back: ends the leg when it makes no progress; true when it did so now.</summary>
+    public bool EndIfBackBlocked(ProgressWatch progress, double dt)
+    {
+        if (Braking || !progress.Stalled(Along, dt)) return false;
+        EndHere($"the way back is blocked after {Along:0.000} m");
+        return true;
+    }
+
     public void Resumed()
     {
         if (Braking) return;
@@ -109,116 +118,175 @@ internal sealed class StraightLeg
     /// <summary>False when there is no thrust along the leg.</summary>
     public bool TryBegin()
     {
-        if (!ShipAccess.TryThrust(grid, axis, out var forward, out var back, out var mass)) return false;
-        planned = FlightMath.PlanAcceleration(mass, forward, back);
+        if (!ShipAccess.TryThrust(grid, axis, out double forward, out double back, out double mass)) return false;
+        planned = FlightMath.PlanAcceleration(mass, forward, back, profile.MaxAcceleration);
         FlightLog.Info($"{tag} LEG length={profile.Length:0.0} m cap={profile.SpeedCap} abortSpeed={profile.AbortSpeed} " +
                        $"rockStandOff={rockStandOff?.ToString("0") ?? (inRock ? "none (rock ignored)" : "none (rock is an obstacle)")} " +
                        $"plannedAcceleration={planned:0.000} timeLimit={FlightLimits.TimeLimit(profile, planned):0} s");
         FlightLog.Info($"{tag} heading held by gyroscopes, {startTurn:0.00} deg off it at the start");
         FlightLog.Info($"{tag} flight direction in world axes = {Precise(direction)}; mass={mass:0} forward={forward:0} back={back:0}");
-        var minSpeed = ShipAccess.MinSpeed(grid);
+        if (!ShipAxes.IsGridAxis(axis))
+            FlightLog.Info($"{tag} slanted leg: thrust axis in grid axes = {Precise(axis)} ({ShipAxes.NameOf(axis)})");
+        float? minSpeed = ShipAccess.MinSpeed(grid);
         if (minSpeed is > 0)
         {
-            var largestPart = Math.Max(Math.Abs(direction.X), Math.Max(Math.Abs(direction.Y), Math.Abs(direction.Z)));
+            float largestPart = Math.Max(Math.Abs(direction.X), Math.Max(Math.Abs(direction.Y), Math.Abs(direction.Z)));
             FlightLog.Info($"{tag} LOAD max mass that can start in this direction at this angle = " +
                            $"{LoadLimits.MaxMass(forward, largestPart, minSpeed.Value):0}");
         }
         return true;
     }
 
+    /// <summary>The ship at one update, as the leg sees it.</summary>
+    private readonly record struct Moment(
+        FlightSample Sample, Quaternion Orientation, Vector3 Velocity, float SpeedAlong, Vector3 OffLine);
+
     public StepState Tick(double dt, double motherSpeed)
     {
         seconds += dt;
-        var now = ShipAccess.Transform(grid);
-        var velocity = ShipAccess.Velocity(grid);
-        var offset = (Vector3)(now.Position - start.Position);
-        Along = Vector3.Dot(offset, direction);
-        var speedAlong = Vector3.Dot(velocity, direction);
-        var offLine = offset - direction * (float)Along;
-        var sample = new FlightSample(
-            Along: Along,
-            SpeedAlong: speedAlong,
-            Speed: velocity.Length(),
-            SideDrift: offLine.Length(),
-            RotationDegrees: ShipAccess.AngleDegrees(heading, now.Orientation),
-            MotherSpeed: motherSpeed,
-            Seconds: seconds);
+        Moment now = Measure(motherSpeed);
+        FlightSample sample = now.Sample;
 
-        var readBack = input.Check();
+        Vector3 readBack = input.Check();
         turnRate = Attitude.LocalRate(now.Orientation, heading, FlightLimits.HeadingGain, FlightLimits.TurnMaxRate);
-        var limit = FlightMath.CheckLimits(sample, profile, planned, startTurn);
-        if (ContactEndsLeg && FlightMath.IsContactLimit(limit))
-        {
-            if (!Braking)
-            {
-                LimitHit = limit;
-                EndHere($"limit {limit}: side={sample.SideDrift:0.000} rot={sample.RotationDegrees:0.00}");
-            }
-            // The other limits still hold.
-            limit = FlightMath.CheckLimits(sample with { SideDrift = 0, RotationDegrees = 0 }, profile, planned);
-        }
+        StopReason limit = LimitPassed(sample);
         if (limit != StopReason.None)
         {
             Log(sample, readBack, force: true, dt);
             return StepState.Fail(limit);
         }
 
-        obstacleAge += dt;
-        if (obstacleAge >= ObstacleInterval && !Braking)
-        {
-            obstacleAge = 0;
-            var blocked = LookAhead(Math.Max(0, sample.SpeedAlong));
-            if (blocked.Failure != StopReason.None) return blocked;
-        }
+        StepState blocked = WatchAhead(dt, sample.SpeedAlong);
+        if (blocked.Failure != StopReason.None) return blocked;
 
-        var remaining = stopAt - Along;
-
-        // Arrived, or too close to brake gently: zero input, the dampeners stop the ship and hold it.
-        if (!Braking && (remaining <= FlightLimits.ArriveDistance || FlightMath.MustBrakeHard(remaining, sample.SpeedAlong)))
-        {
-            Braking = true;
-            FlightLog.Info($"{tag} input off: along={Along:0.000} stopAt={stopAt:0.000} speed={sample.Speed:0.000}");
-        }
-
-        if (Braking)
-        {
-            Slowing = true;
-            if (!Write(Vector3.Zero)) return StepState.Fail(StopReason.TurnFailed);
-            stillSeconds = sample.Speed <= FlightLimits.StoppedSpeed ? stillSeconds + dt : 0;
-            var stopped = stillSeconds >= HoldSeconds;
-            Log(sample, readBack, force: stopped, dt);
-            if (!stopped) return StepState.Running;
-            input.Write(Vector3.Zero); // ends the turn rate too
-            FlightLog.Info($"{tag} leg ended at along={Along:0.000} (stop point {stopAt:0.000}, length {profile.Length:0.000})");
-            return StepState.Done;
-        }
+        double remaining = stopAt - Along;
+        BrakeWhenThere(remaining, sample);
+        if (Braking) return BrakeToStand(sample, readBack, dt);
 
         if (inRock && !pushing) WatchForStand(sample, dt);
         if (pushing && StartPush(sample, readBack, dt))
             return turnFailed ? StepState.Fail(StopReason.TurnFailed) : StepState.Running;
 
-        if (!ShipAccess.TryThrust(grid, axis, out var forward, out var back, out var mass) ||
-            !FlightMath.TryInput(FlightMath.Acceleration(remaining, sample.SpeedAlong, SpeedCap, planned),
-                mass, forward, back, out var share))
-            return StepState.Fail(StopReason.NoThrust);
-
-        var (sideA, sideB) = ShipAxes.SideAxes(axis);
-        var sideVelocity = velocity - direction * (float)speedAlong;
-        if (!TrySideInput(sideA, offLine, sideVelocity, ref sideAEngaged, out var inputA) ||
-            !TrySideInput(sideB, offLine, sideVelocity, ref sideBEngaged, out var inputB))
-            return StepState.Fail(StopReason.NoThrust);
-
-        if (!Write(axis * share + sideA * inputA + sideB * inputB)) return StepState.Fail(StopReason.TurnFailed);
+        StepState thrust = Thrust(now, remaining);
+        if (thrust.Failure != StopReason.None) return thrust;
         Slowing = FlightMath.IsBraking(remaining, SpeedCap, planned) && sample.SpeedAlong > FlightLimits.CreepSpeed;
         Log(sample, readBack, force: false, dt);
         return StepState.Running;
     }
 
+    private Moment Measure(double motherSpeed)
+    {
+        WorldTransform pose = ShipAccess.ShipTransform(grid);
+        Vector3 velocity = ShipAccess.Velocity(grid);
+        Vector3 offset = WorldMath.Offset(start.Position, pose.Position);
+        Along = Vector3.Dot(offset, direction);
+        float speedAlong = Vector3.Dot(velocity, direction);
+        Vector3 offLine = offset - direction.Times(Along);
+        FlightSample sample = new(
+            Along: Along,
+            SpeedAlong: speedAlong,
+            Speed: velocity.Length(),
+            SideDrift: offLine.Length(),
+            RotationDegrees: ShipAccess.AngleDegrees(heading, pose.Orientation),
+            MotherSpeed: motherSpeed,
+            Seconds: seconds);
+        return new Moment(sample, pose.Orientation, velocity, speedAlong, offLine);
+    }
+
+    /// <summary>The limit that ends the flight; a contact limit may instead only end the leg.</summary>
+    private StopReason LimitPassed(in FlightSample sample)
+    {
+        StopReason limit = FlightMath.CheckLimits(sample, profile, planned, startTurn);
+        if (!ContactEndsLeg || !FlightMath.IsContactLimit(limit)) return limit;
+        if (!Braking)
+        {
+            LimitHit = limit;
+            EndHere($"limit {limit}: side={sample.SideDrift:0.000} rot={sample.RotationDegrees:0.00}");
+        }
+        // The other limits still hold.
+        return FlightMath.CheckLimits(sample with { SideDrift = 0, RotationDegrees = 0 }, profile, planned);
+    }
+
+    private StepState WatchAhead(double dt, double speedAlong)
+    {
+        obstacleAge += dt;
+        if (obstacleAge < ObstacleInterval || Braking) return StepState.Running;
+        obstacleAge = 0;
+        return LookAhead(Math.Max(0, speedAlong));
+    }
+
+    /// <summary>Arrived, or too close to brake gently: zero input, the dampeners stop the ship and hold it.</summary>
+    private void BrakeWhenThere(double remaining, in FlightSample sample)
+    {
+        if (Braking || (remaining > FlightLimits.ArriveDistance &&
+                        !FlightMath.MustBrakeHard(remaining, sample.SpeedAlong, planned)))
+            return;
+        Braking = true;
+        FlightLog.Info($"{tag} input off: along={Along:0.000} stopAt={stopAt:0.000} speed={sample.Speed:0.000}");
+    }
+
+    private StepState BrakeToStand(in FlightSample sample, Vector3 readBack, double dt)
+    {
+        Slowing = true;
+        if (!Write(Vector3.Zero)) return StepState.Fail(StopReason.TurnFailed);
+        stillSeconds = sample.Speed <= FlightLimits.StoppedSpeed ? stillSeconds + dt : 0;
+        bool stopped = stillSeconds >= HoldSeconds;
+        Log(sample, readBack, force: stopped, dt);
+        if (!stopped) return StepState.Running;
+        input.Write(Vector3.Zero); // ends the turn rate too
+        FlightLog.Info($"{tag} leg ended at along={Along:0.000} (stop point {stopAt:0.000}, length {profile.Length:0.000})");
+        return StepState.Done;
+    }
+
+    /// <summary>The input along the leg and the two inputs that hold the ship on its line.</summary>
+    private StepState Thrust(in Moment now, double remaining)
+    {
+        if (!ShipAccess.TryThrust(grid, axis, out double forward, out double back, out double mass) ||
+            !FlightMath.TryInput(FlightMath.Acceleration(remaining, now.Sample.SpeedAlong, SpeedCap, planned),
+                mass, forward, back, out float share))
+            return StepState.Fail(StopReason.NoThrust);
+
+        (Vector3 sideA, Vector3 sideB) = ShipAxes.SideAxes(axis);
+        Vector3 sideVelocity = now.Velocity - direction * now.SpeedAlong;
+        if (!TrySideInput(sideA, now.OffLine, sideVelocity, ref sideAEngaged, out float inputA) ||
+            !TrySideInput(sideB, now.OffLine, sideVelocity, ref sideBEngaged, out float inputB) ||
+            !TryMovement(share, sideA, inputA, sideB, inputB, out Vector3 movement))
+            return StepState.Fail(StopReason.NoThrust);
+
+        return Write(movement)
+            ? StepState.Running
+            : StepState.Fail(StopReason.TurnFailed);
+    }
+
+    /// <summary>
+    /// The three inputs as one movement input. On a slanted axis a side input can cancel a part of the travel input:
+    /// a ship axis that the flight needs is never left to the dampeners.
+    /// </summary>
+    private bool TryMovement(float share, Vector3 sideA, float inputA, Vector3 sideB, float inputB, out Vector3 movement)
+    {
+        movement = Vector3.Zero;
+        if (!ShipAccess.TryInputVector(grid, axis, share, out Vector3 travel) ||
+            !ShipAccess.TryInputVector(grid, sideA, inputA, out Vector3 first) ||
+            !ShipAccess.TryInputVector(grid, sideB, inputB, out Vector3 second))
+            return false;
+        Vector3 sum = travel + first + second;
+        movement = ShipAxes.IsGridAxis(axis)
+            ? sum
+            : new Vector3(Held(sum.X, travel.X), Held(sum.Y, travel.Y), Held(sum.Z, travel.Z));
+        return true;
+    }
+
+    private static float Held(float input, float travel)
+    {
+        if (travel == 0 || Math.Abs(input) >= FlightLimits.MinInput) return input;
+        return MathF.CopySign(FlightLimits.MinInput, travel);
+    }
+
     private StepState LookAhead(double speed)
     {
-        var range = FlightMath.BrakingDistance(speed, planned) +
+        double range = FlightMath.BrakingDistance(speed, planned) +
                     (rockStandOff is { } gap ? gap + MiningScenario.RockLookAhead : FlightLimits.ObstacleMargin);
-        var seen = obstacles.Find(axis, direction, range);
+        Sighting seen = obstacles.Find(axis, direction, range);
         NotePlayerAndLoose(seen);
 
         if (seen.InTheWay is { } hit && !hit.IsRock) return Blocked(hit);
@@ -226,10 +294,10 @@ internal sealed class StraightLeg
         if (rockStandOff is not { } standOff)
             return seen.InTheWay is { } rockInTheWay ? Blocked(rockInTheWay) : StepState.Running;
 
-        var byData = DataRock?.Invoke(range);
+        double? byData = DataRock?.Invoke(range);
         if (GapRules.Nearer(seen.Rock, byData) is not { } rock) return StepState.Running;
         rockAlong = Math.Min(rockAlong ?? double.MaxValue, Along + rock);
-        var candidate = Along + rock - standOff;
+        double candidate = Along + rock - standOff;
         // Logged when it moves by 1 m or more, but every closer value counts.
         if (candidate < stopAt - 1)
             FlightLog.Info($"{tag} ROCK at {rock:0.0} m ahead (along={Along:0.0}, rays {seen.Rock?.ToString("0.0") ?? "clear"}, " +
@@ -252,7 +320,7 @@ internal sealed class StraightLeg
             FlightLog.Info($"{tag} PLAYER seen {player:0.0} m ahead: ignored");
         }
         if (seen.Loose is not { } loose) return;
-        var until = Along + loose + MiningScenario.LoosePassMargin;
+        double until = Along + loose + MiningScenario.LoosePassMargin;
         if (looseUntil is { } known && until <= known) return;
         if ((looseUntil == null || Along >= looseUntil) && profile.SpeedCap > MiningScenario.LoosePassSpeed)
             FlightLog.Info($"{tag} LOOSE item {loose:0.0} m ahead: at most {MiningScenario.LoosePassSpeed:0} m/s past it");
@@ -274,7 +342,7 @@ internal sealed class StraightLeg
         }
         pushSeconds += dt;
         pushSteps++;
-        turnFailed = !Write(axis * FlightLimits.StartPushInput);
+        turnFailed = !ShipAccess.TryInputVector(grid, axis, FlightLimits.StartPushInput, out Vector3 push) || !Write(push);
         Log(sample, readBack, force: true, dt);
         return true;
     }
@@ -300,10 +368,11 @@ internal sealed class StraightLeg
     private bool TrySideInput(Vector3 sideAxis, Vector3 offLine, Vector3 sideVelocity, ref bool engaged, out float share)
     {
         share = 0;
-        var worldAxis = Vector3.Transform(sideAxis, start.Orientation);
-        var acceleration = FlightMath.SideAcceleration(Vector3.Dot(offLine, worldAxis), Vector3.Dot(sideVelocity, worldAxis), ref engaged);
+        Vector3 worldAxis = Vector3.Transform(sideAxis, start.Orientation);
+        double acceleration = FlightMath.SideAcceleration(Vector3.Dot(offLine, worldAxis), Vector3.Dot(sideVelocity, worldAxis),
+            ref engaged);
         if (!engaged) return true;
-        return ShipAccess.TryThrust(grid, sideAxis, out var forward, out var back, out var mass) &&
+        return ShipAccess.TryThrust(grid, sideAxis, out double forward, out double back, out double mass) &&
                FlightMath.TryInput(acceleration, mass, forward, back, out share);
     }
 
@@ -316,8 +385,8 @@ internal sealed class StraightLeg
         logAge += dt;
         if (!force && logAge < LogInterval) return;
         logAge = 0;
-        var shipVelocity = ShipAccess.Velocity(grid);
-        var shipOffset = (Vector3)(ShipAccess.Transform(grid).Position - start.Position);
+        Vector3 shipVelocity = ShipAccess.Velocity(grid);
+        Vector3 shipOffset = WorldMath.Offset(start.Position, ShipAccess.ShipTransform(grid).Position);
         FlightLog.Sample($"{tag} t={s.Seconds:0.00} along={s.Along:0.000} v={s.SpeedAlong:0.000} speed={s.Speed:0.000} " +
                          $"side={s.SideDrift:0.000} rot={s.RotationDegrees:0.00} turn={turnRate} mother={s.MotherSpeed:0.000} " +
                          $"lastWritten={input.LastWritten} readBack={readBack} " +

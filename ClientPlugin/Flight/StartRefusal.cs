@@ -2,7 +2,7 @@
 
 internal enum StartProblem
 {
-    OnlyFirstMiner, TwoGridsWithTag, NoMotherTag, SeveralMothers, SeveralConnectorsLocked, NotDockedOnMother,
+    TwoGridsWithTag, NoMotherTag, SeveralMothers, SeveralConnectorsLocked, NotDockedOnMother,
     SomeoneInCockpit, SteeringModeActive, NoFlightControls, NoWorkingGyro, ConnectorDirectionUnclear,
     NoThrustAlongPath, MissingThrust, DrillDirectionUnclear, NoOreDetected,
     /// <summary>More cargo than the safe maximum: shown as waiting to be unloaded, not as "not ready".</summary>
@@ -10,4 +10,5 @@ internal enum StartProblem
 }
 
 /// <param name="Missing">For <see cref="StartProblem.MissingThrust"/>: the first direction without thrust.</param>
-internal readonly record struct StartRefusal(StartProblem Problem, ShipDirection? Missing = null);
+/// <param name="Tag">For <see cref="StartProblem.TwoGridsWithTag"/>: the miner tag two grids have.</param>
+internal readonly record struct StartRefusal(StartProblem Problem, ShipDirection? Missing = null, string Tag = null);

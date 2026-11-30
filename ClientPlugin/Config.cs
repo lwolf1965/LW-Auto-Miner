@@ -1,0 +1,47 @@
+﻿using ClientPlugin.Flight;
+using ClientPlugin.Settings;
+
+namespace ClientPlugin;
+
+/// <summary>
+/// The plugin settings, the same for all miners: shown by Pulsar's settings button and saved to Config.xml in the
+/// plugin's data folder. Every value is kept in range.
+/// </summary>
+public sealed class Config
+{
+    private int minLineCells = LineSettings.DefaultMinCells;
+    private int lineSpacingPercent = LineSettings.DefaultSpacing;
+    private Binding stopKey = new(KeySettings.DefaultStopVk);
+
+    public static Config Current { get; internal set; } = new();
+
+    public int MinLineCells
+    {
+        get => minLineCells;
+        set => minLineCells = LineSettings.CellsInRange(value);
+    }
+
+    public int LineSpacingPercent
+    {
+        get => lineSpacingPercent;
+        set => lineSpacingPercent = LineSettings.SpacingInRange(value);
+    }
+
+    /// <summary>Stops all miners. There is always one: clearing it brings back the default.</summary>
+    public Binding StopKey
+    {
+        get => stopKey;
+        set => stopKey = value.IsBound ? value : new Binding(KeySettings.DefaultStopVk);
+    }
+
+    /// <summary>Hands the values over. A running flight keeps its line settings; the key works at once.</summary>
+    internal void Apply()
+    {
+        LineSettings.Current = new LineSettings(minLineCells, lineSpacingPercent);
+        KeySettings.EmergencyStopName = stopKey.Name;
+    }
+
+    internal string Describe() =>
+        $"minimum {minLineCells} ore cells (lines and list), line spacing {lineSpacingPercent} % of the drill area, " +
+        $"stop-all key {stopKey.Name}";
+}

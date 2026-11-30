@@ -1,4 +1,6 @@
-﻿using System.Linq;
+﻿using Keen.Game2.Simulation.WorldObjects.CubeGrids;
+using System.Collections.Generic;
+using System.Linq;
 using ClientPlugin.Probe;
 using Keen.Game2.Simulation.WorldObjects.CubeBlocks.MechanicalBlocks;
 using Keen.VRage.DCS.Components;
@@ -6,55 +8,121 @@ using Keen.VRage.Library.Mathematics;
 
 namespace ClientPlugin.Flight;
 
-/// <summary><c>Axis</c> leads out of the dock; <c>Nose</c> is where the drills look. Both are grid axes.</summary>
+/// <summary>
+/// <c>Axis</c> leads out of the dock; <c>Nose</c> is where the drills look. Both are grid axes. <c>ShipPoint</c> is the
+/// place in the grid that the flight is measured at.
+/// </summary>
 internal sealed record FlightPlan(
     GridInfo Miner, GridInfo Mother, Entity ConnectorBlock, ConnectorComponent Connector, Vector3 Axis, string AxisName,
-    Vector3 Nose, string NoseName);
+    Vector3 Nose, string NoseName, Vector3 ShipPoint);
 
 /// <summary>The checks before a flight starts. Read only.</summary>
 internal static class Preflight
 {
-    /// <summary>The first version flies one miner.</summary>
-    private const string OnlyMinerTag = "[M1]";
-
     /// <summary>The plan, or null and the first reason why the miner cannot start.</summary>
     public static FlightPlan Check(ShipScan scan, GridInfo miner, OreProbe ore, out StartRefusal refusal)
     {
         refusal = default;
-        if (miner.MinerTag != OnlyMinerTag) return Refuse(StartProblem.OnlyFirstMiner, out refusal);
-        if (scan.Miners.Count(m => m.MinerTag == OnlyMinerTag) > 1) return Refuse(StartProblem.TwoGridsWithTag, out refusal);
+        if (!HasOwnTag(scan, miner))
+        {
+            refusal = new StartRefusal(StartProblem.TwoGridsWithTag, Tag: miner.MinerTag);
+            return null;
+        }
         if (scan.Mothers.Count == 0) return Refuse(StartProblem.NoMotherTag, out refusal);
         if (scan.Mothers.Count > 1) return Refuse(StartProblem.SeveralMothers, out refusal);
 
-        var mother = scan.Mothers[0].Grid;
-        var links = scan.Links.Where(l => l.Grid == miner).ToList();
+        GridInfo mother = scan.Mothers[0].Grid;
+        List<DockLink> links = scan.Links.Where(l => l.Grid == miner).ToList();
         if (links.Count != 1 || links[0].OtherGrid != mother)
             return Refuse(links.Count > 1 ? StartProblem.SeveralConnectorsLocked : StartProblem.NotDockedOnMother, out refusal);
 
-        var connector = links[0].Block.Entity.TryGet<ConnectorComponent>();
-        var grid = miner.Grid;
-        if (ShipAccess.HasPilot(miner)) return Refuse(StartProblem.SomeoneInCockpit, out refusal);
-        if (ShipAccess.SteeringModeActive(grid)) return Refuse(StartProblem.SteeringModeActive, out refusal);
-        if (!ShipAccess.HasControlData(grid)) return Refuse(StartProblem.NoFlightControls, out refusal);
-        if (!ShipAccess.HasWorkingGyro(miner)) return Refuse(StartProblem.NoWorkingGyro, out refusal);
-        if (!ShipAccess.TryDepartureAxis(grid, connector, out var axis, out var axisName))
+        ConnectorComponent connector = links[0].Block.Entity.TryGet<ConnectorComponent>();
+        CubeGridComponent grid = miner.Grid;
+        if (!CanSteer(miner, out refusal)) return null;
+        if (!ShipAccess.TryDepartureAxis(grid, connector, out Vector3 axis, out string axisName))
             return Refuse(StartProblem.ConnectorDirectionUnclear, out refusal);
-
-        // A ship that cannot push itself in all six directions is broken: no start.
-        if (!ShipAccess.TryAllThrust(grid, out var thrust, out _))
-            return Refuse(StartProblem.NoThrustAlongPath, out refusal);
-        if (thrust.FirstMissingDirection is { } missing)
-        {
-            refusal = new StartRefusal(StartProblem.MissingThrust, missing);
-            return null;
-        }
-        if (!DrillNose.TryFind(miner, out var nose, out var noseName))
+        if (!CanPush(miner, out refusal)) return null;
+        if (!DrillNose.TryFind(miner, out Vector3 nose, out string noseName))
             return Refuse(StartProblem.DrillDirectionUnclear, out refusal);
-        if (MinerRows.Ores(scan, miner, ore).Count == 0) return Refuse(StartProblem.NoOreDetected, out refusal);
+        if (OreTargets.List(scan, miner, ore).Count == 0) return Refuse(StartProblem.NoOreDetected, out refusal);
         // Last, so that the other reasons show first.
         if (ShipAccess.ReadCargoLoad(miner).OverMax) return Refuse(StartProblem.CargoOverMaximum, out refusal);
 
-        return new FlightPlan(miner, mother, links[0].Block.Entity, connector, axis, axisName, nose, noseName);
+        return new FlightPlan(miner, mother, links[0].Block.Entity, connector, axis, axisName, nose, noseName,
+            DrillNose.ReadShipPoint(miner, nose));
+    }
+
+    /// <summary>The connector of a loaded miner this close to the saved place is the one it docked with.</summary>
+    private const double SameConnector = 0.5;
+
+    /// <summary>
+    /// The plan to bring a miner home from a saved flight, or null with the reason for the log. The dock axis comes
+    /// from the record; the connector and the drills must still be where they were. Read only.
+    /// </summary>
+    public static FlightPlan CheckResume(ShipScan scan, GridInfo miner, SavedFlight saved, out string problem)
+    {
+        problem = null;
+        if (!HasOwnTag(scan, miner)) return Problem($"two grids tagged {miner.MinerTag}", out problem);
+        if (scan.Mothers.Count != 1) return Problem($"{scan.Mothers.Count} mother ships", out problem);
+        if (scan.Links.Any(l => l.Grid == miner)) return Problem("a connector of the miner is locked", out problem);
+        if (!CanSteer(miner, out StartRefusal refusal) || !CanPush(miner, out refusal))
+            return Problem(FlightText.Refused(refusal), out problem);
+
+        // The saved point, so that the saved places fit.
+        Vector3 shipPoint = saved.Dock.ShipPoint.ToVector3();
+        Pose pose = FlightContext.GridPoseOf(miner.Grid).At(shipPoint);
+        Vector3 pivot = saved.Dock.PivotInShip.ToVector3();
+        (BlockInfo Block, ConnectorComponent Connector, float Off) nearest = miner.Blocks
+            .Select(b => (Block: b, Connector: b.Entity.TryGet<ConnectorComponent>()))
+            .Where(c => c.Connector != null)
+            .Select(c => (c.Block, c.Connector,
+                Off: (pose.ToLocal(c.Connector.WorldSpacePivotTransform.Position) - pivot).Length()))
+            .OrderBy(c => c.Off)
+            .FirstOrDefault();
+        if (nearest.Connector == null) return Problem("the miner has no connector", out problem);
+        FlightLog.Info($"{miner.MinerTag} RESUME connector '{nearest.Block.Name}' is {nearest.Off:0.000} m from the saved place");
+        if (nearest.Off > SameConnector) return Problem("the connector used for docking is gone", out problem);
+
+        Vector3 savedNose = saved.Dock.Nose.ToVector3();
+        if (!DrillNose.TryFind(miner, out Vector3 nose, out string noseName) || Vector3.Dot(nose, savedNose) < 0.99f)
+            return Problem($"the drills do not point to ship-{saved.Dock.NoseName} as saved", out problem);
+
+        return new FlightPlan(miner, scan.Mothers[0].Grid, nearest.Block.Entity, nearest.Connector,
+            saved.Dock.OutAxis.ToVector3(), saved.Dock.AxisName, nose, noseName, shipPoint);
+    }
+
+    /// <summary>Flights and dialog rows are told apart by the miner tag.</summary>
+    private static bool HasOwnTag(ShipScan scan, GridInfo miner) =>
+        scan.Miners.Count(m => m.MinerTag == miner.MinerTag) == 1;
+
+    private static FlightPlan Problem(string why, out string problem)
+    {
+        problem = why;
+        return null;
+    }
+
+    private static bool CanSteer(GridInfo miner, out StartRefusal refusal)
+    {
+        refusal = default;
+        CubeGridComponent grid = miner.Grid;
+        if (ShipAccess.HasPilot(miner)) refusal = new StartRefusal(StartProblem.SomeoneInCockpit);
+        else if (ShipAccess.SteeringModeActive(grid)) refusal = new StartRefusal(StartProblem.SteeringModeActive);
+        else if (!ShipAccess.HasControlData(grid)) refusal = new StartRefusal(StartProblem.NoFlightControls);
+        else if (!ShipAccess.HasWorkingGyro(miner)) refusal = new StartRefusal(StartProblem.NoWorkingGyro);
+        else return true;
+        return false;
+    }
+
+    /// <summary>A ship that cannot push itself in all six directions is broken: no flight.</summary>
+    private static bool CanPush(GridInfo miner, out StartRefusal refusal)
+    {
+        refusal = default;
+        if (!ShipAccess.TryAllThrust(miner.Grid, out ShipThrust thrust, out _))
+            refusal = new StartRefusal(StartProblem.NoThrustAlongPath);
+        else if (thrust.FirstMissingDirection is { } missing)
+            refusal = new StartRefusal(StartProblem.MissingThrust, missing);
+        else return true;
+        return false;
     }
 
     private static FlightPlan Refuse(StartProblem problem, out StartRefusal refusal)

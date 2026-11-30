@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using ClientPlugin.Flight;
 using Keen.VRage.Library.Mathematics;
+using System.Linq;
 
 namespace LwAutoMiner.Tests;
 
@@ -16,14 +17,14 @@ public static class ClearanceTests
 
     public static void ATightTopWithRoomBelowMovesTheShipDownByHalfTheDifference()
     {
-        var move = ClearanceRules.Centre(Room(right: 1.5, left: 1.5, up: 0.05, down: 0.65));
+        CentreMove? move = ClearanceRules.Centre(Room(right: 1.5, left: 1.5, up: 0.05, down: 0.65));
         Assert.Equal(-Up, move.Value.Axis, "down");
         Assert.Near(0.3, move.Value.Metres, "half");
     }
 
     public static void OneMoveIsAtMostHalfAMetreAndNothingHitCountsAsTheRayRange()
     {
-        var move = ClearanceRules.Centre(Room(right: -0.2, left: null, up: 1, down: 1));
+        CentreMove? move = ClearanceRules.Centre(Room(right: -0.2, left: null, up: 1, down: 1));
         Assert.Equal(-Right, move.Value.Axis, "left");
         Assert.Near(MiningScenario.CentreMaxShift, move.Value.Metres, "capped");
     }
@@ -37,23 +38,23 @@ public static class ClearanceTests
 
     public static void OfTwoTightSidesTheMoreUnevenPairWins()
     {
-        var move = ClearanceRules.Centre(Room(right: 0.1, left: 0.6, up: 0.0, down: 0.9));
+        CentreMove? move = ClearanceRules.Centre(Room(right: 0.1, left: 0.6, up: 0.0, down: 0.9));
         Assert.Equal(-Up, move.Value.Axis, "the top pair differs more");
     }
 
     public static void TheWiggleStartsDownThenUpLeftRight()
     {
-        var pushes = ClearanceRules.WigglePushes(Back);
+        IReadOnlyList<Vector3> pushes = ClearanceRules.WigglePushes(Back);
         Assert.Equal("down up left right",
-            string.Join(" ", System.Linq.Enumerable.Select(pushes, p => ShipAxes.NearestAxis(p).Name)));
-        foreach (var push in ClearanceRules.WigglePushes(Up)) Assert.Near(0, Vector3.Dot(push, Up), "across the nose");
+            string.Join(" ", Enumerable.Select(pushes, p => ShipAxes.NearestAxis(p).Name)));
+        foreach (Vector3 push in ClearanceRules.WigglePushes(Up)) Assert.Near(0, Vector3.Dot(push, Up), "across the nose");
     }
 
     public static void GettingFreeGoesThroughFiveWaysAndAMetreBackStartsAgain()
     {
-        var ways = new EscapePolicy(MiningScenario.SameSpot, 1, 1, 1, 1, 1);
+        EscapePolicy ways = new(MiningScenario.SameSpot, 1, 1, 1, 1, 1);
         // The policy counts depth backwards, as BackWay gives it.
-        for (var i = 0; i < 5; i++) Assert.Equal(i, ways.Next(-73.0 + i * 0.1), "next way");
+        for (int i = 0; i < 5; i++) Assert.Equal(i, ways.Next(-73.0 + i * 0.1), "next way");
         Assert.Equal(EscapePolicy.GoBack, ways.Next(-72.6), "all used");
         Assert.Equal(0, ways.Next(-71.5), "over 1 m further back");
         Assert.Equal(1, ways.Next(-71.8), "deeper again is the same spot");

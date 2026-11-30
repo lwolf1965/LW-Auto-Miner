@@ -1,3 +1,4 @@
+using Keen.VRage.DCS.Accessors;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -43,33 +44,32 @@ internal sealed class RockInPath
     /// </summary>
     public Result Look(Vector3 nose, Vector3 direction, Quaternion orientation, double range)
     {
-        var (known, data) = InData(nose, direction, orientation, range);
+        (bool known, double? data) = InData(nose, direction, orientation, range);
         return new Result(known, data, rays.Find(nose, direction, range).Rock);
     }
 
     public (bool Known, double? Distance) InData(Vector3 nose, Vector3 direction, Quaternion orientation, double range)
     {
-        var open = bodies.Where(VoxelAccess.IsOpen).ToList();
-        var data = miner.Entity.Data;
+        List<VoxelStorageComponentBase> open = bodies.Where(VoxelAccess.IsOpen).ToList();
+        DEntityContext data = miner.Entity.Data;
         if (open.Count == 0 || !data.Has<BoundingBoxData>()) return (false, null);
 
-        var half = data.Get<BoundingBoxData>().BoundingBox.Size * 0.5f;
-        var (axisA, axisB) = ShipAxes.SideAxes(nose);
-        var shape = new PathShape(
+        Vector3 half = data.Get<BoundingBoxData>().BoundingBox.Size * 0.5f;
+        (Vector3 axisA, Vector3 axisB) = ShipAxes.SideAxes(nose);
+        PathShape shape = new(
             Front: Math.Abs(Vector3.Dot(half, nose)),
             HalfA: Math.Abs(Vector3.Dot(half, axisA)),
             HalfB: Math.Abs(Vector3.Dot(half, axisB)));
-        var centre = ShipAccess.BoxCentre(miner);
-        var along = (Vector3D)direction;
-        var sideA = (Vector3D)Vector3.Transform(axisA, orientation);
-        var sideB = (Vector3D)Vector3.Transform(axisB, orientation);
+        Vector3D centre = ShipAccess.BoxCentre(miner);
+        PathFrame frame = new(centre, direction, Vector3.Transform(axisA, orientation),
+            Vector3.Transform(axisB, orientation));
 
-        for (var from = 0.0; from < range; from += SegmentMetres)
+        for (double from = 0.0; from < range; from += SegmentMetres)
         {
-            var length = Math.Min(SegmentMetres, range - from);
+            double length = Math.Min(SegmentMetres, range - from);
             double? nearest = null;
-            foreach (var body in open)
-                nearest = GapRules.Nearer(nearest, InSegment(body, centre, along, sideA, sideB, shape, from, length));
+            foreach (VoxelStorageComponentBase body in open)
+                nearest = GapRules.Nearer(nearest, InSegment(body, frame, shape, from, length));
             if (nearest != null) return (true, nearest);
         }
         return (true, null);
@@ -77,50 +77,48 @@ internal sealed class RockInPath
 
     private readonly record struct PathShape(double Front, double HalfA, double HalfB);
 
-    private static double? InSegment(VoxelStorageComponentBase body, Vector3D centre, Vector3D along, Vector3D sideA,
-        Vector3D sideB, in PathShape shape, double from, double length)
-    {
-        var lod = VoxelMap.LodFor(body.VoxelSize);
-        var scale = 1 << lod;
-        var cell = body.VoxelSize * scale;
-        var origin = VoxelAccess.ToCells(body, centre) / scale;
-        var alongCells = VoxelAccess.ToCells(body, centre + along) / scale - origin;
-        var aCells = VoxelAccess.ToCells(body, centre + sideA) / scale - origin;
-        var bCells = VoxelAccess.ToCells(body, centre + sideB) / scale - origin;
+    /// <summary>The path in the world: where it starts from, its direction and its two side axes.</summary>
+    private readonly record struct PathFrame(Vector3D Centre, Vector3D Along, Vector3D SideA, Vector3D SideB);
 
-        // The box of cells around this piece of the path.
-        var low = new Vector3D(double.MaxValue, double.MaxValue, double.MaxValue);
-        var high = new Vector3D(double.MinValue, double.MinValue, double.MinValue);
-        for (var i = 0; i < 8; i++)
-        {
-            var corner = centre +
-                         along * (shape.Front + from + ((i & 1) == 0 ? 0 : length)) +
-                         sideA * (((i & 2) == 0 ? -1 : 1) * (shape.HalfA + MiningScenario.GapSideMargin)) +
-                         sideB * (((i & 4) == 0 ? -1 : 1) * (shape.HalfB + MiningScenario.GapSideMargin));
-            var point = VoxelAccess.ToCells(body, corner) / scale;
-            low = new Vector3D(Math.Min(low.X, point.X), Math.Min(low.Y, point.Y), Math.Min(low.Z, point.Z));
-            high = new Vector3D(Math.Max(high.X, point.X), Math.Max(high.Y, point.Y), Math.Max(high.Z, point.Z));
-        }
-        var block = VoxelAccess.Read(body, lod,
-            new Vector3I((int)Math.Floor(low.X), (int)Math.Floor(low.Y), (int)Math.Floor(low.Z)),
-            new Vector3I((int)Math.Ceiling(high.X), (int)Math.Ceiling(high.Y), (int)Math.Ceiling(high.Z)));
+    private static double? InSegment(VoxelStorageComponentBase body, in PathFrame path, in PathShape shape, double from,
+        double length)
+    {
+        VoxelView view = new(body);
+        VoxelBlock block = view.Read(Around(view, path, shape, from, length));
         if (block == null) return null;
 
+        float cell = view.CellMetres;
+        Vector3D origin = view.ToCells(path.Centre);
+        Vector3D alongCells = view.ToCells(path.Centre + path.Along) - origin;
+        Vector3D aCells = view.ToCells(path.Centre + path.SideA) - origin;
+        Vector3D bCells = view.ToCells(path.Centre + path.SideB) - origin;
+
         double? nearest = null;
-        var index = 0;
-        for (var z = 0; z < block.Size.Z; z++)
-        for (var y = 0; y < block.Size.Y; y++)
-        for (var x = 0; x < block.Size.X; x++)
+        foreach ((_, Vector3D place) in block.Solid())
         {
-            if (block.Codes[index++] == 0) continue;
-            var offset = new Vector3D(block.Min.X + x, block.Min.Y + y, block.Min.Z + z) - origin;
+            Vector3D offset = place - origin;
             // The cell vectors are one metre long in cells, so this turns the offset back into metres.
-            var metres = Vector3D.Dot(offset, alongCells) * cell * cell;
+            double metres = Vector3D.Dot(offset, alongCells) * cell * cell;
             if (!GapRules.InPath(metres, Vector3D.Dot(offset, aCells) * cell * cell,
                     Vector3D.Dot(offset, bCells) * cell * cell, shape.Front + from, length,
                     shape.HalfA, shape.HalfB, MiningScenario.GapSideMargin)) continue;
             nearest = GapRules.Nearer(nearest, metres - shape.Front);
         }
         return nearest;
+    }
+
+    /// <summary>The box of cells around one piece of the path.</summary>
+    private static CellBox Around(VoxelView view, in PathFrame path, in PathShape shape, double from, double length)
+    {
+        Span<Vector3D> corners = stackalloc Vector3D[8];
+        for (int i = 0; i < corners.Length; i++)
+        {
+            Vector3D corner = path.Centre +
+                              path.Along * (shape.Front + from + ((i & 1) == 0 ? 0 : length)) +
+                              path.SideA * (((i & 2) == 0 ? -1 : 1) * (shape.HalfA + MiningScenario.GapSideMargin)) +
+                              path.SideB * (((i & 4) == 0 ? -1 : 1) * (shape.HalfB + MiningScenario.GapSideMargin));
+            corners[i] = view.ToCells(corner);
+        }
+        return CellBox.Covering(corners);
     }
 }

@@ -12,6 +12,7 @@ using Keen.VRage.DCS.Components;
 using Keen.VRage.Library.Mathematics;
 using static ClientPlugin.Probe.ProbeLog;
 using ClientPlugin.Flight;
+using Keen.VRage.DCS.Accessors;
 
 namespace ClientPlugin.Probe;
 
@@ -26,12 +27,12 @@ internal static class NavReport
 
     public static void Write(Session session, ShipScan scan, GridInfo mother, GridInfo miner, OreProbe ore)
     {
-        var motherPose = ShipAccess.Transform(mother.Grid);
-        var minerPose = ShipAccess.Transform(miner.Grid);
+        WorldTransform motherPose = ShipAccess.GridTransform(mother.Grid);
+        WorldTransform minerPose = ShipAccess.GridTransform(miner.Grid);
         Info($"    NAV {miner.MinerTag}: distances are between grid origins, connector pivots, or miner box centre and ore box centre");
         Try("nav position", () =>
             Info($"      miner from mother, mother axes: {Describe(motherPose, minerPose.Position - motherPose.Position)}"));
-        var centre = BoxCentre(miner, minerPose);
+        Vector3D centre = BoxCentre(miner, minerPose);
         Try("nav connectors", () => Connectors(mother, miner, minerPose));
         Try("nav ores", () => Ores(session, scan, miner, minerPose, centre, ore));
         Try("nav antenna", () => Antenna(session, mother, miner));
@@ -40,22 +41,22 @@ internal static class NavReport
 
     private static void Connectors(GridInfo mother, GridInfo miner, WorldTransform minerPose)
     {
-        var own = ConnectorsOf(miner).ToList();
+        List<(BlockInfo Block, ConnectorComponent Connector)> own = ConnectorsOf(miner).ToList();
         if (own.Count == 0)
         {
             Info("      connectors: the miner has none");
             return;
         }
-        var targets = ConnectorsOf(mother).ToList();
-        foreach (var (ownBlock, ownConnector) in own)
+        List<(BlockInfo Block, ConnectorComponent Connector)> targets = ConnectorsOf(mother).ToList();
+        foreach ((BlockInfo ownBlock, ConnectorComponent ownConnector) in own)
         {
-            var from = ownConnector.WorldSpacePivotTransform.Position;
+            Vector3D from = ownConnector.WorldSpacePivotTransform.Position;
             Info($"      from miner connector '{ownBlock.Name}' to {targets.Count} mother connector(s), miner axes:");
-            foreach (var (block, connector) in targets
+            foreach ((BlockInfo block, ConnectorComponent connector) in targets
                          .OrderBy(t => Vector3D.Distance(from, t.Connector.WorldSpacePivotTransform.Position))
                          .Take(MaxLines))
             {
-                var to = connector.WorldSpacePivotTransform.Position;
+                Vector3D to = connector.WorldSpacePivotTransform.Position;
                 Info($"        '{block.Name}' locked={connector.IsConnected} working={block.Block.Working}: {Describe(minerPose, to - from)}");
             }
         }
@@ -63,9 +64,9 @@ internal static class NavReport
 
     private static IEnumerable<(BlockInfo Block, ConnectorComponent Connector)> ConnectorsOf(GridInfo grid)
     {
-        foreach (var block in grid.Blocks)
+        foreach (BlockInfo block in grid.Blocks)
         {
-            var connector = block.Entity.TryGet<ConnectorComponent>();
+            ConnectorComponent connector = block.Entity.TryGet<ConnectorComponent>();
             if (connector != null) yield return (block, connector);
         }
     }
@@ -73,13 +74,14 @@ internal static class NavReport
     private static void Ores(Session session, ShipScan scan, GridInfo miner, WorldTransform minerPose, Vector3D centre,
         OreProbe ore)
     {
-        var deposits = OreSources.For(scan, miner, ore)
+        List<(string Name, Vector3D Centre, Vector3D Size, bool FromMother)> deposits = OreSources.For(scan, miner, ore)
             .Select(f => (Name: OreNames.Short(f.Deposit.Material?.ToString()) ?? "?",
                 Centre: f.Deposit.Bounds.Center, Size: f.Deposit.Bounds.Size, f.FromMother))
             .ToList();
         Info($"      ores usable: {deposits.Count} (from mother ship: {deposits.Count(d => d.FromMother)}), nearest first, from miner box centre, miner axes:");
-        var rock = new RockRay(session, miner.Grid);
-        foreach (var deposit in deposits.OrderBy(d => Vector3D.Distance(centre, d.Centre)).Take(MaxLines))
+        RockRay rock = new(session, miner.Grid);
+        foreach ((string Name, Vector3D Centre, Vector3D Size, bool FromMother) deposit
+            in deposits.OrderBy(d => Vector3D.Distance(centre, d.Centre)).Take(MaxLines))
         {
             Info($"        {deposit.Name} [{(deposit.FromMother ? "mother" : "miner")}]: {Describe(minerPose, deposit.Centre - centre)} " +
                  $"boxSize=({deposit.Size.X:0},{deposit.Size.Y:0},{deposit.Size.Z:0}) " +
@@ -94,17 +96,17 @@ internal static class NavReport
     /// </summary>
     private static string RockLine(RockRay rock, Vector3D from, Vector3D target)
     {
-        var distance = Vector3D.Distance(from, target);
+        double distance = Vector3D.Distance(from, target);
         if (distance < 0.1) return "rock: miner is at the box centre";
-        var direction = (target - from) * (1 / distance);
+        Vector3D direction = (target - from) * (1 / distance);
 
-        var near = rock.Cast(from, target);
-        var fromMiner = near.Rock is { } hit
+        RockRay.Result near = rock.Cast(from, target);
+        string fromMiner = near.Rock is { } hit
             ? $"rock at {hit:0.0} m, box centre {distance - hit:0.0} m beyond it"
             : "clear (no rock hit up to the box centre)";
 
-        var far = rock.Cast(target + direction * BeyondRange, target);
-        var fromBeyond = far.Rock is { } back
+        RockRay.Result far = rock.Cast(target + direction * BeyondRange, target);
+        string fromBeyond = far.Rock is { } back
             ? $"first rock surface {BeyondRange - back:0.0} m past the box centre"
             : "no rock hit";
         return $"rock: {fromMiner}; looking back from {BeyondRange:0} m past the centre: {fromBeyond} " +
@@ -113,9 +115,9 @@ internal static class NavReport
 
     private static void Antenna(Session session, GridInfo mother, GridInfo miner)
     {
-        var minerCount = miner.Blocks.Count(b => b.Entity.TryGet<AntennaComponent>() != null);
-        var motherCount = mother.Blocks.Count(b => b.Entity.TryGet<AntennaComponent>() != null);
-        var connections = session.SessionComponents.Single<AntennaConnectionsSessionComponent>();
+        int minerCount = miner.Blocks.Count(b => b.Entity.TryGet<AntennaComponent>() != null);
+        int motherCount = mother.Blocks.Count(b => b.Entity.TryGet<AntennaComponent>() != null);
+        AntennaConnectionsSessionComponent connections = session.SessionComponents.Single<AntennaConnectionsSessionComponent>();
         Info($"      antennas: miner={minerCount} mother={motherCount} " +
              $"gameLinkMinerToMother={connections.IsConnected(miner.Grid.Entity, mother.Grid.Entity)} " +
              $"gameLinkMotherToMiner={connections.IsConnected(mother.Grid.Entity, miner.Grid.Entity)}");
@@ -124,9 +126,9 @@ internal static class NavReport
     /// <summary>To compare with the game's ship marker, which points at the mother ship's antenna.</summary>
     private static void AntennaDistances(GridInfo mother, WorldTransform minerPose, Vector3D centre)
     {
-        foreach (var block in mother.Blocks.Where(b => b.Entity.TryGet<AntennaComponent>() != null))
+        foreach (BlockInfo block in mother.Blocks.Where(b => b.Entity.TryGet<AntennaComponent>() != null))
         {
-            var position = block.Entity.Data.Get<ObservedWorldTransform>().Transform.Position;
+            Vector3D position = block.Entity.Data.Get<ObservedWorldTransform>().Transform.Position;
             Info($"      from miner box centre to mother antenna '{block.Name}', miner axes: {Describe(minerPose, position - centre)} " +
                  $"antennaRange={block.Entity.TryGet<AntennaComponent>().Definition.MaxBroadcastRange:0} m");
         }
@@ -134,15 +136,15 @@ internal static class NavReport
 
     private static Vector3D BoxCentre(GridInfo miner, WorldTransform pose)
     {
-        var data = miner.Grid.Entity.Data;
+        DEntityContext data = miner.Grid.Entity.Data;
         if (!data.Has<BoundingBoxData>()) return pose.Position;
-        var local = data.Get<BoundingBoxData>().BoundingBox.Center;
-        return pose.Position + (Vector3D)Vector3.Transform(local, pose.Orientation);
+        Vector3 local = data.Get<BoundingBoxData>().BoundingBox.Center;
+        return pose.ToWorld(local);
     }
 
     private static string Describe(WorldTransform frame, Vector3D offset)
     {
-        var local = Vector3.Transform((Vector3)offset, Quaternion.Inverse(frame.Orientation));
+        Vector3 local = Vector3.Transform((Vector3)offset, Quaternion.Inverse(frame.Orientation));
         return $"{offset.Length():0.0} m ({Part(local.X, "right", "left")}, {Part(local.Y, "up", "down")}, " +
                $"{Part(-local.Z, "forward", "back")})";
     }

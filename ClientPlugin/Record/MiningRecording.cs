@@ -1,3 +1,4 @@
+using Keen.VRage.DCS.Accessors;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -52,18 +53,18 @@ internal sealed class MiningRecording : IDisposable
         FilePath = path;
         map = new VoxelMap(Path.ChangeExtension(path, null) + "-map.log");
         writer = new StreamWriter(path, append: false, Encoding.UTF8) { AutoFlush = true };
-        var pose = ShipAccess.Transform(miner.Grid);
+        WorldTransform pose = ShipAccess.GridTransform(miner.Grid);
         startPosition = ShipAccess.BoxCentre(miner.Grid);
 
         Line("INFO ", $"{Plugin.Name} {Plugin.Version} manual mining recording of {miner.MinerTag} '{miner.Name}', {DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)}");
         Line("INFO ", $"start: box centre world={Format.World(startPosition)} orientation={Format.Rotation(pose.Orientation)}");
         Line("INFO ", "nose (where the drills look): " +
-                      (DrillNose.TryFind(miner, out _, out var nose) ? "ship-" + nose : "unclear") + ". Axis names are grid axes.");
+                      (DrillNose.TryFind(miner, out _, out string nose) ? "ship-" + nose : "unclear") + ". Axis names are grid axes.");
         Line("INFO ", "t = unpaused seconds; pos = box centre minus start, world axes; rot = ship orientation quaternion; " +
                       "vel, spin, move, turn, wantSpin = grid axes (x right, y up, z backward)");
-        foreach (var (entity, _, _) in Drills(miner))
+        foreach ((Entity entity, BlockInfo _, DrillComponent _) in Drills(miner))
             Number(entity);
-        foreach (var text in DrillReport.Lines(miner))
+        foreach (string text in DrillReport.Lines(miner))
             Line("INFO ", text);
         Line("INFO ", FormattableString.Invariant(
             $"EYE lines: {EyeScan.RaysPerStep} of {EyeScan.Rays} rays per sample, from the box centre (pos, rot of the DATA line just before), range {EyeScan.Range} m. ") +
@@ -98,24 +99,24 @@ internal sealed class MiningRecording : IDisposable
 
     private void CompareCuts(GridInfo miner)
     {
-        foreach (var (entity, _, drill) in Drills(miner))
+        foreach ((Entity entity, BlockInfo _, DrillComponent drill) in Drills(miner))
         {
             if (drill.CurrentAction == DrillComponent.ToolAction.None) continue;
-            foreach (var text in CutCheck.Lines(drill, eye.Storages))
+            foreach (string text in CutCheck.Lines(drill, eye.Storages))
                 Line("CHECK", $"drill #{Number(entity)} {Action(drill.CurrentAction)}: {text}");
         }
     }
 
     private void DepositChanges(ShipScan scan, GridInfo miner, OreProbe ore)
     {
-        var now = OreSources.For(scan, miner, ore)
+        HashSet<string> now = OreSources.For(scan, miner, ore)
             .Select(f => $"{OreNames.Short(f.Deposit.Material?.ToString()) ?? "?"} " +
                          $"centreFromStart={Format.World(f.Deposit.Bounds.Center - startPosition)} " +
                          $"size={Format.World(f.Deposit.Bounds.Size)} {(f.FromMother ? "[mother]" : "[miner]")}")
             .ToHashSet();
-        foreach (var gone in deposits.Except(now).OrderBy(s => s, StringComparer.Ordinal))
+        foreach (string gone in deposits.Except(now).OrderBy(s => s, StringComparer.Ordinal))
             Line("BOX  ", "gone: " + gone);
-        foreach (var added in now.Except(deposits).OrderBy(s => s, StringComparer.Ordinal))
+        foreach (string added in now.Except(deposits).OrderBy(s => s, StringComparer.Ordinal))
             Line("BOX  ", "new: " + added);
         deposits = now;
     }
@@ -141,18 +142,18 @@ internal sealed class MiningRecording : IDisposable
 
     private void Events(GridInfo miner)
     {
-        var pose = ShipAccess.Transform(miner.Grid);
+        WorldTransform pose = ShipAccess.GridTransform(miner.Grid);
         Changed("pilot", ShipAccess.HasPilot(miner) ? "in seat" : "no one in seat");
         Changed("dampeners", miner.Grid.Entity.Data.GetDampenerState().ToString());
         Changed("steering mode (mouse aim)", ShipAccess.SteeringModeActive(miner.Grid) ? "on" : "off");
         Changed("blocks", $"functional blocks={miner.Blocks.Count}, not functional={miner.Blocks.Count(b => !b.Block.Functional)}");
 
-        foreach (var (entity, block, drill) in Drills(miner))
+        foreach ((Entity entity, BlockInfo block, DrillComponent drill) in Drills(miner))
         {
             Changed($"drill #{Number(entity)} '{block.Name}'", $"action={Action(drill.CurrentAction)} working={block.Block.Working} touchingVoxels={drill.IsDrillingVoxels}");
             if (!drill.IsDrillingVoxels) continue;
 
-            foreach (var (material, _) in DrillAccess.Detected(drill))
+            foreach ((VoxelMaterialDefinition material, int _) in DrillAccess.Detected(drill))
                 Material(drill, material);
 
             if (touchedRock) continue;
@@ -164,18 +165,18 @@ internal sealed class MiningRecording : IDisposable
 
     private void Material(DrillComponent drill, VoxelMaterialDefinition material)
     {
-        var name = OreNames.Short(material.ToString()) ?? "?";
+        string name = OreNames.Short(material.ToString()) ?? "?";
         if (!knownMaterials.Add(name)) return;
         Event(FormattableString.Invariant($"material {name}: game drill time={DrillAccess.DrillSeconds(drill, material):0.###} s (before the drill's modifier)"));
     }
 
     private void Sample(GridInfo miner)
     {
-        var grid = miner.Grid;
-        var data = grid.Entity.Data;
-        var pose = ShipAccess.Transform(grid);
-        var toShip = Quaternion.Inverse(pose.Orientation);
-        var line = new StringBuilder();
+        CubeGridComponent grid = miner.Grid;
+        DEntityContext data = grid.Entity.Data;
+        WorldTransform pose = ShipAccess.GridTransform(grid);
+        Quaternion toShip = Quaternion.Inverse(pose.Orientation);
+        StringBuilder line = new();
         line.Append("pos=").Append(Format.World(ShipAccess.BoxCentre(grid) - startPosition));
         line.Append(" rot=").Append(Format.Rotation(pose.Orientation));
         line.Append(" vel=").Append(Format.Vec(Vector3.Transform(ShipAccess.Velocity(grid), toShip)));
@@ -183,14 +184,14 @@ internal sealed class MiningRecording : IDisposable
 
         if (data.Has<ControlData>())
         {
-            var control = data.Get<ControlData>();
+            ControlData control = data.Get<ControlData>();
             line.Append(" move=").Append(Format.Vec(control.Movement)).Append(" turn=").Append(Format.Vec(control.Rotation));
         }
         if (data.Has<AngularControlData>())
             line.Append(" wantSpin=").Append(Format.Vec(data.Get<AngularControlData>().TargetAngularVelocity));
         if (data.Has<TargetControlData>())
         {
-            var target = data.Get<TargetControlData>();
+            TargetControlData target = data.Get<TargetControlData>();
             line.Append(" aimRot=").Append(Format.Rotation(target.TargetOrientation))
                 .Append(" aimInput=").Append(Format.World(target.ControlInputVector))
                 .Append(" aimForward=").Append(Format.World(target.ControlForwardVector))
@@ -198,7 +199,7 @@ internal sealed class MiningRecording : IDisposable
         }
 
         line.Append(" drills=");
-        foreach (var (entity, _, drill) in Drills(miner))
+        foreach ((Entity entity, BlockInfo _, DrillComponent drill) in Drills(miner))
         {
             line.Append('[').Append('#').Append(Number(entity)).Append(' ').Append(Action(drill.CurrentAction));
             if (drill.IsDrillingVoxels)
@@ -213,9 +214,9 @@ internal sealed class MiningRecording : IDisposable
 
     private void Slow(ShipScan scan, GridInfo miner, OreProbe ore)
     {
-        var data = miner.Grid.Entity.Data;
-        var mass = data.Has<RigidBodyMassProperties>() ? (double)data.Get<RigidBodyMassProperties>().Mass : 0;
-        Line("SLOW ", FormattableString.Invariant($"mass={mass:0} cargo={CargoStorage.Read(miner).TotalMass:0}"));
+        DEntityContext data = miner.Grid.Entity.Data;
+        double mass = data.Has<RigidBodyMassProperties>() ? data.Get<RigidBodyMassProperties>().Mass : 0;
+        Line("SLOW ", FormattableString.Invariant($"mass={mass:0} cargo={CargoStorage.Read(miner).Stored:0}"));
         // How much of each item is on board: its rise is the "feed" from the drills.
         Line("SLOW ", "items " + string.Join(", ",
             Items(miner).Select(i => FormattableString.Invariant($"{i.Key}:{i.Value:0.##}"))));
@@ -226,18 +227,19 @@ internal sealed class MiningRecording : IDisposable
         }
 
         // Distances from the ship box centre and from the middle of the collect cuts (the front of the drills).
-        var centre = ShipAccess.BoxCentre(miner.Grid);
-        var cuts = Drills(miner).Select(d => DrillAccess.Cut(d.Drill, true).Transform.Position).ToList();
-        var front = cuts.Count == 0
+        Vector3D centre = ShipAccess.BoxCentre(miner.Grid);
+        List<Vector3D> cuts = Drills(miner).Select(d => DrillAccess.Cut(d.Drill, true).Transform.Position).ToList();
+        Vector3D front = cuts.Count == 0
             ? centre
             : cuts.Aggregate(Vector3D.Zero, (sum, p) => sum + p) / cuts.Count;
 
-        foreach (var group in OreSources.For(scan, miner, ore)
+        foreach (IGrouping<string, OreFinding> group in OreSources.For(scan, miner, ore)
                      .GroupBy(f => OreNames.Short(f.Deposit.Material?.ToString()) ?? "?")
                      .OrderBy(g => g.Key, StringComparer.Ordinal))
         {
-            var nearest = group.OrderBy(f => Distance(front, f)).ThenBy(f => Vector3D.Distance(front, f.Deposit.Bounds.Center)).First();
-            var box = nearest.Deposit.Bounds;
+            OreFinding nearest = group.OrderBy(f => Distance(front, f))
+                .ThenBy(f => Vector3D.Distance(front, f.Deposit.Bounds.Center)).First();
+            BoundingBoxD box = nearest.Deposit.Bounds;
             Line("SLOW ", FormattableString.Invariant(
                 $"ore {group.Key}: frontToBoxEdge={Distance(front, nearest):0.0} frontToBoxCentre={Vector3D.Distance(front, box.Center):0.0} shipToBoxEdge={Distance(centre, nearest):0.0} ") +
                 $"boxCentreFromStart={Format.World(box.Center - startPosition)} boxSize={Format.World(box.Size)}");
@@ -249,15 +251,15 @@ internal sealed class MiningRecording : IDisposable
 
     private static SortedDictionary<string, double> Items(GridInfo miner)
     {
-        var amounts = new SortedDictionary<string, double>(StringComparer.Ordinal);
-        foreach (var block in miner.Blocks)
-        foreach (var component in block.Entity.Components)
+        SortedDictionary<string, double> amounts = new(StringComparer.Ordinal);
+        foreach (BlockInfo block in miner.Blocks)
+        foreach (Component component in block.Entity.Components)
         {
             if (component is not InventoryComponent inventory || !CargoStorage.IsStorage(block)) continue;
-            foreach (var stack in inventory.Items)
+            foreach (ItemStack stack in inventory.Items)
             {
-                var name = OreNames.Short(stack.Definition?.ToString()) ?? "?";
-                amounts[name] = amounts.GetValueOrDefault(name) + (double)stack.Amount;
+                string name = OreNames.Short(stack.Definition?.ToString()) ?? "?";
+                amounts[name] = amounts.GetValueOrDefault(name) + stack.Quantity();
             }
         }
         return amounts;
@@ -265,23 +267,23 @@ internal sealed class MiningRecording : IDisposable
 
     private void Cargo(string when, GridInfo miner)
     {
-        Line("INFO ", FormattableString.Invariant($"cargo at {when}: total mass in all inventories={CargoStorage.Read(miner).TotalMass:0}"));
-        foreach (var (name, amount) in Items(miner))
+        Line("INFO ", FormattableString.Invariant($"cargo at {when}: total mass in all inventories={CargoStorage.Read(miner).AllStored:0}"));
+        foreach ((string name, double amount) in Items(miner))
             Line("INFO ", FormattableString.Invariant($"  item {name}: amount={amount:0.##}"));
     }
 
     private static IEnumerable<(Entity Entity, BlockInfo Block, DrillComponent Drill)> Drills(GridInfo miner)
     {
-        foreach (var block in miner.Blocks)
+        foreach (BlockInfo block in miner.Blocks)
         {
-            var drill = block.Entity.TryGet<DrillComponent>();
+            DrillComponent drill = block.Entity.TryGet<DrillComponent>();
             if (drill != null) yield return (block.Entity, block, drill);
         }
     }
 
     private int Number(Entity entity)
     {
-        if (!drillNumbers.TryGetValue(entity, out var number)) drillNumbers.Add(entity, number = drillNumbers.Count + 1);
+        if (!drillNumbers.TryGetValue(entity, out int number)) drillNumbers.Add(entity, number = drillNumbers.Count + 1);
         return number;
     }
 
@@ -294,7 +296,7 @@ internal sealed class MiningRecording : IDisposable
 
     private void Changed(string what, string state)
     {
-        if (lastState.TryGetValue(what, out var old) && old == state) return;
+        if (lastState.TryGetValue(what, out string old) && old == state) return;
         lastState[what] = state;
         Event($"{what}: {state}");
     }

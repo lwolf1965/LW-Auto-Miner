@@ -1,3 +1,4 @@
+using Keen.VRage.Core;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -18,23 +19,24 @@ internal static class CutCheck
 
     public static IEnumerable<string> Lines(DrillComponent drill, IEnumerable<VoxelStorageComponentBase> storages)
     {
-        var (shape, cut) = DrillAccess.Cut(drill, drill.CurrentAction == DrillComponent.ToolAction.Primary);
+        (ShapeDefinition shape, WorldTransform cut) =
+            DrillAccess.Cut(drill, drill.CurrentAction == DrillComponent.ToolAction.Primary);
         if (shape is not SphereShapeDefinition sphere)
         {
             yield return "cut is not a sphere, not compared";
             yield break;
         }
-        var reported = DrillAccess.Detected(drill)
+        IOrderedEnumerable<string> reported = DrillAccess.Detected(drill)
             .Select(p => $"{OreNames.Short(p.Key.ToString())}:{p.Value}")
             .OrderBy(s => s, StringComparer.Ordinal);
         yield return $"drill reports [{string.Join(", ", reported)}]";
 
-        foreach (var storage in storages.ToList())
+        foreach (VoxelStorageComponentBase storage in storages.ToList())
         {
             if (!VoxelAccess.IsOpen(storage)) continue;
-            var lod = 0;
+            int lod = 0;
             while (sphere.Radius / (storage.VoxelSize * (1 << lod)) > MaxCellsToCentre) lod++;
-            var counts = VoxelAccess.CountInSphere(storage, lod, cut.Position, sphere.Radius);
+            SortedDictionary<string, int> counts = VoxelAccess.CountInSphere(storage, lod, cut.Position, sphere.Radius);
             if (counts.Count == 0) continue;
             yield return FormattableString.Invariant($"data says (radius={sphere.Radius:0.##} lod={lod}) ") +
                          $"[{string.Join(", ", counts.Select(c => $"{c.Key}:{c.Value}"))}]";

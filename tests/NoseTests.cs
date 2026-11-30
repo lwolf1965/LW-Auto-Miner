@@ -10,14 +10,14 @@ public static class NoseTests
 
     private static void Nose(Vector3 expected, string expectedName, params Vector3[] drills)
     {
-        Assert.True(ShipAxes.TryNose(drills, out var axis, out var name), "a nose was expected");
+        Assert.True(ShipAxes.TryNose(drills, out Vector3 axis, out string name), "a nose was expected");
         Assert.Equal(expected, axis, "axis");
         Assert.Equal(expectedName, name, "name");
     }
 
     private static void Unclear(string why, params Vector3[] drills)
     {
-        Assert.False(ShipAxes.TryNose(drills, out var axis, out var name), why);
+        Assert.False(ShipAxes.TryNose(drills, out Vector3 axis, out string name), why);
         Assert.Equal(default(Vector3), axis, why + ": no axis may leak out");
         Assert.Equal(null, name, why + ": no name may leak out");
     }
@@ -26,7 +26,7 @@ public static class NoseTests
 
     public static void OneDrillOnEveryAxis()
     {
-        foreach (var (axis, name) in ShipAxes.All) Nose(axis, name, axis * 2);
+        foreach ((Vector3 axis, string name) in ShipAxes.All) Nose(axis, name, axis * 2);
     }
 
     /// <summary>Drills mounted backwards relative to the cockpit: the drills still win. The cockpit is not read.</summary>
@@ -43,10 +43,10 @@ public static class NoseTests
     /// <summary>The odd drill must be found wherever it is in the list; there is no majority vote.</summary>
     public static void TheOddDrillIsFoundAtAnyPlace()
     {
-        for (var odd = 0; odd < 10; odd++)
+        for (int odd = 0; odd < 10; odd++)
         {
-            var drills = new Vector3[10];
-            for (var i = 0; i < drills.Length; i++) drills[i] = i == odd ? Up * 2 : Forward * 2;
+            Vector3[] drills = new Vector3[10];
+            for (int i = 0; i < drills.Length; i++) drills[i] = i == odd ? Up * 2 : Forward * 2;
             Unclear($"odd drill at {odd}", drills);
         }
     }
@@ -62,9 +62,9 @@ public static class NoseTests
 
     public static void SideAxesAreAcrossTheNose()
     {
-        foreach (var (axis, name) in ShipAxes.All)
+        foreach ((Vector3 axis, string name) in ShipAxes.All)
         {
-            var (a, b) = ShipAxes.SideAxes(axis);
+            (Vector3 a, Vector3 b) = ShipAxes.SideAxes(axis);
             Assert.Equal(0f, Vector3.Dot(axis, a), name + " side A");
             Assert.Equal(0f, Vector3.Dot(axis, b), name + " side B");
             Assert.Equal(0f, Vector3.Dot(a, b), name + " A against B");

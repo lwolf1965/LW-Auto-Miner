@@ -1,3 +1,6 @@
+using Keen.Game2.Simulation.WorldObjects.Tools.Voxels.TerrainBrushes;
+using Keen.VRage.Core;
+using Keen.VRage.DCS.Accessors;
 using System;
 using System.Collections.Generic;
 using ClientPlugin.Flight;
@@ -17,26 +20,26 @@ internal static class DrillReport
 {
     public static IEnumerable<string> Lines(GridInfo miner)
     {
-        var ship = ShipAccess.Transform(miner.Grid);
-        var toShip = Quaternion.Inverse(ship.Orientation);
-        var data = miner.Grid.Entity.Data;
-        var centre = ShipAccess.BoxCentre(miner.Grid);
+        WorldTransform ship = ShipAccess.GridTransform(miner.Grid);
+        Quaternion toShip = Quaternion.Inverse(ship.Orientation);
+        DEntityContext data = miner.Grid.Entity.Data;
+        Vector3D centre = ShipAccess.BoxCentre(miner.Grid);
         yield return data.Has<BoundingBoxData>()
             ? $"ship box size={Format.Vec(data.Get<BoundingBoxData>().BoundingBox.Size)} (grid axes)"
             : "ship box: not present";
 
-        var number = 0;
-        foreach (var block in miner.Blocks)
+        int number = 0;
+        foreach (BlockInfo block in miner.Blocks)
         {
-            var drill = block.Entity.TryGet<DrillComponent>();
+            DrillComponent drill = block.Entity.TryGet<DrillComponent>();
             if (drill == null) continue;
-            var definition = DrillAccess.Definition(drill);
-            var origin = ShipAccess.Transform(block.Entity).Position;
+            DrillDefinition definition = DrillAccess.Definition(drill);
+            Vector3D origin = ShipAccess.Transform(block.Entity).Position;
             yield return FormattableString.Invariant(
                 $"drill #{++number} '{block.Name}': block origin from box centre={InShip(origin - centre, toShip)} time modifier collect={definition.PrimaryDrillingTimeModifier:0.###} remove={definition.SecondaryDrillingTimeModifier:0.###}");
-            foreach (var primary in new[] { true, false })
+            foreach (bool primary in new[] { true, false })
             {
-                var (shape, cut) = DrillAccess.Cut(drill, primary);
+                (ShapeDefinition shape, WorldTransform cut) = DrillAccess.Cut(drill, primary);
                 yield return $"  {(primary ? "collect" : "remove ")} cut: {DrillAccess.Size(shape)} " +
                              $"centre from box centre={InShip(cut.Position - centre, toShip)} " +
                              $"cut forward={Format.Vec(Vector3.Transform(cut.Orientation.GetForward(), toShip))} " +

@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Keen.Game2.Simulation.WorldObjects.Movement;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -31,29 +32,29 @@ internal static class ShipHolds
 
     public static List<string> Describe(Session session, CubeGridComponent start)
     {
-        var physics = session.SessionComponents.Single<IPhysics>();
-        var lines = new List<string>();
-        var queue = new Queue<Entity>();
-        var seen = new HashSet<Entity> { start.Entity };
+        IPhysics physics = session.SessionComponents.Single<IPhysics>();
+        List<string> lines = new();
+        Queue<Entity> queue = new();
+        HashSet<Entity> seen = new() { start.Entity };
         queue.Enqueue(start.Entity);
         while (queue.Count > 0)
         {
-            var body = queue.Dequeue();
-            var line = new StringBuilder($"BODY {Name(body)}: {Flags(body)}");
+            Entity body = queue.Dequeue();
+            StringBuilder line = new($"BODY {Name(body)}: {Flags(body)}");
             if (body.TryGet<CubeGridComponent>() is { } grid) line.Append($", parking={grid.ParkingState}{Brakes(grid)}");
 
             // An asteroid or a static body is where a chain ends: its other joints are not followed.
             if (physics.HasBody(body.DEntity) && (body == start.Entity || body.Data.Has<DynamicTag>()))
             {
-                var unknown = new HashSet<DEntity>();
-                var all = Joined<IConstraintData>(session, physics, body, unknown, any: true);
-                var fixedTo = Joined<IFixedConstraint>(session, physics, body, unknown);
-                var sharedWith = Joined<ISharedMotionConstraint>(session, physics, body, unknown);
+                HashSet<DEntity> unknown = new();
+                List<Entity> all = Joined<IConstraintData>(session, physics, body, unknown, any: true);
+                List<Entity> fixedTo = Joined<IFixedConstraint>(session, physics, body, unknown);
+                List<Entity> sharedWith = Joined<ISharedMotionConstraint>(session, physics, body, unknown);
                 if (unknown.Count > 0) line.Append($"; joined bodies without an entity: {unknown.Count}");
                 line.Append("; joined to: ").Append(all.Count == 0 ? "nothing" : string.Join(", ", all.Select(other =>
                     Name(other) + (fixedTo.Contains(other) ? " [fixed]" : "") + (sharedWith.Contains(other) ? " [shared]" : ""))
                     .OrderBy(text => text, StringComparer.Ordinal)));
-                foreach (var other in all)
+                foreach (Entity other in all)
                 {
                     if (seen.Count < MaxBodies && seen.Add(other)) queue.Enqueue(other);
                 }
@@ -65,13 +66,13 @@ internal static class ShipHolds
 
     private static string Brakes(CubeGridComponent grid)
     {
-        var text = new StringBuilder();
-        var count = 0;
-        foreach (var brake in grid.ParkingBrakes)
+        StringBuilder text = new();
+        int count = 0;
+        foreach (IParkingBrake brake in grid.ParkingBrakes)
         {
             count++;
             if (!brake.IsParked && !brake.CanPark) continue;
-            var block = (brake as Component)?.Entity;
+            Entity block = (brake as Component)?.Entity;
             text.Append($" {{brake '{(block == null ? "?" : Name(block))}' parked={brake.IsParked} canPark={brake.CanPark} " +
                         $"onParkingKey={brake.IsParkingControlEnabled}" +
                         (brake.EntityParkedOn is { } on ? $" on {Name(on)} ({Flags(on)})" : "") + "}");
@@ -83,16 +84,16 @@ internal static class ShipHolds
         bool any = false)
         where T : IConstraintData
     {
-        var found = new Buffer<DEntity>();
+        Buffer<DEntity> found = new();
         try
         {
             if (any) physics.GetDirectlyConnectedBodies(body.DEntity, found);
             else physics.GetDirectlyConnectedBodies<T>(body.DEntity, found);
-            var list = new List<Entity>();
+            List<Entity> list = new();
             ReadOnlySpan<DEntity> data = found.Data;
-            foreach (var id in data)
+            foreach (DEntity id in data)
             {
-                var other = Entity.TryGetFromDataEntity((session.Scene, id));
+                Entity other = Entity.TryGetFromDataEntity((session.Scene, id));
                 if (other == null) unknown.Add(id);
                 else if (!list.Contains(other)) list.Add(other);
             }

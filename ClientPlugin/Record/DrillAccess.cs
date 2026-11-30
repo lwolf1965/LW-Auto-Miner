@@ -1,3 +1,5 @@
+using ClientPlugin.Probe;
+using Keen.VRage.DCS.Components;
 using System;
 using System.Collections.Generic;
 using HarmonyLib;
@@ -28,6 +30,18 @@ internal static class DrillAccess
     /// <summary>Primary action is collect, secondary is remove.</summary>
     public static (ShapeDefinition Shape, WorldTransform Transform) Cut(DrillComponent drill, bool primary) => CutOf(drill, primary);
 
+    /// <summary>All drills of a ship with their cuts in one mode.</summary>
+    public static IEnumerable<DrillCut> Cuts(GridInfo miner, bool collect)
+    {
+        foreach (BlockInfo block in miner.Blocks)
+        {
+            DrillComponent drill = block.Entity.TryGet<DrillComponent>();
+            if (drill == null) continue;
+            (ShapeDefinition shape, WorldTransform transform) = Cut(drill, collect);
+            yield return new DrillCut(block, drill, shape, transform);
+        }
+    }
+
     public static double? Radius(ShapeDefinition shape) => shape is SphereShapeDefinition sphere ? sphere.Radius : null;
 
     public static DrillDefinition Definition(DrillComponent drill) => DefinitionField(drill);
@@ -35,7 +49,7 @@ internal static class DrillAccess
     /// <summary>The materials the drill's last scan found under its active cut, with their amounts.</summary>
     public static IEnumerable<KeyValuePair<VoxelMaterialDefinition, int>> Detected(DrillComponent drill)
     {
-        foreach (var pair in DetectedField(drill))
+        foreach (KeyValuePair<VoxelMaterialDefinition, int> pair in DetectedField(drill))
             yield return pair;
     }
 

@@ -1,5 +1,6 @@
 ﻿using System;
 using Keen.VRage.Library.Mathematics;
+using System.Collections.Generic;
 
 namespace ClientPlugin.Flight;
 
@@ -19,14 +20,14 @@ internal sealed class ClearanceLog
         age = 0;
         try
         {
-            var nose = context.Plan.Nose;
-            var room = ClearanceProbe.Look(context.Session, context.Grid, nose);
-            var orientation = ShipAccess.Transform(context.Grid).Orientation;
-            var path = context.RockInDrillPath();
-            var data = "";
-            foreach (var side in room)
+            Vector3 nose = context.Plan.Nose;
+            IReadOnlyList<SideRoom> room = ClearanceProbe.Look(context.Session, context.Grid, nose);
+            Quaternion orientation = ShipAccess.GridTransform(context.Grid).Orientation;
+            RockInPath path = context.RockInDrillPath();
+            string data = "";
+            foreach (SideRoom side in room)
             {
-                var (known, metres) = path.InData(side.Axis, Vector3.Transform(side.Axis, orientation),
+                (bool known, double? metres) = path.InData(side.Axis, Vector3.Transform(side.Axis, orientation),
                     orientation, MiningScenario.ClearanceRange);
                 data += $" {side.Name}={(known ? metres?.ToString("0.00") ?? "clear" : "unknown")}";
             }

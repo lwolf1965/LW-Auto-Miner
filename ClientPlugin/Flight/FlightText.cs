@@ -12,6 +12,7 @@ internal static class FlightText
     private static UiTexts Texts => UiTexts.Current;
 
     public static string Ready => Texts.Ready;
+    public static string PilotInControl => Texts.PilotInControl;
     public static string UnloadWaiting => Texts.UnloadWaiting;
     public static string Undocking => Texts.Undocking;
     public static string Turning => Texts.Turning;
@@ -29,6 +30,11 @@ internal static class FlightText
     public static string FindWayHome => Texts.FindWayHome;
     public static string FindWayHomeNoSignal => Texts.FindWayHomeNoSignal;
     public static string FindWayHomeMotherMoving => Texts.FindWayHomeMotherMoving;
+
+    public static string WaitingFor(string minerName) => Texts.WaitingFor(minerName);
+
+    public static string StoppedWaitingFor(string minerName) =>
+        Stopped(StopReason.MinersWait, Texts.WaitingForOneThatWaits(minerName));
 
     /// <summary>Departure, approach and crossing a gap. In a gap the distances are along the drill line.</summary>
     public static string Travelling(double along, double length) => Texts.Moving(Within(along, length), length);

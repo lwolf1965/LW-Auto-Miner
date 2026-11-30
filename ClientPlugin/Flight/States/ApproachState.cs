@@ -2,7 +2,9 @@ using Keen.VRage.Library.Mathematics;
 
 namespace ClientPlugin.Flight;
 
-/// <summary>Nose first towards the ore marker, to a stop before the rock.</summary>
+/// <summary>
+/// Nose first. First trip: towards the ore marker, to a stop before the rock. Later trips: to the save point.
+/// </summary>
 internal sealed class ApproachState : IFlightState
 {
     private readonly FlightContext context;
@@ -19,22 +21,28 @@ internal sealed class ApproachState : IFlightState
 
     public StateOutcome Enter()
     {
-        var path = context.Target.Position - ShipAccess.BoxCentre(context.Grid);
+        Vector3 path = context.SavePoint == null
+            ? WorldMath.Offset(ShipAccess.BoxCentre(context.Grid), context.Target.Position)
+            : context.WayToSavePoint();
         length = path.Length();
-        context.Line = Vector3.Normalize((Vector3)path);
+        context.Line = Vector3.Normalize(path);
+        if (context.SavePoint != null)
+            FlightLog.Info($"{context.Tag} SAVEPOINT approach: {length:0.0} m to the save point");
         // From here the mother ship counts as an obstacle: only the miner's own grid is ignored.
         leg = new StraightLeg(context.Tag, context.Input,
             new ObstacleCheck(context.Session, context.Grid, new[] { context.Grid }), context.Plan.Nose,
-            context.Line, MiningScenario.Approach(length), MiningScenario.RockStandOff);
+            context.Line, MiningScenario.Approach(length),
+            context.SavePoint == null ? MiningScenario.RockStandOff : null);
         return leg.TryBegin() ? StateOutcome.Running : StateOutcome.Fail(StopReason.NoThrust);
     }
 
     public StateOutcome Tick(double dt)
     {
         if (context.Recalled) leg.EndHere("dock button");
-        var step = leg.Tick(dt, context.MotherSpeed);
+        StepState step = leg.Tick(dt, context.MotherSpeed);
         if (!step.Arrived) return StateOutcome.From(step);
         if (context.Recalled) return StateOutcome.Raise(FlightSignal.Recall);
+        if (context.SavePoint != null) return StateOutcome.Raise(FlightSignal.AtSavePoint);
         context.RockAhead = leg.RockAhead;
         if (context.RockAhead != null) return StateOutcome.Completed;
         FlightLog.Info($"{context.Tag} DRILL not started: the rays saw no rock on the way to the marker");

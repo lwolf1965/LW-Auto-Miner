@@ -45,7 +45,7 @@ internal sealed class NoseCircleState : IFlightState
         progress = new ProgressWatch(FlightLimits.ProgressDistance, MiningScenario.CircleNoProgressSeconds);
         circle = new CircleDrive(context);
         gap = new GapWatch(context);
-        var mode = Run.BlockedInOre ? DrillMode.Collect : DrillMode.Remove;
+        DrillMode mode = Run.BlockedInOre ? DrillMode.Collect : DrillMode.Remove;
         FlightLog.Info($"{context.Tag} CIRCLE start (escape) at depth={startDepth:0.000}, {mode} mode, angle {MiningScenario.CircleDegrees:0} deg, " +
                        $"{MiningScenario.CircleTurnSeconds:0} s per turn, up to depth {Target:0.000}, cargo {startCargo:0} kg, {Run.DescribeDrift()}");
         if (mode == DrillMode.Collect) Run.NoteCollect();
@@ -55,10 +55,10 @@ internal sealed class NoseCircleState : IFlightState
     private StateOutcome Circle(double dt)
     {
         cargoAge += dt;
-        var step = circle.Circle(dt);
+        StateOutcome step = circle.Circle(dt);
         if (FlightMath.IsContactLimit(step.Failure)) return StartHalt($"limit {step.Failure}");
         if (step.Failure != StopReason.None) return step;
-        var depth = Run.Depth;
+        double depth = Run.Depth;
 
         string end = null;
         if (context.Recalled) end = "dock button";
@@ -84,7 +84,7 @@ internal sealed class NoseCircleState : IFlightState
 
     private StateOutcome Straighten(double dt)
     {
-        var step = circle.Straighten(dt, out var done);
+        StateOutcome step = circle.Straighten(dt, out bool done);
         if (FlightMath.IsContactLimit(step.Failure))
         {
             FlightLog.Info($"{context.Tag} CIRCLE limit {step.Failure} while straightening");
@@ -109,9 +109,9 @@ internal sealed class NoseCircleState : IFlightState
     private void End(string why)
     {
         Run.Drills.Stop();
-        var cargo = ShipAccess.ReadCargoLoad(context.Miner).CargoMass;
-        FlightLog.Info($"{context.Tag} CIRCLE end ({why}): depth={Run.Depth:0.000} (gained {Run.Depth - startDepth:0.000}), turns {circle.TurnsMade:0.00}, " +
-                       $"largest nose angle reached {circle.ReachedMost:0.0} of {MiningScenario.CircleDegrees:0} deg, pushes {circle.Pushes}, " +
+        double cargo = ShipAccess.ReadCargoLoad(context.Miner).CargoMass;
+        FlightLog.Info($"{context.Tag} CIRCLE end ({why}): depth={Run.Depth:0.000} (gained {Run.Depth - startDepth:0.000}), " +
+                       $"{circle.Describe()}, " +
                        $"cargo {cargo:0} kg (gained {cargo - startCargo:0}), {Run.DescribeDrift()}");
     }
 }

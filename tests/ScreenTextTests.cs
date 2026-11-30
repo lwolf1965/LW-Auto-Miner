@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using ClientPlugin.Flight;
 using ClientPlugin.Localization;
@@ -14,6 +15,7 @@ public static class ScreenTextTests
     public static void FixedStatusTexts()
     {
         Assert.Equal("Ready", FlightText.Ready);
+        Assert.Equal("Pilot in control", FlightText.PilotInControl);
         Assert.Equal("Unload waiting", FlightText.UnloadWaiting);
         Assert.Equal("Undocking", FlightText.Undocking);
         Assert.Equal("Turning", FlightText.Turning);
@@ -44,20 +46,20 @@ public static class ScreenTextTests
 
     public static void EveryStartRefusalText()
     {
-        var expected = new[]
+        string[] expected = new[]
         {
-            "Not ready: only [M1] in test 1", "Not ready: two grids tagged [M1]", "Not ready: no mother ship tag",
+            "Not ready: two grids tagged [M2]", "Not ready: no mother ship tag",
             "Not ready: more than one mother ship", "Not ready: more than one connector locked",
             "Not ready: not docked on mother ship", "Not ready: someone in cockpit",
             "Not ready: mouse-aim steering active", "Not ready: no flight controls", "Not ready: no working gyroscope",
             "Not ready: connector direction unclear", "Not ready: no thrust along the path", "?",
             "Not ready: drill direction unclear", "Not ready: no ore detected", "Unload waiting"
         };
-        var problems = Enum.GetValues<StartProblem>();
+        StartProblem[] problems = Enum.GetValues<StartProblem>();
         Assert.Equal(expected.Length, problems.Length);
-        foreach (var problem in problems.Where(p => p != StartProblem.MissingThrust))
-            Assert.Equal(expected[(int)problem], FlightText.Refused(new StartRefusal(problem)));
-        var missing = Enum.GetValues<ShipDirection>()
+        foreach (StartProblem problem in problems.Where(p => p != StartProblem.MissingThrust))
+            Assert.Equal(expected[(int)problem], FlightText.Refused(new StartRefusal(problem, Tag: "[M2]")));
+        IEnumerable<string> missing = Enum.GetValues<ShipDirection>()
             .Select(d => FlightText.Refused(new StartRefusal(StartProblem.MissingThrust, d)));
         Assert.Equal("Not ready: no thrust forward|Not ready: no thrust back|Not ready: no thrust left|" +
                      "Not ready: no thrust right|Not ready: no thrust up|Not ready: no thrust down",
@@ -66,7 +68,7 @@ public static class ScreenTextTests
 
     public static void DialogTexts()
     {
-        var texts = UiTexts.Current;
+        UiTexts texts = UiTexts.Current;
         Assert.Equal("LW Auto Miner|Miner|Resources|Cargo|Ore|Start|Dock|Stop|Dock all|Stop all|Close", string.Join("|",
             UiTexts.PluginTitle, texts.MinerColumn, texts.ResourcesColumn, texts.CargoColumn, texts.OreColumn,
             texts.StartButton, texts.DockButton, texts.StopButton, texts.DockAllButton, texts.StopAllButton,
@@ -79,17 +81,48 @@ public static class ScreenTextTests
             string.Join("|", FlightText.Obstacle("Rock"), texts.UnknownObject, texts.TerrainOrObject));
     }
 
+    public static void TheOreDropdownRow()
+    {
+        Assert.Equal("Copper · 168 m · ~1 700 t · miner",
+            UiTexts.Current.OreRow("Copper", 168.2, UiTexts.Current.OreTonnes(1677.5), false), "own detector");
+        Assert.Equal("Iron · 5 m · ? t · mother",
+            UiTexts.Current.OreRow("Iron", 5, UiTexts.Current.OreUnreadable, true), "the mother ship's");
+    }
+
+    public static void OreTonnageHasTwoDigits()
+    {
+        double[] tonnes = { 3873.4, 780.3, 99.6, 17.2, 3.196, 1.128, 0.35, 0, 125000 };
+        Assert.Equal("~3 900 t|~780 t|~100 t|~17 t|~3.2 t|~1.1 t|~0.35 t|~0 t|~130 000 t",
+            string.Join("|", tonnes.Select(UiTexts.Current.OreTonnes)));
+        Assert.Equal("… t", UiTexts.Current.OreNotCounted);
+    }
+
+    public static void WaitingForAnotherMiner()
+    {
+        Assert.Equal("Waiting for Miner [M2]", FlightText.WaitingFor("Miner [M2]"));
+        Assert.Equal("Stopped: waiting for Miner [M2], which waits too", FlightText.StoppedWaitingFor("Miner [M2]"));
+        Assert.Equal("Iron · 5 m · ~12 t · miner · used by Miner [M2]", UiTexts.Current.OreRowUsed(
+            UiTexts.Current.OreRow("Iron", 5, "~12 t", false), "Miner [M2]"));
+    }
+
+    public static void NotMovingAfterUndockTexts()
+    {
+        Assert.Equal("Stopped: not moving after undock, docked", FlightText.Stopped(StopReason.NotMovingDocked));
+        Assert.Equal("Stopped: not moving after undock, not docked", FlightText.Stopped(StopReason.NotMovingNotDocked));
+    }
+
     public static void EveryStopReasonText()
     {
-        var expected = new[]
+        string[] expected = new[]
         {
             "error (see log)", "emergency stop (F3)", "stop button", "off the line", "ship rotated", "too fast",
             "wrong direction", "mother ship moved", "someone in cockpit", "time limit", "obstacle", "disconnect failed",
             "parking brake still on", "mouse-aim steering active", "dampeners off", "no thrust", "no working gyroscope",
             "ship lost", "world is closing", "turn failed", "back out blocked", "docking failed", "stuck",
-            "error (see log)"
+            "miners wait for each other",
+            "not moving after undock, docked", "not moving after undock, not docked", "error (see log)"
         };
-        var actual = Enum.GetValues<StopReason>().Select(FlightText.Describe).ToArray();
+        string[] actual = Enum.GetValues<StopReason>().Select(FlightText.Describe).ToArray();
         Assert.Equal(string.Join("|", expected), string.Join("|", actual));
     }
 }

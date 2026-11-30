@@ -32,14 +32,71 @@ internal abstract class UiTexts
     public abstract string StopAllButton { get; }
     public abstract string CloseButton { get; }
     public abstract string NoMiners { get; }
+    /// <summary>An ore marker in the dropdown: distance from the miner in metres and the ore in its box.</summary>
+    public abstract string OreRow(string ore, double distance, string amount, bool fromMother);
+    /// <summary>A predicted ore mass, rounded to two digits and marked as rough.</summary>
+    public abstract string OreTonnes(double tonnes);
+    /// <summary>In place of the tonnage until the ore is counted.</summary>
+    public abstract string OreNotCounted { get; }
+    /// <summary>In place of the tonnage of a marker whose ore cannot be read.</summary>
+    public abstract string OreUnreadable { get; }
+    /// <summary>An ore row of a deposit that another miner works on.</summary>
+    public abstract string OreRowUsed(string row, string minerName);
     public abstract string Battery(string charge);
     public abstract string Hydrogen(string level);
     public abstract string Percent(double percent);
     /// <summary>Cargo now and the safe maximum, in tonnes. <paramref name="max"/> is null when unknown.</summary>
     public abstract string Cargo(double tonnes, double? max);
 
+    // The tooltip on a miner's name, see MinerSheet. InfoWeakest marks the smallest thrust.
+    public abstract string InfoProblems { get; }
+    public abstract string InfoNoAntenna { get; }
+    public abstract string InfoNoOreDetector { get; }
+    public abstract string InfoDrillDirectionUnclear { get; }
+    public abstract string InfoNoThrust(string directions);
+    /// <summary>A direction as seen along the drills.</summary>
+    public abstract string Direction(ShipDirection direction);
+    public abstract string InfoMassSection { get; }
+    public abstract string InfoShipMass { get; }
+    public abstract string InfoFullMass { get; }
+    public abstract string InfoCargoLimit { get; }
+    public abstract string InfoStorage { get; }
+    public abstract string InfoThrustSection { get; }
+    public abstract string InfoKilonewtons { get; }
+    public abstract string InfoSpace { get; }
+    public abstract string InfoSpaceNote { get; }
+    public abstract string InfoGravityNote(string gravity);
+    public abstract string InfoWeakest { get; }
+    public abstract string InfoEnginesSection { get; }
+    public abstract string InfoThrusters(ThrusterKind kind);
+    public abstract string InfoGyroscopes { get; }
+    public abstract string InfoBattery { get; }
+    public abstract string InfoHydrogen { get; }
+    public abstract string InfoOtherPower { get; }
+    public abstract string InfoNone { get; }
+    public abstract string InfoPowerDraw { get; }
+    public abstract string InfoMiningSection { get; }
+    public abstract string InfoDrills { get; }
+    public abstract string InfoDrillArea { get; }
+    public abstract string InfoOreDetector { get; }
+    public abstract string InfoLinkSection { get; }
+    public abstract string InfoAntenna { get; }
+    public abstract string InfoPresent { get; }
+    public abstract string InfoNotFound { get; }
+    public abstract string InfoMotherShip { get; }
+    /// <summary>A number with a space between thousands.</summary>
+    public abstract string Number(double value, int decimals);
+    public abstract string TonnesValue(double tonnes, int decimals);
+    public abstract string GravityValue(double g);
+    public abstract string WorkingOf(int working, int total);
+    public abstract string CountOf(string name, int count);
+    public abstract string Kilowatts(double kilowatts);
+    public abstract string Metres(double metres);
+    public abstract string AreaValue(double width, double height);
+
     // What a miner is doing.
     public abstract string Ready { get; }
+    public abstract string PilotInControl { get; }
     public abstract string UnloadWaiting { get; }
     public abstract string Undocking { get; }
     public abstract string Turning { get; }
@@ -54,6 +111,10 @@ internal abstract class UiTexts
     public abstract string FindWayHomeMotherMoving { get; }
     public abstract string Moving(double along, double length);
     public abstract string Returning(double along, double length);
+    /// <summary>The miner stands until another one is out of its way.</summary>
+    public abstract string WaitingFor(string minerName);
+    /// <summary>Why both stopped: each waited for the other.</summary>
+    public abstract string WaitingForOneThatWaits(string minerName);
     public abstract string Drilling(double depth, double length);
     public abstract string BackingOut(double depth, double length);
     public abstract string Stuck(bool inOre, double depth, double length);

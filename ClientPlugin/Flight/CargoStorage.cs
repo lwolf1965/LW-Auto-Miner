@@ -13,14 +13,12 @@ using Keen.VRage.DCS.Components;
 namespace ClientPlugin.Flight;
 
 /// <summary>
-/// A ship's item inventories in kg. Capacity and Stored: storage blocks only. OtherStored: all other inventories
-/// (batteries and so on), which are weight but not storage space.
+/// A ship's item inventories in kg. Capacity and Stored: storage blocks only; Stored is the cargo. OtherStored: what
+/// all other inventories hold (batteries, reactors, fuel cells and so on). It is part of the ship's weight, not cargo.
 /// </summary>
 internal readonly record struct CargoSpace(double Capacity, double Stored, double OtherStored)
 {
-    public double TotalMass => Stored + OtherStored;
-
-    public double MaxTotalMass => Capacity + OtherStored;
+    public double AllStored => Stored + OtherStored;
 }
 
 /// <summary>Which blocks count as storage space: drills, containers, cockpit and connectors.</summary>
@@ -42,8 +40,8 @@ internal static class CargoStorage
     private static bool IsContainer(BlockInfo block)
     {
         if (block.Block.Definition.BlockKind?.Guid == CargoContainerKind) return true;
-        var spills = false;
-        foreach (var component in block.Entity.Components)
+        bool spills = false;
+        foreach (Component component in block.Entity.Components)
         {
             if (component is PowerableBlockComponent or ResourceContainerComponent or ItemToResourceConverterComponent)
                 return false;
@@ -55,18 +53,19 @@ internal static class CargoStorage
     public static CargoSpace Read(GridInfo info)
     {
         double capacity = 0, stored = 0, other = 0;
-        foreach (var block in info.Blocks)
+        foreach (BlockInfo block in info.Blocks)
         {
-            var storage = IsStorage(block);
-            foreach (var component in block.Entity.Components)
+            bool storage = IsStorage(block);
+            foreach (Component component in block.Entity.Components)
             {
                 if (component is not InventoryComponent inventory) continue;
+                InventoryMass mass = inventory.Kilograms();
                 if (storage)
                 {
-                    capacity += (double)inventory.Mass.Max;
-                    stored += (double)inventory.Mass.Current;
+                    capacity += mass.Capacity;
+                    stored += mass.Stored;
                 }
-                else other += (double)inventory.Mass.Current;
+                else other += mass.Stored;
             }
         }
         return new CargoSpace(capacity, stored, other);

@@ -3,6 +3,7 @@ using System.Reflection;
 using ClientPlugin.Flight;
 using ClientPlugin.Probe;
 using ClientPlugin.Record;
+using ClientPlugin.Settings;
 using HarmonyLib;
 using Keen.VRage.Core.Plugins;
 
@@ -21,13 +22,17 @@ public class Plugin : IPlugin
 
     public Plugin()
     {
-        var dataDir = GetConfigPath?.Invoke(Name, null); // the plugin's own data folder, from Pulsar
+        string dataDir = GetConfigPath?.Invoke(Name, null); // the plugin's own data folder, from Pulsar
         ProbeLog.Open(dataDir);
         ProbeLog.Info($"Loaded {Name} {Version} (probe and flight test 1). {BuildInfo()}");
         FlightLog.Open(dataDir);
+        FlightSaveStore.Open(dataDir);
         ManualRecorder.Open(dataDir);
         MotherLog.Open(dataDir);
         FlightLog.Info($"{Name} {Version}. {BuildInfo()}");
+        Config.Current = ConfigStorage.Load(dataDir);
+        Config.Current.Apply();
+        FlightLog.Info($"SETTINGS loaded: {Config.Current.Describe()}");
         try
         {
             new Harmony(Name).PatchAll(Assembly.GetExecutingAssembly());
@@ -39,10 +44,23 @@ public class Plugin : IPlugin
         }
     }
 
+    /// <summary>Called by Pulsar when the player presses the plugin's settings button.</summary>
+    public void OpenConfigDialog()
+    {
+        try
+        {
+            SettingsScreen.Open();
+        }
+        catch (Exception e)
+        {
+            FlightLog.Error("SETTINGS dialog failed: " + e);
+        }
+    }
+
     /// <summary>Tells builds with the same version apart in the log.</summary>
     private static string BuildInfo()
     {
-        var file = Assembly.GetExecutingAssembly().Location;
+        string file = Assembly.GetExecutingAssembly().Location;
         return string.IsNullOrEmpty(file) ? "DLL file unknown." : $"DLL written {System.IO.File.GetLastWriteTime(file):yyyy-MM-dd HH:mm:ss}.";
     }
 }

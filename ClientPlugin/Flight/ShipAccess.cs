@@ -1,3 +1,4 @@
+using Keen.VRage.DCS.Accessors;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -20,20 +21,35 @@ namespace ClientPlugin.Flight;
 
 internal static class ShipAccess
 {
-    public static WorldTransform Transform(CubeGridComponent grid) => Transform(grid.Entity);
+    /// <summary>
+    /// The grid's own pose, at the grid origin: for what is given in grid places, as the ship box and the blocks. The
+    /// origin may be far from the ship.
+    /// </summary>
+    public static WorldTransform GridTransform(CubeGridComponent grid) => Transform(grid.Entity);
+
+    /// <summary>
+    /// Where the flying ship is: the grid's rotation at the ship's point (<see cref="ShipPoint"/>). Lines, turns and
+    /// distances flown are measured here. Only for a miner in a flight.
+    /// </summary>
+    public static WorldTransform ShipTransform(CubeGridComponent grid)
+    {
+        WorldTransform pose = GridTransform(grid);
+        return new WorldTransform(pose.ToWorld(Ship.PointOf(grid)), pose.Orientation);
+    }
+
 
     public static WorldTransform Transform(Entity entity) => EntityTransformFunctions.GetWorldTransform(entity.Data);
 
     public static Vector3 Velocity(CubeGridComponent grid)
     {
-        var data = grid.Entity.Data;
+        DEntityContext data = grid.Entity.Data;
         return data.Has<RigidBodyData>() ? data.Get<RigidBodyData>().LinearVelocity : Vector3.Zero;
     }
 
     /// <summary>The game's per-world-axis speed cut-off for thrust, for the log. Null if the grid has no movement data.</summary>
     public static float? MinSpeed(CubeGridComponent grid)
     {
-        var data = grid.Entity.Data;
+        DEntityContext data = grid.Entity.Data;
         return data.Has<MovementData>() ? data.Get<MovementData>().Definition.Value.MinSpeed : null;
     }
 
@@ -42,6 +58,27 @@ internal static class ShipAccess
 
     public static bool HasWorkingGyro(GridInfo info) =>
         info.Blocks.Any(b => b.Block.Working && b.Entity.TryGet<GyroscopeComponent>() != null);
+
+    /// <summary>
+    /// The point the ship turns around, in grid axes. <see cref="Velocity"/> is its speed. False if there are no mass
+    /// data.
+    /// </summary>
+    public static bool TryCentreOfMass(CubeGridComponent grid, out Vector3 inGrid)
+    {
+        DEntityContext data = grid.Entity.Data;
+        inGrid = data.Has<RigidBodyMassProperties>() ? data.Get<RigidBodyMassProperties>().CenterOfMass : Vector3.Zero;
+        return data.Has<RigidBodyMassProperties>();
+    }
+
+    /// <summary>
+    /// The movement input for an acceleration in ship axes, see <see cref="ThrustMath.TryDrive"/>.
+    /// </summary>
+    public static bool TryDriveInput(CubeGridComponent grid, Vector3 acceleration, Vector3 moving, out Vector3 movement)
+    {
+        movement = Vector3.Zero;
+        return TryThrustData(grid, out Thrust6Directions thrust, out double mass) &&
+               ThrustMath.TryDrive(thrust.Positive, thrust.Negative, acceleration * (float)mass, moving, out movement);
+    }
 
     public static bool SteeringModeActive(CubeGridComponent grid) => grid.Entity.Data.Has<TargetControlData>();
 
@@ -55,7 +92,7 @@ internal static class ShipAccess
     /// </summary>
     public static void WriteMovement(CubeGridComponent grid, Vector3 movement)
     {
-        var data = grid.Entity.Data;
+        DEntityContext data = grid.Entity.Data;
         data.Set<ControlData>(new ControlData { Movement = movement, Rotation = Vector3.Zero });
         if (data.Has<AngularControlData>())
             data.Set<AngularControlData>(new AngularControlData { TargetAngularVelocity = Vector3.Zero });
@@ -66,7 +103,7 @@ internal static class ShipAccess
     /// </summary>
     public static bool WriteMoveAndTurn(CubeGridComponent grid, Vector3 movement, Vector3 localAngularVelocity)
     {
-        var data = grid.Entity.Data;
+        DEntityContext data = grid.Entity.Data;
         if (!data.Has<AngularControlData>()) return false;
         data.Set<ControlData>(new ControlData { Movement = movement, Rotation = Vector3.Zero });
         data.Set<AngularControlData>(new AngularControlData { TargetAngularVelocity = localAngularVelocity });
@@ -76,30 +113,39 @@ internal static class ShipAccess
     /// <summary>Turn speed in world axes, rad/s.</summary>
     public static Vector3 AngularVelocity(CubeGridComponent grid)
     {
-        var data = grid.Entity.Data;
+        DEntityContext data = grid.Entity.Data;
         return data.Has<RigidBodyData>() ? data.Get<RigidBodyData>().AngularVelocity : Vector3.Zero;
     }
 
     /// <summary>The grid origin if there is no box.</summary>
-    public static Vector3D BoxCentre(CubeGridComponent grid)
+    public static Vector3D BoxCentre(CubeGridComponent grid) => GridTransform(grid).ToWorld(BoxCentreInGrid(grid));
+
+    /// <summary>The middle of the ship box in grid axes; the grid origin if there is no box.</summary>
+    public static Vector3 BoxCentreInGrid(CubeGridComponent grid)
     {
-        var pose = Transform(grid);
-        var data = grid.Entity.Data;
-        if (!data.Has<BoundingBoxData>()) return pose.Position;
-        return pose.Position + (Vector3D)Vector3.Transform(data.Get<BoundingBoxData>().BoundingBox.Center, pose.Orientation);
+        DEntityContext data = grid.Entity.Data;
+        return data.Has<BoundingBoxData>() ? data.Get<BoundingBoxData>().BoundingBox.Center : Vector3.Zero;
+    }
+
+    /// <summary>The size of the ship box, in grid axes. False if there is no box.</summary>
+    public static bool TryBoxSize(CubeGridComponent grid, out Vector3 size)
+    {
+        DEntityContext data = grid.Entity.Data;
+        size = data.Has<BoundingBoxData>() ? data.Get<BoundingBoxData>().BoundingBox.Size : Vector3.Zero;
+        return data.Has<BoundingBoxData>();
     }
 
     public static bool DampenersOn(CubeGridComponent grid)
     {
-        var data = grid.Entity.Data;
+        DEntityContext data = grid.Entity.Data;
         return data.GetDampenerState() == DampenerState.Absolute;
     }
 
     /// <summary>Absolute dampeners, also in place of "relative to target". Left on afterwards.</summary>
     public static void EnsureDampenersOn(CubeGridComponent grid)
     {
-        var data = grid.Entity.Data;
-        var state = data.GetDampenerState();
+        DEntityContext data = grid.Entity.Data;
+        DampenerState state = data.GetDampenerState();
         if (state == DampenerState.Absolute) return;
         if (state == DampenerState.Off) data.ToggleDampeners();
         else
@@ -109,64 +155,60 @@ internal static class ShipAccess
         }
     }
 
-    /// <summary>Thrust in newtons for input along +axis and along -axis of the grid.</summary>
+    /// <summary>
+    /// Thrust in newtons along +axis and along -axis, in grid axes; for a slanted axis see <see cref="ThrustMath"/>.
+    /// </summary>
     public static bool TryThrust(CubeGridComponent grid, Vector3 axis, out double forward, out double back, out double mass)
     {
-        forward = back = mass = 0;
-        var data = grid.Entity.Data;
-        if (!data.Has<MaxThrustData>() || !data.Has<RigidBodyMassProperties>()) return false;
-        var thrust = data.Get<MaxThrustData>().Regular;
-        forward = Along(thrust.Positive, thrust.Negative, axis);
-        back = Along(thrust.Positive, thrust.Negative, -axis);
-        mass = data.Get<RigidBodyMassProperties>().Mass;
+        forward = back = 0;
+        if (!TryThrustData(grid, out Thrust6Directions thrust, out mass)) return false;
+        forward = ThrustMath.Along(thrust.Positive, thrust.Negative, axis);
+        back = ThrustMath.Along(thrust.Positive, thrust.Negative, -axis);
         return forward > 0 && back > 0 && mass > 0;
     }
 
     public static bool TryAllThrust(CubeGridComponent grid, out ShipThrust thrust, out double mass)
     {
         thrust = default;
-        mass = 0;
-        var data = grid.Entity.Data;
-        if (!data.Has<MaxThrustData>() || !data.Has<RigidBodyMassProperties>()) return false;
-        var max = data.Get<MaxThrustData>().Regular;
-        double In(Vector3 axis) => Along(max.Positive, max.Negative, axis);
+        if (!TryThrustData(grid, out Thrust6Directions max, out mass)) return false;
+        double In(Vector3 axis) => ThrustMath.Along(max.Positive, max.Negative, axis);
         thrust = new ShipThrust(
             Forward: In(new Vector3(0, 0, -1)), Backward: In(new Vector3(0, 0, 1)),
             Left: In(new Vector3(-1, 0, 0)), Right: In(new Vector3(1, 0, 0)),
             Up: In(new Vector3(0, 1, 0)), Down: In(new Vector3(0, -1, 0)));
-        mass = data.Get<RigidBodyMassProperties>().Mass;
         return mass > 0;
     }
 
-    /// <summary>
-    /// The maximum is the smaller of the safe thrust limit (<see cref="LoadLimits.MaxCargo"/>) and the storage space.
-    /// </summary>
-    public static CargoLoad ReadCargoLoad(GridInfo info)
+    /// <summary>The largest thrust per grid direction, and the mass; false while the game has not set both.</summary>
+    private static bool TryThrustData(CubeGridComponent grid, out Thrust6Directions thrust, out double mass)
     {
-        var space = CargoStorage.Read(info);
-        var cargo = space.TotalMass;
-        var minSpeed = MinSpeed(info.Grid);
-        if (minSpeed is not > 0 || !TryAllThrust(info.Grid, out var thrust, out var mass)) return new CargoLoad(cargo, null);
-        // No thrust in some direction is not the same as "may carry nothing".
-        if (thrust.FirstMissingDirection != null) return new CargoLoad(cargo, null);
-        var maxMass = LoadLimits.MaxMassAnyAngle(thrust, minSpeed.Value);
-        var thrustMax = LoadLimits.MaxCargo(maxMass, mass, cargo);
-        return new CargoLoad(cargo, Math.Min(thrustMax, space.MaxTotalMass));
+        thrust = default;
+        mass = 0;
+        DEntityContext data = grid.Entity.Data;
+        if (!data.Has<MaxThrustData>() || !data.Has<RigidBodyMassProperties>()) return false;
+        thrust = data.Get<MaxThrustData>().Regular;
+        mass = data.Get<RigidBodyMassProperties>().Mass;
+        return true;
     }
 
-    private static double Along(Vector3 positive, Vector3 negative, Vector3 axis)
+    /// <summary>The cargo of the ship and its maximum, see <see cref="ShipCargo"/>.</summary>
+    public static CargoLoad ReadCargoLoad(GridInfo info) => Ship.Of(info).Cargo.Load();
+
+    /// <summary>The movement input for a share of the thrust along a grid axis or a slanted one.</summary>
+    public static bool TryInputVector(CubeGridComponent grid, Vector3 axis, float share, out Vector3 movement)
     {
-        if (axis.X != 0) return axis.X > 0 ? positive.X : negative.X;
-        if (axis.Y != 0) return axis.Y > 0 ? positive.Y : negative.Y;
-        return axis.Z > 0 ? positive.Z : negative.Z;
+        movement = Vector3.Zero;
+        if (!TryThrustData(grid, out Thrust6Directions thrust, out _)) return false;
+        movement = ThrustMath.Input(thrust.Positive, thrust.Negative, axis, share);
+        return true;
     }
 
     public static HashSet<CubeGridComponent> ShipGrids(CubeGridComponent grid)
     {
-        var grids = new HashSet<CubeGridComponent> { grid };
-        foreach (var entity in grid.GetAllGridsInShip())
+        HashSet<CubeGridComponent> grids = new() { grid };
+        foreach (Entity entity in grid.GetAllGridsInShip())
         {
-            var other = entity.TryGet<CubeGridComponent>();
+            CubeGridComponent other = entity.TryGet<CubeGridComponent>();
             if (other != null) grids.Add(other);
         }
         return grids;
@@ -175,9 +217,10 @@ internal static class ShipAccess
     /// <summary>Opposite to where the connector points.</summary>
     public static bool TryDepartureAxis(CubeGridComponent grid, ConnectorComponent connector, out Vector3 axis, out string name)
     {
-        var orientation = Transform(grid).Orientation;
-        var outwards = -connector.WorldSpacePivotTransform.Orientation.GetForward();
-        var best = ShipAxes.All.OrderByDescending(a => Vector3.Dot(Vector3.Transform(a.Axis, orientation), outwards)).First();
+        Quaternion orientation = GridTransform(grid).Orientation;
+        Vector3 outwards = -connector.WorldSpacePivotTransform.Orientation.GetForward();
+        (Vector3 Axis, string Name) best = ShipAxes.All
+            .OrderByDescending(a => Vector3.Dot(Vector3.Transform(a.Axis, orientation), outwards)).First();
         axis = best.Axis;
         name = best.Name;
         return Vector3.Dot(Vector3.Transform(best.Axis, orientation), outwards) >= 0.99f;
@@ -185,8 +228,8 @@ internal static class ShipAccess
 
     public static double AngleDegrees(Quaternion a, Quaternion b)
     {
-        var forward = Vector3.Dot(Vector3.Transform(new Vector3(0, 0, -1), a), Vector3.Transform(new Vector3(0, 0, -1), b));
-        var up = Vector3.Dot(Vector3.Transform(new Vector3(0, 1, 0), a), Vector3.Transform(new Vector3(0, 1, 0), b));
+        float forward = Vector3.Dot(Vector3.Transform(new Vector3(0, 0, -1), a), Vector3.Transform(new Vector3(0, 0, -1), b));
+        float up = Vector3.Dot(Vector3.Transform(new Vector3(0, 1, 0), a), Vector3.Transform(new Vector3(0, 1, 0), b));
         return Math.Acos(Math.Clamp(Math.Min(forward, up), -1f, 1f)) * 180 / Math.PI;
     }
 }

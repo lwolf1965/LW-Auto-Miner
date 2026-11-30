@@ -1,32 +1,32 @@
+using System.Collections.Generic;
 using ClientPlugin.Probe;
 using Keen.VRage.Library.Mathematics;
 
 namespace ClientPlugin.Flight;
 
-/// <summary>
-/// An ore marker: the centre of a detector's deposit box. A direction to fly, not proof of ore at that point.
-/// <c>BoxSize</c> is on the world axes; the box as it was at Start says how far to drill.
-/// </summary>
-internal readonly record struct OreTarget(OreName Name, Vector3D Position, Vector3D BoxSize, string Source)
-{
-    public string Ore => Name.Key;
-}
-
 internal static class OreTargets
 {
-    public static OreTarget? Nearest(ShipScan scan, GridInfo miner, OreProbe probe, string ore, Vector3D from)
+    /// <summary>
+    /// What <see cref="OrePoints.List"/> makes of all detectors, the miner's own first. Distances are from the middle of
+    /// the ship box.
+    /// </summary>
+    public static IReadOnlyList<OrePoint> List(ShipScan scan, GridInfo miner, OreProbe probe) =>
+        OrePoints.List(Seen(scan, miner, probe));
+
+    /// <summary>Every marker of every detector, one deposit more than once where two see it.</summary>
+    public static IEnumerable<OrePoint> Seen(ShipScan scan, GridInfo miner, OreProbe probe)
     {
-        OreTarget? nearest = null;
-        var best = double.MaxValue;
-        foreach (var finding in OreSources.For(scan, miner, probe))
+        Vector3D from = ShipAccess.BoxCentre(miner.Grid);
+        Dictionary<string, OreName> names = new();
+        foreach (OreFinding finding in OreSources.For(scan, miner, probe))
         {
-            if (OreNames.Short(finding.Deposit.Material?.ToString()) != ore) continue;
-            var centre = finding.Deposit.Bounds.Center;
-            var distance = Vector3D.Distance(from, centre);
-            if (distance >= best) continue;
-            best = distance;
-            nearest = new OreTarget(new OreName(ore, OreLabels.For(finding.Deposit.Material, ore)), centre, finding.Deposit.Bounds.Size, finding.Source);
+            string key = OreNames.Short(finding.Deposit.Material?.ToString());
+            if (key == null) continue;
+            if (!names.TryGetValue(key, out OreName name))
+                names.Add(key, name = new OreName(key, OreLabels.For(finding.Deposit.Material, key)));
+            Vector3D centre = finding.Deposit.Bounds.Center;
+            OreTarget target = new(name, centre, finding.Deposit.Bounds.Size, finding.Source, finding.FromMother);
+            yield return new OrePoint(target, Vector3D.Distance(from, centre));
         }
-        return nearest;
     }
 }

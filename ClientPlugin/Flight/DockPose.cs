@@ -4,13 +4,15 @@ namespace ClientPlugin.Flight;
 
 internal readonly record struct Pose(Vector3D Position, Quaternion Orientation)
 {
-    public Vector3D ToWorld(Vector3 local) => Position + (Vector3D)Vector3.Transform(local, Orientation);
+    /// <summary>The same rotation at a place given in these axes.</summary>
+    public Pose At(Vector3 local) => new(ToWorld(local), Orientation);
+    public Vector3D ToWorld(Vector3 local) => Position + Vector3.Transform(local, Orientation);
     public Vector3 ToLocal(Vector3D world) =>
-        Vector3.Transform((Vector3)(world - Position), Quaternion.Inverse(Orientation));
+        Vector3.Transform(WorldMath.Offset(Position, world), Quaternion.Inverse(Orientation));
 }
 
 /// <summary>Where the docked miner belongs, in the world as the mother ship stands now.</summary>
-/// <param name="Position">The miner's grid position when docked.</param>
+/// <param name="Position">Where the miner's ship point is when docked.</param>
 /// <param name="Orientation">The miner's rotation when docked.</param>
 /// <param name="Pivot">The point of the miner's connector when docked.</param>
 /// <param name="Outward">The direction from the dock straight out.</param>
@@ -29,24 +31,24 @@ internal sealed record DockPose(
 
     public DockedPlace Place(Pose mother)
     {
-        var orientation = Quaternion.Normalize(mother.Orientation * OrientationInMother);
-        var pivot = mother.ToWorld(PivotInMother);
-        var position = pivot - (Vector3D)Vector3.Transform(PivotInShip, orientation);
+        Quaternion orientation = Quaternion.Normalize(mother.Orientation * OrientationInMother);
+        Vector3D pivot = mother.ToWorld(PivotInMother);
+        Vector3D position = pivot - Vector3.Transform(PivotInShip, orientation);
         return new DockedPlace(position, orientation, pivot, Vector3.Transform(OutAxis, orientation));
     }
 
     /// <summary>Where the middle of the ship box is when the docked miner is moved this far straight out.</summary>
     public Vector3D BoxCentreOut(Pose mother, double distance)
     {
-        var place = Place(mother);
+        DockedPlace place = Place(mother);
         return new Pose(place.Position, place.Orientation).ToWorld(BoxCentreInShip) +
-               (Vector3D)(place.Outward * (float)distance);
+               place.Outward.Times(distance);
     }
 
     /// <summary>The part of the way from the connector to the dock point that goes across the dock line.</summary>
     public static Vector3 Across(Vector3D pivotNow, in DockedPlace place)
     {
-        var way = (Vector3)(place.Pivot - pivotNow);
+        Vector3 way = WorldMath.Offset(pivotNow, place.Pivot);
         return way - place.Outward * Vector3.Dot(way, place.Outward);
     }
 }

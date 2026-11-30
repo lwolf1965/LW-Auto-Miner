@@ -1,8 +1,11 @@
-﻿using System;
+﻿using Keen.Game2.Client.UI.Library;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
@@ -14,7 +17,10 @@ using Keen.VRage.UI.Screens;
 
 namespace ClientPlugin.Ui;
 
-/// <summary>Miner (status below) | Resources | Cargo | Ore | Start | Dock | Stop; buttons below the rows.</summary>
+/// <summary>
+/// Miner (status below) | Resources | Cargo | Ore | Start | Dock | Stop; one card per miner in a scrolling list, buttons
+/// below. Colours, cards and sizes are those of LW Build Planner's window.
+/// </summary>
 internal sealed class MinerScreen : ScreenView
 {
     /// <summary>
@@ -27,11 +33,22 @@ internal sealed class MinerScreen : ScreenView
     /// <summary>A longer name or status wraps.</summary>
     private const double MinerMaxWidth = 480;
 
-    private static readonly IBrush WaitingBrush = new ImmutableSolidColorBrush(
-        Color.FromRgb(StatusLights.Waiting.Red, StatusLights.Waiting.Green, StatusLights.Waiting.Blue));
+    private const double TitleSize = 21, TextSize = 15, SmallTextSize = 13, NameSize = 16;
+    private const double ControlHeight = 32;
+    private const double ListSide = 8;                                       // left and right of the cards
+    private const double CardEdgeWidth = 1, CardSide = 12;
+
+    private static readonly IBrush Head = Brush(255, 140, 200, 220);
+    private static readonly IBrush Dim = Brush(255, 160, 170, 175);
+    private static readonly IBrush Bad = Brush(255, 255, 110, 100);
+    private static readonly IBrush Warn = Brush(255, 255, 200, 90);
+    private static readonly IBrush Good = Brush(255, 130, 220, 140);
+    private static readonly IBrush ListBack = Brush(96, 41, 54, 62);
+    private static readonly IBrush CardBack = Brush(120, 22, 30, 36);
+    private static readonly IBrush CardEdge = Brush(150, 70, 96, 116);
     private static bool open;
 
-    private readonly StackPanel rowsPanel = new() { Spacing = 8 };
+    private readonly StackPanel rowsPanel = new() { Spacing = 6, Margin = new Thickness(ListSide, 6) };
     private readonly Dictionary<string, Row> rows = new();
     private string rowKeys = "";
     private Button dockAll, stopAll;
@@ -42,7 +59,7 @@ internal sealed class MinerScreen : ScreenView
         if (open) return;
         try
         {
-            var sharedUi = GameAccess.GetSharedUI();
+            SharedUIComponent sharedUi = GameAccess.GetSharedUI();
             if (sharedUi == null)
             {
                 FlightLog.Warn("Dialog: shared UI not available.");
@@ -80,23 +97,23 @@ internal sealed class MinerScreen : ScreenView
         try
         {
             FlightControl.KeepRowsFresh();
-            var data = FlightControl.Rows;
-            var keys = data == null ? "" : data.Count == 0 ? "none" : string.Join('|', data.Select(r => r.Tag + r.Name));
+            IReadOnlyList<MinerRow> data = FlightControl.Rows;
+            string keys = data == null ? "" : data.Count == 0 ? "none" : string.Join('|', data.Select(r => r.Tag + r.Name));
             if (keys != rowKeys)
             {
                 rowKeys = keys;
                 rows.Clear();
                 rowsPanel.Children.Clear();
-                if (data is { Count: 0 }) rowsPanel.Children.Add(Text(UiTexts.Current.NoMiners, 15, Brushes.LightGray));
-                foreach (var miner in data ?? Array.Empty<MinerRow>())
+                if (data is { Count: 0 }) rowsPanel.Children.Add(Text(UiTexts.Current.NoMiners, TextSize, Dim));
+                foreach (MinerRow miner in data ?? Array.Empty<MinerRow>())
                 {
-                    var row = new Row(miner.Tag);
+                    Row row = new(miner.Tag);
                     rows[miner.Tag] = row;
-                    rowsPanel.Children.Add(row.Panel);
+                    rowsPanel.Children.Add(row.Card);
                 }
             }
-            foreach (var miner in data ?? Array.Empty<MinerRow>())
-                if (rows.TryGetValue(miner.Tag, out var row)) row.Show(miner);
+            foreach (MinerRow miner in data ?? Array.Empty<MinerRow>())
+                if (rows.TryGetValue(miner.Tag, out Row row)) row.Show(miner);
             if (dockAll.IsEnabled != FlightControl.CanDockAny) dockAll.IsEnabled = FlightControl.CanDockAny;
             if (stopAll.IsEnabled != FlightControl.CanStopAny) stopAll.IsEnabled = FlightControl.CanStopAny;
         }
@@ -108,56 +125,99 @@ internal sealed class MinerScreen : ScreenView
 
     private void Build()
     {
-        var texts = UiTexts.Current;
-        var title = Text(UiTexts.PluginTitle, 25);
+        TextBlock title = Text(UiTexts.PluginTitle, TitleSize);
         title.HorizontalAlignment = HorizontalAlignment.Center;
+        Grid header = Header();
+        Border list = List();
+        StackPanel footer = Footer();
 
-        var header = NewGrid();
-        string[] names = { texts.MinerColumn, texts.ResourcesColumn, texts.CargoColumn, texts.OreColumn };
-        for (var i = 0; i < names.Length; i++) Add(header, Text(names[i], 15, Brushes.LightGray), i);
-
-        dockAll = NewButton(texts.DockAllButton, 130);
-        dockAll.IsEnabled = false;
-        dockAll.Click += (_, _) => FlightControl.RequestDockAll();
-        stopAll = NewButton(texts.StopAllButton, 130);
-        stopAll.IsEnabled = false;
-        stopAll.Click += (_, _) => FlightControl.RequestStopAll();
-        var close = NewButton(texts.CloseButton, 130);
-        close.Click += (_, _) => Dispose();
-        var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, HorizontalAlignment = HorizontalAlignment.Right };
-        footer.Children.Add(dockAll);
-        footer.Children.Add(stopAll);
-        footer.Children.Add(close);
-
-        var layout = new StackPanel { Margin = new Thickness(24), Spacing = 14 };
+        StackPanel layout = new() { Margin = new Thickness(16), Spacing = 12 };
         Grid.SetIsSharedSizeScope(layout, true); // header and rows share the column widths; set before they are added
         layout.Children.Add(title);
         layout.Children.Add(header);
-        layout.Children.Add(new ScrollViewer { Content = rowsPanel, MaxHeight = 460 });
+        layout.Children.Add(list);
         layout.Children.Add(footer);
 
-        var border = new Border
+        HorizontalAlignment = HorizontalAlignment.Stretch;
+        VerticalAlignment = VerticalAlignment.Stretch;
+        Background = Brushes.Transparent;
+        Content = Window(layout);
+    }
+
+    private static Grid Header()
+    {
+        UiTexts texts = UiTexts.Current;
+        Grid header = NewGrid();
+        header.Margin = new Thickness(ListSide + CardEdgeWidth + CardSide, 0, 0, 0); // above the text in the cards
+        string[] names = { texts.MinerColumn, texts.ResourcesColumn, texts.CargoColumn, texts.OreColumn };
+        for (int i = 0; i < names.Length; i++)
+        {
+            TextBlock heading = Text(names[i], TextSize, Head);
+            heading.FontWeight = FontWeight.Bold;
+            Add(header, heading, i);
+        }
+        return header;
+    }
+
+    private Border List()
+    {
+        ScrollViewer list = new()
+        {
+            Content = rowsPanel,
+            MaxHeight = 460,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            // The bar is always there and full width, also while all miners fit.
+            VerticalScrollBarVisibility = ScrollBarVisibility.Visible,
+            AllowAutoHide = false,
+        };
+        // The background is on a border: not every theme draws a scroll viewer's own.
+        return new Border { Background = ListBack, Child = list };
+    }
+
+    private StackPanel Footer()
+    {
+        UiTexts texts = UiTexts.Current;
+        dockAll = NewButton(texts.DockAllButton, 110);
+        dockAll.IsEnabled = false;
+        dockAll.Click += (_, _) => FlightControl.RequestDockAll();
+        stopAll = NewButton(texts.StopAllButton, 110);
+        stopAll.IsEnabled = false;
+        stopAll.Click += (_, _) => FlightControl.RequestStopAll();
+        Button close = NewButton(texts.CloseButton, 110);
+        close.Click += (_, _) => Dispose();
+
+        StackPanel footer = new() { Orientation = Orientation.Horizontal, Spacing = 8,
+            HorizontalAlignment = HorizontalAlignment.Right };
+        footer.Children.Add(dockAll);
+        footer.Children.Add(stopAll);
+        footer.Children.Add(close);
+        return footer;
+    }
+
+    /// <summary>The framed window in the middle of the darkened screen.</summary>
+    private static Grid Window(Control content)
+    {
+        Border border = new()
         {
             Background = new SolidColorBrush(Color.FromArgb(230, 37, 47, 53)),
             BorderBrush = new SolidColorBrush(Color.FromArgb(160, 66, 77, 99)),
             BorderThickness = new Thickness(1.5),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
-            Child = layout,
+            Child = content,
         };
-        var root = new Grid { Background = new SolidColorBrush(Color.FromArgb(0x80, 0, 0, 0)) };
+        Grid root = new() { Background = new SolidColorBrush(Color.FromArgb(0x80, 0, 0, 0)) };
         root.Children.Add(border);
-
-        HorizontalAlignment = HorizontalAlignment.Stretch;
-        VerticalAlignment = VerticalAlignment.Stretch;
-        Background = Brushes.Transparent;
-        Content = root;
+        return root;
     }
+
+    private static IBrush Brush(byte alpha, byte red, byte green, byte blue) =>
+        new ImmutableSolidColorBrush(Color.FromArgb(alpha, red, green, blue));
 
     private static Grid NewGrid()
     {
-        var grid = new Grid();
-        foreach (var (group, minWidth) in Columns)
+        Grid grid = new();
+        foreach ((string group, double minWidth) in Columns)
             grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto) { SharedSizeGroup = group, MinWidth = minWidth });
         return grid;
     }
@@ -181,9 +241,12 @@ internal sealed class MinerScreen : ScreenView
     private static Button NewButton(string text, double minWidth) => new()
     {
         Content = text,
+        FontSize = TextSize,
         MinWidth = minWidth,
         HorizontalAlignment = HorizontalAlignment.Center,
-        Height = 36,
+        Height = ControlHeight,
+        MinHeight = 0, // the game's button style has a minimum height of its own
+        Padding = new Thickness(12, 2),
         HorizontalContentAlignment = HorizontalAlignment.Center,
         VerticalContentAlignment = VerticalAlignment.Center,
         VerticalAlignment = VerticalAlignment.Center,
@@ -191,59 +254,90 @@ internal sealed class MinerScreen : ScreenView
 
     private sealed class Row
     {
-        public readonly Grid Panel = NewGrid();
-        private readonly TextBlock name = Text("", 17);
-        private readonly TextBlock status = Text("", 13, Brushes.LightGray);
-        private readonly TextBlock battery = Text("", 13);
-        private readonly TextBlock hydrogen = Text("", 13);
-        private readonly TextBlock cargo = Text("", 15);
+        public readonly Border Card;
+        private readonly TextBlock name = Text("", NameSize);
+        private readonly TextBlock status = Text("", SmallTextSize, Dim);
+        private readonly TextBlock battery = Text("", SmallTextSize);
+        private readonly TextBlock hydrogen = Text("", SmallTextSize);
+        private readonly TextBlock cargo = Text("", TextSize);
         private readonly ComboBox ore = new()
-            { MinWidth = 150, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+        {
+            MinWidth = 150, Height = ControlHeight, MinHeight = 0, FontSize = TextSize,
+            Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
+            Padding = new Thickness(12, 0, 0, 0), VerticalContentAlignment = VerticalAlignment.Center,
+            // Sets the text size of the open list too, whatever the game's style gives its items.
+            ItemTemplate = new FuncDataTemplate<OreItem>((item, _) => new TextBlock { Text = item?.Text, FontSize = TextSize }),
+        };
         private readonly Button start = NewButton(UiTexts.Current.StartButton, 80);
         private readonly Button dock = NewButton(UiTexts.Current.DockButton, 80);
         private readonly Button stop = NewButton(UiTexts.Current.StopButton, 80);
-        private string oreKeys;
-        private bool filling, mining;
+        private readonly MinerTip tip = new();
+        private bool filling, mining, canStart;
 
-        /// <summary>Last picked ore per miner tag, until the game closes. UI thread only.</summary>
-        private static readonly Dictionary<string, string> Picked = new();
+        /// <summary>Last picked ore marker per miner tag, until the game closes. UI thread only.</summary>
+        private static readonly Dictionary<string, OreTarget> Picked = new();
 
         private readonly string tag;
 
         public Row(string tag)
         {
+            this.tag = tag;
             name.MaxWidth = status.MaxWidth = MinerMaxWidth;
+            // Underlined: the mouse over the name shows the miner's data. Only the name itself, not the whole column.
+            name.TextDecorations = TextDecorations.Underline;
+            name.HorizontalAlignment = HorizontalAlignment.Left;
+            name.Background = Brushes.Transparent; // the gaps between letters count as the name too
+            Wire();
+            Card = NewCard();
+        }
+
+        private void Wire()
+        {
             start.Margin = dock.Margin = stop.Margin = new Thickness(5, 0);
             start.IsEnabled = dock.IsEnabled = stop.IsEnabled = false;
             start.Click += (_, _) =>
             {
-                if (ore.SelectedItem is not OreName selected) return;
+                if (ore.SelectedItem is not OreItem { Point: { } selected }) return;
                 start.IsEnabled = false;
-                FlightControl.RequestStart(tag, selected.Key);
+                FlightControl.RequestStart(tag, selected.Target);
             };
             dock.Click += (_, _) => FlightControl.RequestDock(tag);
             stop.Click += (_, _) => FlightControl.RequestStop(tag);
             ore.SelectionChanged += (_, _) =>
             {
-                if (!filling && !mining && ore.SelectedItem is OreName value && value != OreChoice.None)
-                    Picked[tag] = value.Key;
+                if (filling || mining || ore.SelectedItem is not OreItem { Point: { } value }) return;
+                Picked[tag] = value.Target;
+                ShowStart();
             };
-            this.tag = tag;
+        }
 
-            var miner = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            miner.Children.Add(name);
-            miner.Children.Add(status);
-            var resources = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            resources.Children.Add(battery);
-            resources.Children.Add(hydrogen);
+        private Border NewCard()
+        {
+            Grid columns = NewGrid();
+            Add(columns, Stacked(name, status), 0);
+            Add(columns, Stacked(battery, hydrogen), 1);
+            Add(columns, cargo, 2);
+            Add(columns, ore, 3);
+            Add(columns, start, 4);
+            Add(columns, dock, 5);
+            Add(columns, stop, 6);
+            return new Border
+            {
+                Child = columns,
+                Padding = new Thickness(CardSide, 8),
+                CornerRadius = new CornerRadius(6),
+                Background = CardBack,
+                BorderBrush = CardEdge,
+                BorderThickness = new Thickness(CardEdgeWidth),
+            };
+        }
 
-            Add(Panel, miner, 0);
-            Add(Panel, resources, 1);
-            Add(Panel, cargo, 2);
-            Add(Panel, ore, 3);
-            Add(Panel, start, 4);
-            Add(Panel, dock, 5);
-            Add(Panel, stop, 6);
+        private static StackPanel Stacked(Control top, Control bottom)
+        {
+            StackPanel panel = new() { VerticalAlignment = VerticalAlignment.Center };
+            panel.Children.Add(top);
+            panel.Children.Add(bottom);
+            return panel;
         }
 
         public void Show(MinerRow miner)
@@ -251,37 +345,62 @@ internal sealed class MinerScreen : ScreenView
             // The grid name usually carries the tag already.
             Set(name, miner.Name.Contains(miner.Tag, StringComparison.OrdinalIgnoreCase) ? miner.Name : $"{miner.Tag} {miner.Name}");
             Set(status, miner.Status);
-            var statusColor = miner.Tone switch
+            (IBrush nameColor, IBrush statusColor) = miner.Tone switch
             {
-                StatusTone.Waiting => WaitingBrush,
-                StatusTone.Failed => Brushes.Red,
-                _ => Brushes.LightGray
+                StatusTone.Working => (Good, Good),
+                StatusTone.Waiting => (Warn, Warn),
+                StatusTone.Problem => (Bad, Bad),
+                _ => (Brushes.White, Dim)
             };
-            if (!ReferenceEquals(status.Foreground, statusColor)) status.Foreground = statusColor;
+            SetColor(name, nameColor);
+            SetColor(status, statusColor);
+            tip.Show(name, miner.Info);
             Set(battery, UiTexts.Current.Battery(miner.Battery));
             Set(hydrogen, UiTexts.Current.Hydrogen(miner.Hydrogen));
             Set(cargo, miner.Cargo);
-            var cargoColor = miner.CargoOver ? Brushes.Red : Brushes.White; // red: over the safe maximum
-            if (!ReferenceEquals(cargo.Foreground, cargoColor)) cargo.Foreground = cargoColor;
-            if (start.IsEnabled != miner.CanStart) start.IsEnabled = miner.CanStart;
+            SetColor(cargo, miner.CargoOver ? Bad : Brushes.White); // red: over the safe maximum
             if (dock.IsEnabled != miner.CanDock) dock.IsEnabled = miner.CanDock;
             if (stop.IsEnabled != miner.CanStop) stop.IsEnabled = miner.CanStop;
 
-            mining = miner.MiningOre != null;
-            var (items, index) = OreChoice.For(miner.Ores, miner.MiningOre, Picked.GetValueOrDefault(tag));
-            var keys = string.Join('|', items.Select(i => i.Key + "=" + i.Label));
+            canStart = miner.CanStart;
+            ShowOres(miner);
+            ShowStart();
+        }
+
+        /// <summary>Also greyed with no marker to pick, and while the picked one is used by another miner.</summary>
+        private void ShowStart()
+        {
+            bool enabled = canStart && ore.SelectedItem is OreItem { Point: { UsedBy: null } };
+            if (start.IsEnabled != enabled) start.IsEnabled = enabled;
+        }
+
+        private void ShowOres(MinerRow miner)
+        {
+            mining = miner.Mining != null;
+            // Closed during a flight (the pick would be ignored) and when there is nothing to pick.
+            bool canPick = !mining && miner.Ores.Count > 0;
+            if (ore.IsEnabled != canPick) ore.IsEnabled = canPick;
+            // The distances change while the ships move: an open list is left alone.
+            if (ore.IsDropDownOpen) return;
+
+            OreTarget? picked = Picked.TryGetValue(tag, out OreTarget last) ? last : null;
+            (IReadOnlyList<OreItem> items, int index) = OreChoice.For(miner.Ores, miner.Mining, picked);
             filling = true; // changes made here are not the player's pick
-            if (keys != oreKeys)
+            // Rebuilt only when a text or a marker changed, not for every new object.
+            if (!items.Select(Shown).SequenceEqual(ore.Items.OfType<OreItem>().Select(Shown)))
             {
-                oreKeys = keys;
                 ore.Items.Clear();
-                foreach (var item in items) ore.Items.Add(item);
+                foreach (OreItem item in items) ore.Items.Add(item);
             }
             if (ore.SelectedIndex != index) ore.SelectedIndex = index;
             filling = false;
-            // Closed during a flight (the pick would be ignored) and when there is nothing to pick.
-            var canPick = !mining && miner.Ores.Count > 0;
-            if (ore.IsEnabled != canPick) ore.IsEnabled = canPick;
+        }
+
+        private static (string, OreTarget?) Shown(OreItem item) => (item.Text, item.Point?.Target);
+
+        private static void SetColor(TextBlock block, IBrush color)
+        {
+            if (!ReferenceEquals(block.Foreground, color)) block.Foreground = color;
         }
 
         private static void Set(TextBlock block, string text)

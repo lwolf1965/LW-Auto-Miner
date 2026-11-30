@@ -31,12 +31,14 @@ internal sealed class WaitUnloadState : IFlightState
 
     public StateOutcome Enter()
     {
-        var run = context.Drill;
-        var repeat = MiningScenario.TestRestart
+        DrillRun run = context.Drill;
+        bool repeat = MiningScenario.TestRestart
             ? TestRestartRule.Repeats(run != null, context.Recalled, run?.StuckText != null)
             : context.CargoFull && !context.Recalled && run?.StuckText == null;
+        // A used-up line ends the work unless another line may be tried.
+        repeat &= run?.LineUsedUp != true || context.CargoFull && context.CanAddLine;
         FlightLog.Info($"{context.Tag} HOME trip over: cargoFull={context.CargoFull} dockPressed={context.Recalled} " +
-                       $"stuck={run?.StuckText ?? "no"} testRestart={MiningScenario.TestRestart} " +
+                       $"stuck={run?.StuckText ?? "no"} lineUsedUp={run?.LineUsedUp == true} lines={context.Lines?.Count ?? 0} testRestart={MiningScenario.TestRestart} " +
                        $"-> {(repeat ? "wait for unloading" : "finish")}");
         return repeat ? StateOutcome.Running : StateOutcome.Completed;
     }
@@ -55,12 +57,12 @@ internal sealed class WaitUnloadState : IFlightState
 
         checkAge += dt;
         if (checkAge < CheckInterval) return StateOutcome.Running;
-        var step = checkAge;
+        double step = checkAge;
         checkAge = 0;
 
-        var (mined, other) = MinedCargo.Read(context.Miner);
-        var content = $"to unload: {Describe(mined)}; stays: {Describe(other)}";
-        var load = ShipAccess.ReadCargoLoad(context.Miner);
+        (SortedDictionary<string, double> mined, SortedDictionary<string, double> other) = MinedCargo.Read(context.Miner);
+        string content = $"to unload: {Describe(mined)}; stays: {Describe(other)}";
+        CargoLoad load = ShipAccess.ReadCargoLoad(context.Miner);
         if (MiningScenario.TestRestart)
             content += $"; cargo {load.Tonnes:0} / {load.MaxTonnes?.ToString("0") ?? "unknown"} t, " +
                        $"free {TestRestartRule.FreeTonnes(load)?.ToString("0") ?? "unknown"} t";
@@ -70,7 +72,7 @@ internal sealed class WaitUnloadState : IFlightState
             FlightLog.Info($"{context.Tag} WAIT {content}");
         }
         emptySeconds = mined.Count == 0 && looseSeconds == 0 ? emptySeconds + step : 0;
-        var ready = MiningScenario.TestRestart
+        bool ready = MiningScenario.TestRestart
             ? testRestart.Ready(load, looseSeconds == 0, step)
             : emptySeconds >= EmptySeconds;
         if (ready) return NextTrip();
@@ -80,21 +82,28 @@ internal sealed class WaitUnloadState : IFlightState
 
     private StateOutcome NextTrip()
     {
-        var plan = Preflight.Check(context.Scan, context.Miner, ProbeEngine.Ore, out var refusal);
+        FlightPlan plan = Preflight.Check(context.Scan, context.Miner, ProbeEngine.Ore, out StartRefusal refusal);
         if (plan == null)
         {
-            var problem = FlightText.Refused(refusal);
+            string problem = FlightText.Refused(refusal);
             if (refusal.Problem == StartProblem.NoOreDetected) return NoOre(problem);
             if (problem != shownProblem) FlightLog.Info($"{context.Tag} WAIT ready, but cannot start: {problem}");
             shownProblem = problem;
             blocked = refusal;
             return StateOutcome.Running;
         }
-        var ore = context.Target.Ore;
-        var target = OreTargets.Nearest(context.Scan, context.Miner, ProbeEngine.Ore, ore,
-            ShipAccess.BoxCentre(context.Grid));
-        if (target is not { } marker) return NoOre($"no marker for ore '{ore}'");
-        context.StartTrip(plan, marker);
+        // The same deposit again: the marker of this ore nearest to the one of this trip, not to the miner.
+        OreTarget last = context.Target;
+        IEnumerable<OrePoint> free = OrePoints
+            .MarkUsed(OreTargets.List(context.Scan, context.Miner, ProbeEngine.Ore), context.Traffic.TargetsExcept(context.Tag))
+            .Where(p => p.UsedBy == null);
+        OrePoint point = OrePoints.NextTrip(free, last.Ore, last.Position,
+            target => context.Ores.CountNow(context.Session, context.Miner, target), context.Settings.MinCells);
+        if (point == null)
+            return NoOre($"no free marker for ore '{last.Ore}' with {context.Settings.MinCells} ore cells or more");
+        FlightLog.Info($"{context.Tag} WAIT next marker is {(point.Target.Position - last.Position).Length():0.0} m " +
+                       $"from the one of this trip: {point.Amount.State}, {point.Amount.Cells} ore cells");
+        context.StartTrip(plan, point.Target);
         return StateOutcome.Raise(FlightSignal.NextTrip);
     }
 

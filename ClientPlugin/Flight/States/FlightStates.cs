@@ -1,10 +1,18 @@
+using System;
+
 namespace ClientPlugin.Flight;
 
 /// <summary>Every failure ends the flight from any state.</summary>
 internal enum FlightState
 {
-    Undock, Depart, Turn, Approach, DrillRemove, DrillCollect, GapTravel, Stuck, BackOff, NoseCircle, ReturnToStart,
-    Align, FindWayHome, HomeTurn, FlyHome, HomeAlign, LineUp, Dock, WaitUnload, Done
+    Undock, Depart, Turn, Approach, SavePointAlign, TunnelEntry, DrillRemove, DrillCollect, GapTravel, Stuck, BackOff,
+    NoseCircle, ReturnToStart, NewLine,
+    Align, FindWayHome,
+    /// <summary>No longer entered: only old save records have it.</summary>
+    HomeTurn,
+    FlyHome, HomeAlign, LineUp, Dock, WaitUnload, Done,
+    /// <summary>Did not move after the disconnect: connecting again. The flight ends there.</summary>
+    Redock
 }
 
 /// <summary>Why a flight that ended in the dock did no work: shown after "Done".</summary>
@@ -37,7 +45,17 @@ internal enum FlightSignal
     /// <summary>WaitUnload: unloaded, mine again.</summary>
     NextTrip,
     /// <summary>The mother ship moves on the way home: wait for her again.</summary>
-    MotherMoved
+    MotherMoved,
+    /// <summary>Approach of a later trip: the save point is reached.</summary>
+    AtSavePoint,
+    /// <summary>At the save point, the line is used up: pick another one.</summary>
+    LineUsedUp,
+    /// <summary>NewLine: there is no other line to drill.</summary>
+    NoNewLine,
+    /// <summary>TunnelEntry: at the place where the last trip stopped, collect from here.</summary>
+    AtResumePoint,
+    /// <summary>Depart: still at the docked point some time after the disconnect.</summary>
+    NotMoving
 }
 
 internal readonly record struct StateOutcome(FlightSignal? Signal, StopReason Failure = StopReason.None, string Detail = null)
@@ -58,11 +76,27 @@ internal static class Transitions
     public static FlightState Next(FlightState state, FlightSignal signal) => (state, signal) switch
     {
         (FlightState.Undock, FlightSignal.Completed) => FlightState.Depart,
+        // Dock pressed, or the miner taken, while it still waits in the dock for another miner.
+        (FlightState.Undock, FlightSignal.Recall) => FlightState.Done,
         (FlightState.Depart, FlightSignal.Completed) => FlightState.Turn,
         (FlightState.Turn, FlightSignal.Completed) => FlightState.Approach,
         (FlightState.Approach, FlightSignal.Completed) => FlightState.DrillRemove,
         (FlightState.Approach, FlightSignal.NoRock) => FlightState.FindWayHome,
         (FlightState.Turn or FlightState.Approach, FlightSignal.Recall) => FlightState.FindWayHome,
+        // A later trip: to the save point, line up there, then through the old tunnel.
+        (FlightState.Approach, FlightSignal.AtSavePoint) => FlightState.SavePointAlign,
+        (FlightState.SavePointAlign, FlightSignal.Completed) => FlightState.TunnelEntry,
+        (FlightState.SavePointAlign or FlightState.TunnelEntry, FlightSignal.Recall) => FlightState.FindWayHome,
+        // The line is used up and the cargo has room: another line from the save point.
+        (FlightState.Align or FlightState.SavePointAlign, FlightSignal.LineUsedUp) => FlightState.NewLine,
+        (FlightState.NewLine, FlightSignal.Completed) => FlightState.DrillRemove,
+        (FlightState.NewLine, FlightSignal.NoNewLine or FlightSignal.Recall) => FlightState.FindWayHome,
+        (FlightState.TunnelEntry, FlightSignal.Completed) => FlightState.DrillRemove,
+        (FlightState.TunnelEntry, FlightSignal.AtResumePoint) => FlightState.DrillCollect,
+        (FlightState.TunnelEntry, FlightSignal.NoRock) => FlightState.ReturnToStart,
+        (FlightState.TunnelEntry, FlightSignal.Blocked) => FlightState.Stuck,
+        // Held by something: back into the dock. Redock ends the flight itself.
+        (FlightState.Depart, FlightSignal.NotMoving) => FlightState.Redock,
         // Still on the way out of the dock: no turn near the mother ship, straight back in.
         (FlightState.Depart, FlightSignal.Recall) => FlightState.HomeAlign,
         (FlightState.DrillRemove, FlightSignal.OreAhead) => FlightState.DrillCollect,
@@ -84,30 +118,30 @@ internal static class Transitions
         (FlightState.BackOff or FlightState.NoseCircle, FlightSignal.Resume) => FlightState.DrillRemove,
         (FlightState.ReturnToStart, FlightSignal.Completed) => FlightState.Align,
         (FlightState.Align, FlightSignal.Completed) => FlightState.FindWayHome,
-        (FlightState.FindWayHome, FlightSignal.Completed) => FlightState.HomeTurn,
-        (FlightState.HomeTurn, FlightSignal.Completed) => FlightState.FlyHome,
+        (FlightState.FindWayHome, FlightSignal.Completed) => FlightState.FlyHome,
         (FlightState.FlyHome, FlightSignal.Completed) => FlightState.HomeAlign,
         (FlightState.HomeAlign, FlightSignal.Completed) => FlightState.LineUp,
         (FlightState.LineUp, FlightSignal.Completed) => FlightState.Dock,
         (FlightState.Dock, FlightSignal.Completed) => FlightState.WaitUnload,
         // Her dock is somewhere else now: the way home starts again.
-        (FlightState.HomeTurn or FlightState.FlyHome or FlightState.HomeAlign or FlightState.LineUp or FlightState.Dock,
+        (FlightState.FlyHome or FlightState.HomeAlign or FlightState.LineUp or FlightState.Dock,
             FlightSignal.MotherMoved) => FlightState.FindWayHome,
         (FlightState.WaitUnload, FlightSignal.NextTrip) => FlightState.Undock,
         (FlightState.WaitUnload, FlightSignal.Completed) => FlightState.Done,
-        _ => throw new System.InvalidOperationException($"no transition from {state} on {signal}")
+        _ => throw new InvalidOperationException($"no transition from {state} on {signal}")
     };
 
     public static bool IsAtRock(FlightState state) =>
-        state is FlightState.DrillRemove or FlightState.DrillCollect or FlightState.GapTravel or FlightState.Stuck or
-            FlightState.BackOff or FlightState.NoseCircle or FlightState.ReturnToStart or FlightState.Align;
+        state is FlightState.TunnelEntry or FlightState.DrillRemove or FlightState.DrillCollect or
+            FlightState.GapTravel or FlightState.Stuck or FlightState.BackOff or FlightState.NoseCircle or FlightState.ReturnToStart or FlightState.Align or
+            FlightState.NewLine;
 
     /// <summary>
-    /// Her movement does not matter before the way home. From HomeTurn to Dock, where the miner flies to the place
+    /// Her movement does not matter before the way home. From FlyHome to Dock, where the miner flies to the place
     /// where her dock is, it sends the miner back to Find way home.
     /// </summary>
     public static bool AllowsMotherMotion(FlightState state) =>
-        state is not (FlightState.HomeTurn or FlightState.FlyHome or FlightState.HomeAlign or FlightState.LineUp or
+        state is not (FlightState.FlyHome or FlightState.HomeAlign or FlightState.LineUp or
             FlightState.Dock);
 
     /// <summary>The states in which the mother ship may be missing from the scan: the miner does not need her there.</summary>

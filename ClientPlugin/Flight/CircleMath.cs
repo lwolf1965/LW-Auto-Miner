@@ -19,8 +19,8 @@ internal static class CircleMath
     /// </summary>
     public static Quaternion Wanted(Quaternion straight, Vector3 noseAxis, double cone, double phase)
     {
-        var (a, b) = ShipAxes.SideAxes(noseAxis);
-        var across = Vector3.Transform(a, straight) * (float)Math.Cos(phase) +
+        (Vector3 a, Vector3 b) = ShipAxes.SideAxes(noseAxis);
+        Vector3 across = Vector3.Transform(a, straight) * (float)Math.Cos(phase) +
                      Vector3.Transform(b, straight) * (float)Math.Sin(phase);
         return Quaternion.CreateFromAxisAngle(Vector3.Normalize(across), (float)cone) * straight;
     }
@@ -35,11 +35,11 @@ internal static class CircleMath
     public static Vector3 Acceleration(Vector3 line, Vector3 offLine, Vector3 velocity, double forwardSpeed,
         double backSpeedLimit, double maxAcceleration)
     {
-        var back = offLine * -1f; // 1/s: wanted speed back = distance off the line
-        var backLength = back.Length();
+        Vector3 back = offLine * -1f; // 1/s: wanted speed back = distance off the line
+        float backLength = back.Length();
         if (backLength > backSpeedLimit) back *= (float)(backSpeedLimit / backLength);
-        var wanted = (line * (float)forwardSpeed + back - velocity) * (float)FlightLimits.SpeedGain;
-        var length = wanted.Length();
+        Vector3 wanted = (line * (float)forwardSpeed + back - velocity) * (float)FlightLimits.SpeedGain;
+        float length = wanted.Length();
         return length > maxAcceleration ? wanted * (float)(maxAcceleration / length) : wanted;
     }
 }

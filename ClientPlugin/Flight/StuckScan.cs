@@ -1,4 +1,6 @@
-﻿using System;
+﻿using Keen.VRage.DCS.Accessors;
+using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using ClientPlugin.Probe;
@@ -18,29 +20,29 @@ internal static class StuckScan
 
     public static void Log(FlightContext context, string why) => Guard(context, () =>
     {
-        var watch = Stopwatch.StartNew();
-        var box = new Box(context);
-        var (a, b) = ShipAxes.SideAxes(box.Nose);
+        Stopwatch watch = Stopwatch.StartNew();
+        Box box = new(context);
+        (Vector3 a, Vector3 b) = ShipAxes.SideAxes(box.Nose);
         FlightLog.Sample($"{context.Tag} SCAN start ({why}): depth={context.Drill?.Depth:0.000}, " +
                          $"{context.Drill?.DescribeDrift()}; metres from the box face, below zero = inside the box");
 
-        var across = ScanRules.Places(ScanRules.CountFor(2 * box.Extent(a), MiningScenario.ScanBackSpacing));
-        var high = ScanRules.Places(ScanRules.CountFor(2 * box.Extent(b), MiningScenario.ScanBackSpacing));
-        var rays = 0;
-        foreach (var v in high.Reverse())
+        IReadOnlyList<float> across = ScanRules.Places(ScanRules.CountFor(2 * box.Extent(a), MiningScenario.ScanBackSpacing));
+        IReadOnlyList<float> high = ScanRules.Places(ScanRules.CountFor(2 * box.Extent(b), MiningScenario.ScanBackSpacing));
+        int rays = 0;
+        foreach (float v in high.Reverse())
         {
-            var row = across.Select(u => box.Back(a * (box.Extent(a) * u) + b * (box.Extent(b) * v))).ToArray();
+            double?[] row = across.Select(u => box.Back(a * (box.Extent(a) * u) + b * (box.Extent(b) * v))).ToArray();
             rays += row.Length;
             FlightLog.Sample($"{context.Tag} SCAN back, {NameOf(b)} {box.Extent(b) * v,5:0.00}, " +
                              $"from {NameOf(-a)} to {NameOf(a)}:{ScanRules.Row(row)}");
         }
 
-        foreach (var side in new[] { a, -a, b, -b })
+        foreach (Vector3 side in new[] { a, -a, b, -b })
         {
-            var wide = Vector3.Dot(side, a) != 0 ? b : a;
-            foreach (var w in ScanRules.Places(MiningScenario.ScanSideAcross))
+            Vector3 wide = Vector3.Dot(side, a) != 0 ? b : a;
+            foreach (float w in ScanRules.Places(MiningScenario.ScanSideAcross))
             {
-                var row = ScanRules.Places(MiningScenario.ScanSideAlong)
+                double?[] row = ScanRules.Places(MiningScenario.ScanSideAlong)
                     .Select(along => box.Side(side, box.Nose * (box.Extent(box.Nose) * along) + wide * (box.Extent(wide) * w)))
                     .ToArray();
                 rays += row.Length;
@@ -53,10 +55,10 @@ internal static class StuckScan
 
     public static void LogFlightRays(FlightContext context) => Guard(context, () =>
     {
-        var box = new Box(context);
-        var (a, b) = ShipAxes.SideAxes(box.Nose);
-        var places = new (float U, float V)[] { (0, 0), (-1, 1), (1, 1), (-1, -1), (1, -1) };
-        var row = places.Select(p => box.Back(a * (box.Extent(a) * p.U) + b * (box.Extent(b) * p.V),
+        Box box = new(context);
+        (Vector3 a, Vector3 b) = ShipAxes.SideAxes(box.Nose);
+        (float U, float V)[] places = new (float U, float V)[] { (0, 0), (-1, 1), (1, 1), (-1, -1), (1, -1) };
+        double?[] row = places.Select(p => box.Back(a * (box.Extent(a) * p.U) + b * (box.Extent(b) * p.V),
             FlightRayRange)).ToArray();
         FlightLog.Sample($"{context.Tag} BACKRAYS depth={context.Drill.Depth:0.000} " +
                          $"speed={ShipAccess.Velocity(context.Grid).Length():0.00}, middle and corners:{ScanRules.Row(row)}");
@@ -86,11 +88,11 @@ internal static class StuckScan
 
         public Box(FlightContext context)
         {
-            var data = context.Grid.Entity.Data;
+            DEntityContext data = context.Grid.Entity.Data;
             if (!data.Has<BoundingBoxData>()) throw new InvalidOperationException("miner has no bounding box");
-            var bounds = data.Get<BoundingBoxData>().BoundingBox;
+            BoundingBox bounds = data.Get<BoundingBoxData>().BoundingBox;
             (centre, half) = (bounds.Center, bounds.Size * 0.5f);
-            pose = FlightContext.PoseOf(context.Grid);
+            pose = FlightContext.GridPoseOf(context.Grid);
             rays = new RockRay(context.Session, context.Grid);
             Nose = context.Plan.Nose;
         }
@@ -101,8 +103,8 @@ internal static class StuckScan
 
         public double? Back(Vector3 offset, double range = MiningScenario.ClearanceRange)
         {
-            var length = Extent(Nose);
-            var start = centre + offset + Nose * (length * StartShare);
+            float length = Extent(Nose);
+            Vector3 start = centre + offset + Nose * (length * StartShare);
             return Cast(start, -Nose, length * (1 + StartShare), range);
         }
 
@@ -110,7 +112,7 @@ internal static class StuckScan
 
         private double? Cast(Vector3 start, Vector3 direction, double toFace, double range)
         {
-            var end = start + direction * (float)(toFace + range);
+            Vector3 end = start + direction * (float)(toFace + range);
             return rays.Cast(pose.ToWorld(start), pose.ToWorld(end)).Rock - toFace;
         }
     }

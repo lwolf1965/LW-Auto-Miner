@@ -29,7 +29,7 @@ internal readonly record struct DrillPlan(double BoxNear, double BoxFar, double 
     {
         near = double.NegativeInfinity;
         far = double.PositiveInfinity;
-        var toCentre = centre - origin;
+        Vector3D toCentre = centre - origin;
         return Slab(toCentre.X, size.X / 2, direction.X, ref near, ref far) &&
                Slab(toCentre.Y, size.Y / 2, direction.Y, ref near, ref far) &&
                Slab(toCentre.Z, size.Z / 2, direction.Z, ref near, ref far) &&
@@ -39,8 +39,8 @@ internal readonly record struct DrillPlan(double BoxNear, double BoxFar, double 
     private static bool Slab(double centre, double half, double direction, ref double near, ref double far)
     {
         if (Math.Abs(direction) < 1e-9) return Math.Abs(centre) <= half;
-        var a = (centre - half) / direction;
-        var b = (centre + half) / direction;
+        double a = (centre - half) / direction;
+        double b = (centre + half) / direction;
         near = Math.Max(near, Math.Min(a, b));
         far = Math.Min(far, Math.Max(a, b));
         return near <= far;

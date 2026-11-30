@@ -1,4 +1,6 @@
-﻿namespace ClientPlugin.Flight;
+﻿using System;
+
+namespace ClientPlugin.Flight;
 
 /// <summary>
 /// TEST RULE to shorten tests, to be removed with <see cref="MiningScenario.TestRestart"/>. After any normal trip the
@@ -25,7 +27,7 @@ internal sealed class TestRestartRule
             still = 0;
             return false;
         }
-        if (stillMass is { } mass && System.Math.Abs(load.CargoMass - mass) <= SameCargoKg) still += dt;
+        if (stillMass is { } mass && Math.Abs(load.CargoMass - mass) <= SameCargoKg) still += dt;
         else (stillMass, still) = (load.CargoMass, 0);
         return still >= MiningScenario.TestRestartStillSeconds && FreeTonnes(load) >= MiningScenario.TestRestartFreeTonnes;
     }
