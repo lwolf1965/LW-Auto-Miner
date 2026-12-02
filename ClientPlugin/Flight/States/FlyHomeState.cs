@@ -10,16 +10,39 @@ internal sealed class FlyHomeState : IFlightState
 {
     private readonly FlightContext context;
     private TurningLeg leg;
+    private LevelTravel level; // drills down: up and level first; null once above the home point
 
     public FlyHomeState(FlightContext context) => this.context = context;
 
-    public string Status => FlightText.Returning(leg?.Along ?? 0, leg?.Length ?? 0);
+    public string Status => level == null ? FlightText.Returning(leg?.Along ?? 0, leg?.Length ?? 0)
+        : level.Turning ? FlightText.Turning
+        : FlightText.Returning(level.Along, level.Length);
 
     public StatusLight Light => StatusLights.Return;
 
-    public void Resumed() => leg?.Resumed();
+    public void Resumed()
+    {
+        level?.Resumed();
+        leg?.Resumed();
+    }
 
     public StateOutcome Enter()
+    {
+        if (!context.Plan.Level || !IsFarFromHome(context)) return ToHomePoint();
+        level = new LevelTravel(context,
+            () => WorldMath.Offset(ShipAccess.BoxCentre(context.Grid), context.HomePoint()), turnFirst: false, "home");
+        return level.Begin() is { Failure: not StopReason.None } failed ? failed : StateOutcome.Running;
+    }
+
+    /// <summary>Far enough, level, for a miner with its drills down to climb and fly level.</summary>
+    public static bool IsFarFromHome(FlightContext context)
+    {
+        Vector3 way = WorldMath.Offset(ShipAccess.BoxCentre(context.Grid), context.HomePoint());
+        return LevelRoute.Across(way, LevelTravel.Up(context)).Length() > MiningScenario.LevelSkipDistance;
+    }
+
+    /// <summary>Straight to the home point, turning to the docked rotation on the way.</summary>
+    private StateOutcome ToHomePoint()
     {
         if (!ShipAccess.TryCentreOfMass(context.Grid, out Vector3 centre)) return StateOutcome.Fail(StopReason.Error);
         Quaternion docked = context.HomePlace().Orientation;
@@ -36,5 +59,12 @@ internal sealed class FlyHomeState : IFlightState
         return leg.TryBegin() ? StateOutcome.Running : StateOutcome.Fail(StopReason.NoThrust);
     }
 
-    public StateOutcome Tick(double dt) => StateOutcome.From(leg.Tick(dt, context.MotherSpeed));
+    public StateOutcome Tick(double dt)
+    {
+        if (level == null) return StateOutcome.From(leg.Tick(dt, context.MotherSpeed));
+        StateOutcome outcome = level.Tick(dt);
+        if (outcome.Signal != FlightSignal.Completed) return outcome;
+        level = null;
+        return ToHomePoint();
+    }
 }

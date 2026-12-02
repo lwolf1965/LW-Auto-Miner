@@ -43,6 +43,7 @@ internal sealed class EnglishTexts : UiTexts
     public override string InfoNoAntenna => "No antenna";
     public override string InfoNoOreDetector => "No ore detector";
     public override string InfoDrillDirectionUnclear => "Drill direction unclear";
+    public override string DrillsChoice(DrillSetting setting) => "Drills: " + setting;
     public override string InfoNoThrust(string directions) => "No thrust: " + directions;
     public override string Direction(ShipDirection direction) => direction switch
     {
@@ -73,6 +74,7 @@ internal sealed class EnglishTexts : UiTexts
     public override string InfoOtherPower => "Other power";
     public override string InfoNone => "none";
     public override string InfoPowerDraw => "Power draw";
+    public override string InfoFlightPower => "Flight power";
     public override string InfoMiningSection => "Mining";
     public override string InfoDrills => "Drills";
     public override string InfoDrillArea => "Drill area";
@@ -90,6 +92,7 @@ internal sealed class EnglishTexts : UiTexts
     public override string WorkingOf(int working, int total) => $"{working} / {total}";
     public override string CountOf(string name, int count) => $"{name} × {count}";
     public override string Kilowatts(double kilowatts) => Number(kilowatts, 0) + " kW";
+    public override string NeedOfSupply(double need, double supply) => $"{Number(need, 0)} of {Kilowatts(supply)}";
     public override string Metres(double metres) => Number(metres, 0) + " m";
     public override string AreaValue(double width, double height) =>
         FormattableString.Invariant($"{width:0.0} × {height:0.0} m");
@@ -148,6 +151,9 @@ internal sealed class EnglishTexts : UiTexts
             _ => "no thrust down",
         },
         StartProblem.DrillDirectionUnclear => "drill direction unclear",
+        StartProblem.DrillsPointOtherWay => "drills point " + refusal.Drills,
+        StartProblem.LowPower => FormattableString.Invariant(
+            $"power {refusal.Power?.Supply:0}/{refusal.Power?.Need:0} kW"),
         StartProblem.NoOreDetected => "no ore detected",
         StartProblem.OreTooSteep => "ore too steep",
         _ => UnloadWaiting,
@@ -181,6 +187,8 @@ internal sealed class EnglishTexts : UiTexts
         StopReason.NotMovingNotDocked => "not moving after undock, not docked",
         StopReason.HomeNoPowerDocked => "home has no power, docked",
         StopReason.HomeNoPowerNotDocked => "home has no power, not docked",
+        StopReason.CannotHoldDocked => "cannot hold position, docked",
+        StopReason.CannotHoldNotDocked => "cannot hold position, not docked",
         // Shown with the other miner's name, see WaitingForOneThatWaits.
         StopReason.MinersWait => "miners wait for each other",
         _ => "error (see log)",

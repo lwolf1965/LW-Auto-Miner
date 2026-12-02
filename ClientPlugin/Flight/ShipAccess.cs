@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using ClientPlugin.Probe;
 using Keen.Game2.Simulation.WorldObjects.CubeBlocks.MechanicalBlocks;
+using Keen.Game2.Simulation.WorldObjects.CubeBlocks;
 using Keen.Game2.Simulation.WorldObjects.CubeBlocks.Movement;
 using Keen.Game2.Simulation.WorldObjects.CubeBlocks.Pilotable;
 using Keen.Game2.Simulation.WorldObjects.CubeGrids;
@@ -20,6 +21,9 @@ using Keen.VRage.Library.Mathematics;
 using Keen.VRage.Physics.Data;
 
 namespace ClientPlugin.Flight;
+
+/// <summary>A miner's cockpit; its front and up are grid axes.</summary>
+internal readonly record struct Cockpit(string Name, Vector3 Front, Vector3 Up);
 
 internal static class ShipAccess
 {
@@ -57,6 +61,21 @@ internal static class ShipAccess
 
     public static bool HasPilot(GridInfo info) =>
         info.Blocks.Any(b => b.Entity.TryGet<SeatComponent>()?.HasPilot == true);
+
+    /// <summary>
+    /// How the miner's cockpit sits in the grid, as the game turns the pilot's input: the first block with a cockpit
+    /// part, else the first seat. Null without a seat.
+    /// </summary>
+    public static Cockpit? Cockpit(GridInfo info)
+    {
+        BlockInfo block = info.Blocks.FirstOrDefault(b => b.Entity.TryGet<CockpitComponent>() != null) ??
+                          info.Blocks.FirstOrDefault(b => b.Entity.TryGet<SeatComponent>() != null);
+        if (block == null) return null;
+        Quaternion inGrid = Quaternion.Inverse(GridTransform(info.Grid).Orientation) * Transform(block.Entity).Orientation;
+        Vector3 front = ShipAxes.NearestAxis(Vector3.Transform(new Vector3(0, 0, -1), inGrid)).Axis;
+        Vector3 up = ShipAxes.NearestAxis(Vector3.Transform(new Vector3(0, 1, 0), inGrid)).Axis;
+        return new Cockpit(block.Name, front, up);
+    }
 
     public static bool HasWorkingGyro(GridInfo info) =>
         info.Blocks.Any(b => b.Block.Working && b.Entity.TryGet<GyroscopeComponent>() != null);

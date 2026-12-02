@@ -103,8 +103,10 @@ internal sealed class MinerFlight
         _ => throw new InvalidOperationException("no state object for " + state)
     };
 
-    public void Start()
+    /// <param name="scan">The scan of this update: the first state needs it before the first tick.</param>
+    public void Start(ShipScan scan)
     {
+        context.Scan = scan;
         FlightPlan plan = context.Plan;
         OreTarget target = context.Target;
         Vector3D centre = ShipAccess.BoxCentre(Grid);
@@ -113,6 +115,9 @@ internal sealed class MinerFlight
                        $"{target.Position.Z:0.0}) distance={Vector3D.Distance(centre, target.Position):0.0} m " +
                        $"departureAxis=ship-{plan.AxisName} nose=ship-{plan.NoseName} dampenersWereOn={ShipAccess.DampenersOn(Grid)}");
         LogShipPoint(plan);
+        Cockpit? cockpit = ShipAccess.Cockpit(plan.Miner);
+        FlightLog.Info($"{Tag} DRILLSETTING {Config.Current.DrillsOf(plan.Miner.Name)}, levelFlight={plan.Level}; cockpit " +
+                       (cockpit is { } seat ? $"'{seat.Name}' front={seat.Front} up={seat.Up}" : "not found"));
         foreach (DrillReach drill in DrillNose.Read(plan.Miner))
             FlightLog.Info($"{Tag} DRILL '{drill.Name}' origin={drill.Origin} toCut={drill.ToCut} cutForward={drill.CutForward}");
         LogLoad();

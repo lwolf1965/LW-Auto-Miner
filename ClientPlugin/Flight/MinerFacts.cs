@@ -49,6 +49,7 @@ internal sealed record MinerFacts
     /// <summary>Blocks other than batteries that can give power. Null while they cannot be read.</summary>
     public IReadOnlyList<NamedCount> OtherPower { get; init; }
     public double? PowerDraw { get; init; }
+    public FlightPower? FlightPower { get; init; }
 
     public BlockCount Drills { get; init; }
     public DrillArea? DrillArea { get; init; }

@@ -124,6 +124,7 @@ public static class StateTests
     public static void AMinerThatDoesNotMoveAfterUndockingDocksAgain()
     {
         Assert.Equal(FlightState.Redock, Transitions.Next(FlightState.Depart, FlightSignal.NotMoving));
+        Assert.Equal(FlightState.Redock, Transitions.Next(FlightState.Undock, FlightSignal.Drifting));
         Assert.Equal(FlightState.Redock, Transitions.Next(FlightState.Undock, FlightSignal.NoHomeLink));
         Assert.False(Transitions.IsAtRock(FlightState.Redock));
     }

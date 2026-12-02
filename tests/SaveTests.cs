@@ -25,6 +25,14 @@ public static class SaveTests
 
     private static Pose At(double x) => new(new Vector3D(1000000.125 + x, -250.5, 3.25), new Quaternion(0, 0, 0, 1));
 
+    public static void ALevelFlightIsStillOneAfterALoad()
+    {
+        SavedFlight written = Make(FlightState.FlyHome) with { Level = true };
+        Assert.True(SaveFormat.TryRead(SaveFormat.Write(new[] { written }),
+            out List<SavedFlight> read, out string problem), problem ?? "");
+        Assert.True(read[0].Level, "level");
+    }
+
     public static void ARecordComesBackAsItWasWritten()
     {
         SavedFlight written = Make(FlightState.DrillCollect, drill: true);

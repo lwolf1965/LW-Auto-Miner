@@ -57,6 +57,7 @@ internal static class MinerFactsReader
             Hydrogen = ship.Power.Hydrogen().Share,
             OtherPower = resources.OtherPower,
             PowerDraw = PowerDraw(miner, resources.ElectricityType),
+            FlightPower = FlightPowerReader.Read(miner).Total,
             Drills = Count(drills),
             DrillArea = noseClear ? Area(miner, nose) : null,
             HasOreDetector = detectors.Count > 0,
@@ -161,6 +162,6 @@ internal static class MinerFactsReader
         string grid = ShipAccess.TryAllThrust(miner.Grid, out ShipThrust thrust, out double mass)
             ? FormattableString.Invariant($"mass={mass:0} gridThrust={thrust}") : "thrust not readable";
         return FormattableString.Invariant(
-            $"gravityData={(component ? "present" : "absent")} gravity={facts.Gravity:0.###} m/s2 minSpeed={facts.MinSpeed} {grid} powerDraw={facts.PowerDraw} storageKg: {CargoStorage.Describe(miner)}");
+            $"gravityData={(component ? "present" : "absent")} gravity={facts.Gravity:0.###} m/s2 minSpeed={facts.MinSpeed} {grid} powerDraw={facts.PowerDraw} flightPower={FlightPowerReader.Read(miner).Describe()} storageKg: {CargoStorage.Describe(miner)}");
     }
 }

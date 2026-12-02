@@ -43,6 +43,8 @@
     <Compile Include="../ClientPlugin/Flight/FlightMath.cs" Link="Plugin/FlightMath.cs" />
     <Compile Include="../ClientPlugin/Flight/FlightText.cs" Link="Plugin/FlightText.cs" />
     <Compile Include="../ClientPlugin/Flight/StartRefusal.cs" Link="Plugin/StartRefusal.cs" />
+    <Compile Include="../ClientPlugin/Flight/DrillSides.cs" Link="Plugin/DrillSides.cs" />
+    <Compile Include="../ClientPlugin/Flight/LevelRoute.cs" Link="Plugin/LevelRoute.cs" />
     <Compile Include="../ClientPlugin/Localization/UiTexts.cs" Link="Plugin/UiTexts.cs" />
     <Compile Include="../ClientPlugin/Localization/EnglishTexts.cs" Link="Plugin/EnglishTexts.cs" />
     <Compile Include="../ClientPlugin/Flight/LoadLimits.cs" Link="Plugin/LoadLimits.cs" />
@@ -51,6 +53,8 @@
     <Compile Include="../ClientPlugin/Flight/Traffic.cs" Link="Plugin/Traffic.cs" />
     <Compile Include="../ClientPlugin/Flight/NotMovingRule.cs" Link="Plugin/NotMovingRule.cs" />
     <Compile Include="../ClientPlugin/Flight/HomeLinkRule.cs" Link="Plugin/HomeLinkRule.cs" />
+    <Compile Include="../ClientPlugin/Flight/FlightPower.cs" Link="Plugin/FlightPower.cs" />
+    <Compile Include="../ClientPlugin/Flight/DockDriftRule.cs" Link="Plugin/DockDriftRule.cs" />
     <Compile Include="../ClientPlugin/Flight/OrePoints.cs" Link="Plugin/OrePoints.cs" />
     <Compile Include="../ClientPlugin/Flight/OreCountQueue.cs" Link="Plugin/OreCountQueue.cs" />
     <Compile Include="../ClientPlugin/Flight/OreAmount.cs" Link="Plugin/OreAmount.cs" />

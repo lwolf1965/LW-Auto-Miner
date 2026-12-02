@@ -41,6 +41,25 @@ internal static class StatusLightBlocks
                 FlightLog.Error($"{tag} LIGHT '{block.Name}' could not be set to {look.Name}: {e}");
             }
         }
-        if (written == 0) FlightLog.Info($"{tag} LIGHT {look.Name}: no status light set");
+        if (written == 0)
+            FlightLog.Info($"{tag} LIGHT {look.Name}: no status light set; {miner.Blocks.Count} blocks seen, " +
+                           $"light blocks: {LightNames(miner)}");
+    }
+
+    /// <summary>For the log: the names of all blocks with a light part, tagged or not.</summary>
+    private static string LightNames(GridInfo miner)
+    {
+        try
+        {
+            List<string> names = miner.Blocks
+                .Where(b => b.Entity.Components.OfType<LightComponent>().Any())
+                .Select(b => $"'{b.Name}'")
+                .ToList();
+            return names.Count == 0 ? "none" : string.Join(", ", names);
+        }
+        catch (Exception e)
+        {
+            return "cannot be read: " + e.Message;
+        }
     }
 }

@@ -38,13 +38,34 @@ internal sealed class FlightRoutes
         List<Vector3D> path = new() { Centre };
         if (departing) path.Add(DepartureEnd);
         // On the way there the ship passes the save point.
+        Vector3D goal = context.SavePoint?.Gate ?? context.Target.Position;
+        if (context.Plan.Level) AddLevel(path, path[path.Count - 1], goal);
         if (context.SavePoint != null) path.Add(context.SavePoint.Gate);
         path.Add(context.Target.Position);
         return Make(path, DepositBox);
     }
 
     /// <summary>To the point straight out from the dock and into it.</summary>
-    public Claim Home() => Make(new[] { Centre, context.HomePoint(), DockCentre });
+    public Claim Home()
+    {
+        List<Vector3D> path = new() { Centre };
+        if (context.Plan.Level && FlyHomeState.IsFarFromHome(context)) AddLevel(path, Centre, context.HomePoint());
+        path.Add(context.HomePoint());
+        path.Add(DockCentre);
+        return Make(path);
+    }
+
+    /// <summary>The corners of the way of a miner with its drills down: above the start and above the goal.</summary>
+    private void AddLevel(List<Vector3D> path, Vector3D from, Vector3D goal)
+    {
+        Vector3 up = LevelTravel.Up(context);
+        Vector3 dock = WorldMath.Offset(from, context.Home == null ? from : context.HomePoint());
+        double climb = LevelRoute.Climb(dock, WorldMath.Offset(from, context.Target.Position), up,
+            MiningScenario.LevelHeight);
+        Vector3D top = from + up.Times(climb);
+        path.Add(top);
+        path.Add(top + LevelRoute.Across(WorldMath.Offset(from, goal), up));
+    }
 
     private Vector3D Centre => ShipAccess.BoxCentre(context.Grid);
 

@@ -74,6 +74,8 @@ internal sealed record SavedFlight
     public SavedPose Ship { get; init; }
     public SavedDock Dock { get; init; }
     public SavedTarget Target { get; init; }
+    /// <summary>Drills down in gravity: the way home is the level one.</summary>
+    public bool Level { get; init; }
     /// <summary>Null before the drilling began.</summary>
     public SavedDrill Drill { get; init; }
 

@@ -12,11 +12,12 @@ namespace ClientPlugin.Flight;
 
 /// <summary>
 /// <c>Axis</c> leads out of the dock; <c>Nose</c> is where the drills look. Both are grid axes. <c>ShipPoint</c> is the
-/// place in the grid that the flight is measured at.
+/// place in the grid that the flight is measured at. <c>Level</c>: drills down in gravity, flown as
+/// <see cref="LevelTravel"/>; then <c>Front</c> is the grid axis the cockpit looks along.
 /// </summary>
 internal sealed record FlightPlan(
     GridInfo Miner, GridInfo Mother, Entity ConnectorBlock, ConnectorComponent Connector, Vector3 Axis, string AxisName,
-    Vector3 Nose, string NoseName, Vector3 ShipPoint);
+    Vector3 Nose, string NoseName, Vector3 ShipPoint, bool Level = false, Vector3 Front = default);
 
 /// <summary>The checks before a flight starts. Read only.</summary>
 internal static class Preflight
@@ -50,12 +51,34 @@ internal static class Preflight
         if (!CanPush(miner, out refusal)) return null;
         if (!DrillNose.TryFind(miner, out Vector3 nose, out string noseName))
             return Refuse(StartProblem.DrillDirectionUnclear, out refusal);
+        DrillSetting setting = Config.Current.DrillsOf(miner.Name);
+        Cockpit? cockpit = ShipAccess.Cockpit(miner);
+        if (cockpit is { } seat)
+        {
+            DrillSide side = DrillSides.Of(nose, seat.Front, seat.Up);
+            if (!DrillSides.Fits(setting, side))
+            {
+                refusal = new StartRefusal(StartProblem.DrillsPointOtherWay, Drills: side);
+                return null;
+            }
+        }
+        // Without a cockpit the setting cannot be checked: front is as before, down cannot be flown.
+        else if (setting == DrillSetting.Down) return Refuse(StartProblem.DrillDirectionUnclear, out refusal);
+        // In space there is no "level": a miner with its drills down flies nose first like any other.
+        bool level = setting == DrillSetting.Down && !ThrustRules.InSpace(ShipAccess.Gravity(grid).Length());
+        // Docked, the base powers every thruster: only the miner's own power counts after the unlock.
+        FlightPower power = FlightPowerReader.Read(miner).Total;
+        if (!power.Enough)
+        {
+            refusal = new StartRefusal(StartProblem.LowPower, Power: power);
+            return null;
+        }
         if (OreTargets.List(scan, miner, ore).Count == 0) return Refuse(StartProblem.NoOreDetected, out refusal);
         // Last, so that the other reasons show first.
         if (ShipAccess.ReadCargoLoad(miner).OverMax) return Refuse(StartProblem.CargoOverMaximum, out refusal);
 
         return new FlightPlan(miner, mother, links[0].Block.Entity, connector, axis, axisName, nose, noseName,
-            DrillNose.ReadShipPoint(miner, nose));
+            DrillNose.ReadShipPoint(miner, nose), level, cockpit?.Front ?? default);
     }
 
     /// <summary>
@@ -68,7 +91,8 @@ internal static class Preflight
         CubeGridComponent grid = plan.Miner.Grid;
         Vector3 gravity = ShipAccess.Gravity(grid);
         double strength = gravity.Length();
-        if (ThrustRules.InSpace(strength)) return false;
+        // A miner with its drills down flies level: it never has its nose up or down a slope.
+        if (plan.Level || ThrustRules.InSpace(strength)) return false;
         CargoLoad load = ShipAccess.ReadCargoLoad(plan.Miner);
         if (load.MaxMass is not { } maxCargo || !ShipAccess.TryAllThrust(grid, out ShipThrust gridThrust, out double mass))
         {
@@ -124,9 +148,12 @@ internal static class Preflight
         Vector3 savedNose = saved.Dock.Nose.ToVector3();
         if (!DrillNose.TryFind(miner, out Vector3 nose, out string noseName) || Vector3.Dot(nose, savedNose) < 0.99f)
             return Problem($"the drills do not point to ship-{saved.Dock.NoseName} as saved", out problem);
+        Cockpit? cockpit = ShipAccess.Cockpit(miner);
+        if (saved.Level && cockpit == null) return Problem("no cockpit, needed for level flight", out problem);
 
         return new FlightPlan(miner, miner.Home, nearest.Block.Entity, nearest.Connector,
-            saved.Dock.OutAxis.ToVector3(), saved.Dock.AxisName, nose, noseName, shipPoint);
+            saved.Dock.OutAxis.ToVector3(), saved.Dock.AxisName, nose, noseName, shipPoint, saved.Level,
+            cockpit?.Front ?? default);
     }
 
     /// <summary>A tag is used once per home; miners of other mother ships may have it too.</summary>

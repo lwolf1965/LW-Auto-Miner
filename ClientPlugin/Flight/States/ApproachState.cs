@@ -26,6 +26,14 @@ internal sealed class ApproachState : IFlightState
             : context.WayToSavePoint();
         length = path.Length();
         context.Line = Vector3.Normalize(path);
+        if (context.Plan.Level)
+        {
+            // Drills down: the ship is above the goal, and goes straight down. The drilling follows this line.
+            context.Line = -LevelTravel.Up(context);
+            length = Vector3.Dot(path, context.Line);
+            FlightLog.Info($"{context.Tag} LEVEL down: {length:0.0} m, goal {LevelRoute.Across(path, context.Line).Length():0.00} m " +
+                           "off the vertical");
+        }
         if (context.SavePoint != null)
             FlightLog.Info($"{context.Tag} SAVEPOINT approach: {length:0.0} m to the save point");
         // From here the mother ship counts as an obstacle: only the miner's own grid is ignored.

@@ -59,7 +59,9 @@ internal enum FlightSignal
     /// <summary>Depart: still at the docked point some time after the disconnect.</summary>
     NotMoving,
     /// <summary>Undock: unlocked, the antenna link to the home is gone.</summary>
-    NoHomeLink
+    NoHomeLink,
+    /// <summary>Undock: unlocked and not steered, the miner moves away.</summary>
+    Drifting
 }
 
 internal readonly record struct StateOutcome(FlightSignal? Signal, StopReason Failure = StopReason.None, string Detail = null)
@@ -101,6 +103,8 @@ internal static class Transitions
         (FlightState.TunnelEntry, FlightSignal.Blocked) => FlightState.Stuck,
         // Her antenna was powered by the docked miner, or went off: back into the dock before leaving.
         (FlightState.Undock, FlightSignal.NoHomeLink) => FlightState.Redock,
+        // It cannot hold itself: back into the dock while it is still next to it.
+        (FlightState.Undock, FlightSignal.Drifting) => FlightState.Redock,
         // Held by something: back into the dock. Redock ends the flight itself.
         (FlightState.Depart, FlightSignal.NotMoving) => FlightState.Redock,
         // Still on the way out of the dock: no turn near the mother ship, straight back in.

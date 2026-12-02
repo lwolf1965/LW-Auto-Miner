@@ -67,6 +67,13 @@ internal sealed class FindWayHomeState : IFlightState
         float length = way.Length();
         if (length < MiningScenario.HomeSkipDistance) return StateOutcome.Completed;
         Vector3 direction = way / length;
+        // Drills down: the way starts straight up. The level part and the way down are watched in flight.
+        if (context.Plan.Level && FlyHomeState.IsFarFromHome(context))
+        {
+            double climb = LevelTravel.ClimbLeft(context);
+            if (climb < MiningScenario.LevelShortest) return StateOutcome.Completed;
+            (length, direction) = ((float)climb, LevelTravel.Up(context));
+        }
         Vector3 local = Vector3.Transform(direction, Quaternion.Inverse(ShipAccess.GridTransform(context.Grid).Orientation));
         Vector3 face = ShipAxes.NearestAxis(local).Axis;
         Sighting seen = new ObstacleCheck(context.Session, context.Grid, new[] { context.Grid }).Find(face, direction, length);

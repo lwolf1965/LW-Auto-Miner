@@ -8,7 +8,8 @@ internal enum StopReason
     None, Emergency, StopButton, OffLine, Rotated, TooFast, WrongWay, MotherMoved, PilotInCockpit,
     TimeLimit, Obstacle, DisconnectFailed, ParkingBrakeOn, SteeringModeActive, DampenersOff, NoThrust,
     GyroLost, ShipLost, WorldClosing, TurnFailed, BackOutBlocked, DockingFailed, Stuck, MinersWait,
-    NotMovingDocked, NotMovingNotDocked, HomeNoPowerDocked, HomeNoPowerNotDocked, Error
+    NotMovingDocked, NotMovingNotDocked, HomeNoPowerDocked, HomeNoPowerNotDocked,
+    CannotHoldDocked, CannotHoldNotDocked, Error
 }
 
 /// <summary>

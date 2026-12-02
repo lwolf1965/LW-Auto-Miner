@@ -48,6 +48,14 @@ internal static class MiningScenario
     /// <summary>No connection after this long at the dock point: docking failed.</summary>
     public const double CaptureSeconds = 15;
 
+    // A miner with its drills down, in gravity: up, level to above the goal, then down. First values.
+    /// <summary>The cruise height over the higher of dock and ore point. Lone, 1 Dec: 100 m for the first test.</summary>
+    public const double LevelHeight = 100;
+    /// <summary>A climb or a level flight shorter than this is left out.</summary>
+    public const double LevelShortest = 1;
+    /// <summary>Nearer than this to the home point, level, the way home is the straight one of other miners.</summary>
+    public const double LevelSkipDistance = 30;
+
     public static LegProfile LineUp(double length) => new(length, DockSpeedCap, DockAbortSpeed);
 
     public static LegProfile Docking(double length) => new(length, DockSpeedCap, DockAbortSpeed,

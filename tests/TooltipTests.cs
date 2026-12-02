@@ -12,7 +12,7 @@ public static class TooltipTests
     private const double OneG = ThrustRules.StandardGravity;
 
     /// <summary>[M1] from the flight log of 30 Nov, with made-up block data.</summary>
-    private static MinerFacts M1(double gravity) => new()
+    internal static MinerFacts M1(double gravity) => new()
     {
         ShipMass = 20465, Cargo = 0, CargoLimit = 230934, Storage = 400000,
         DrillDirectionClear = true,

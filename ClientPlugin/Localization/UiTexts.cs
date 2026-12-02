@@ -52,6 +52,8 @@ internal abstract class UiTexts
     public abstract string InfoNoAntenna { get; }
     public abstract string InfoNoOreDetector { get; }
     public abstract string InfoDrillDirectionUnclear { get; }
+    /// <summary>A line of the drill setting dropdown on a miner's card.</summary>
+    public abstract string DrillsChoice(DrillSetting setting);
     public abstract string InfoNoThrust(string directions);
     /// <summary>A direction as seen along the drills.</summary>
     public abstract string Direction(ShipDirection direction);
@@ -74,6 +76,7 @@ internal abstract class UiTexts
     public abstract string InfoOtherPower { get; }
     public abstract string InfoNone { get; }
     public abstract string InfoPowerDraw { get; }
+    public abstract string InfoFlightPower { get; }
     public abstract string InfoMiningSection { get; }
     public abstract string InfoDrills { get; }
     public abstract string InfoDrillArea { get; }
@@ -90,6 +93,7 @@ internal abstract class UiTexts
     public abstract string WorkingOf(int working, int total);
     public abstract string CountOf(string name, int count);
     public abstract string Kilowatts(double kilowatts);
+    public abstract string NeedOfSupply(double need, double supply);
     public abstract string Metres(double metres);
     public abstract string AreaValue(double width, double height);
 

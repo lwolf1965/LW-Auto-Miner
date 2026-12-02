@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using ClientPlugin.Probe;
+using ClientPlugin.Settings;
 using Keen.Game2.Game.SessionComponents;
 using Keen.Game2.Simulation.RuntimeSystems.CoreScenes;
 using Keen.Game2.Simulation.WorldObjects.CubeGrids;
@@ -25,6 +26,7 @@ internal static class FlightControl
     private sealed record DockAllCommand : Command;
     private sealed record StopCommand(string Key) : Command;
     private sealed record StopAllCommand : Command;
+    private sealed record DrillsCommand(string Key, DrillSetting Setting) : Command;
 
     private const double RowSeconds = 0.5;
     private const double MaxStepSeconds = 0.1;
@@ -68,6 +70,8 @@ internal static class FlightControl
     public static void RequestDockAll() => Commands.Enqueue(new DockAllCommand());
     public static void RequestStop(string key) => Commands.Enqueue(new StopCommand(key));
     public static void RequestStopAll() => Commands.Enqueue(new StopAllCommand());
+    public static void RequestDrills(string key, DrillSetting setting) =>
+        Commands.Enqueue(new DrillsCommand(key, setting));
     public static void RequestEmergencyStop() => Interlocked.Exchange(ref emergency, 1);
 
     /// <summary>Server update thread only.</summary>
@@ -241,6 +245,9 @@ internal static class FlightControl
                 case StopCommand stop:
                     fleet.ActiveOf(stop.Key)?.Stop();
                     break;
+                case DrillsCommand drills when fleet.ActiveOf(drills.Key) == null:
+                    SetDrills(scan, drills);
+                    break;
                 case StartCommand start when !cannotStart && fleet.ActiveOf(start.Key) == null:
                     Start(session, scan, start);
                     break;
@@ -251,11 +258,23 @@ internal static class FlightControl
         }
     }
 
+    /// <summary>The drill setting is kept by the miner's grid name in the plugin's settings file.</summary>
+    private static void SetDrills(ShipScan scan, DrillsCommand command)
+    {
+        if (scan.Miners.FirstOrDefault(m => m.Key == command.Key) is not { } miner) return;
+        Config.Current.SetDrills(miner.Name, command.Setting);
+        ConfigStorage.Save(Config.Current);
+        Results.Remove(command.Key); // a refusal that was for the old setting
+        nextRows = 0;
+        FlightLog.Info($"{miner.MinerTag} DRILLSETTING set to {command.Setting} for grid '{miner.Name}'");
+    }
+
     private static void Start(Session session, ShipScan scan, StartCommand command)
     {
         GridInfo miner = scan.Miners.FirstOrDefault(m => m.Key == command.Key);
         if (miner == null) return;
         FlightPlan plan = Preflight.Check(session, scan, miner, ProbeEngine.Ore, out StartRefusal refusal);
+        FlightLog.Info($"{miner.MinerTag} POWERCHECK {FlightPowerReader.Read(miner).Describe()}");
         if (plan == null)
         {
             FlightLog.Info($"Start of {command.Key} refused: {FlightText.Refused(refusal)}");
@@ -285,7 +304,7 @@ internal static class FlightControl
         }
         LogOreList(command, scan, miner, points, point);
         MinerFlight flight = Begin(new MinerFlight(session, plan, point.Target, fleet, oreCount));
-        flight.Start(); // an exception here goes to OnUpdate, which finishes the flights
+        flight.Start(scan); // an exception here goes to OnUpdate, which finishes the flights
     }
 
     /// <summary>Log only: what the dropdown had, and what the detectors saw before one deposit was listed once.</summary>
@@ -448,7 +467,7 @@ internal static class FlightControl
                 CanStart: plan != null && fleet.ActiveOf(miner.Key) == null,
                 CanDock: flying ? flight.CanDock : Saved(scan, miner) != null, CanStop: flying,
                 Mining: flying ? oreCount.WithAmount(miner.Key, Mining(flight.Target, miner), now) : null,
-                Info: sheets.For(scan, miner, now)));
+                Info: sheets.For(scan, miner, now), Drills: Config.Current.DrillsOf(miner.Name)));
         }
         return list;
     }

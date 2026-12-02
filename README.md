@@ -16,6 +16,8 @@ cycle of one; the status shows what the miner is doing:
    ends: `Stopped: home has no power, docked`, or after 15 s without a catch `Stopped: home has no power, not docked`.
    The plugin sees only the link, so an antenna that is off or out of reach gives the same text. This runs before
    every trip. With no link while docked, Start is greyed out: `Not ready: no antenna link`.
+   Nothing steers in this wait. If the unlocked miner gets faster than 0.3 m/s against the mother ship, it connects
+   again and the flight ends: `Stopped: cannot hold position, docked` or `..., not docked` (new, not tested in game).
    Then move 20 m straight out (away from its connector), up to 2 m/s. If 5 s after the
    disconnect it is still within 0.5 m of the docked point, it shows `Docking`, connects again and the flight ends:
    `Stopped: not moving after undock, docked`, or after 15 s without a catch `Stopped: not moving after undock, not docked`.
@@ -112,8 +114,33 @@ as wide as its content.
   batteries, hydrogen, other blocks that can give power (by name, working or not), what the grid draws now.
 * **Mining:** working / all drills, the drill area (as the line search measures it), the ore detector's range (the
   largest). **Link:** antenna `present` / `not found` (a block is there, working or not), the mother ship's name.
+* **Flight power** (in Engines and power): `<need> of <supply> kW`, red when the miner's own power is short, see
+  Start checks.
 * A value that cannot be read is left out. It is read at most once a second. The flight log gets a `TOOLTIP` block
   per miner the first time, and again when its problems or the gravity change.
+
+**Drills down (atmosphere miner)** (new, not tested in game yet). Each miner card has a dropdown `Drills: Front` /
+`Drills: Down`. Set it before Start (greyed during a flight). An unset miner has `Front`. It is kept in the plugin's
+settings file **by grid name**: miners with the same name share it, and a renamed miner is `Front` again.
+* Front, Down and so on are seen from the **cockpit** (the first cockpit block, else the first seat). A setting that
+  does not match the drills: `Not ready: drills point <Front|Down|Up|Left|Right|Back>`. Without a cockpit or seat,
+  `Front` flies as before and `Down` gives `Not ready: drill direction unclear`.
+* **Level flight is used only with `Down` and in gravity.** In space a `Down` miner flies as every other one, drills
+  first.
+* Out (`Turning`): after leaving the dock it turns to level, cockpit towards the marker; climbs to **100 m over the
+  higher of the dock point and the ore marker**; flies level to above the marker (`Moving 40 / 120 m`); then goes
+  straight down, stops 10 m before rock and drills **straight down**. Circle, escapes and the way back up are those
+  of every miner; they work along the drill line. Later trips go level to above the save point and down to it. The
+  collect circle is the same 10 degrees; ore left in the ground can stop it.
+* Home: backs out upwards, `Find way home` (the ray check looks only along the climb), climbs, turns the cockpit
+  towards home, flies level to above the point out from the dock, then comes down to it, turning to the docked
+  rotation, and docks as before. 30 m or less from that point, level: the old straight way.
+* It never flies down before it is above the goal. **The terrain is not read:** a hill higher than the cruise height
+  stops the flight (`Stopped: obstacle - <name>`), rock too.
+* The `ore too steep` check is not made for level flight. (Before this it refused every ore for a miner with its drills
+  down: such a miner usually has no thrust ahead along its drills.)
+* The log has `DRILLSETTING` at Start (setting, level flight or not, cockpit) and `LEVEL` lines (turn, climb, level
+  flight, down).
 
 **Several miners** (not tested in game yet; the first, simplest version):
 * **One deposit, one miner.** An ore marker that another flight works on, or one whose deposit box overlaps that
@@ -322,6 +349,12 @@ what was read. Not tested in game yet.
   The plugin does not unload (the player or a cargo mod does). A new start is checked before it begins; while drilling, the drills stop at the maximum. If the maximum cannot be worked out, the start is not refused for cargo.
 * **No thrust in any of the six directions** (broken ship): Start is greyed out, status `Not ready: no thrust <direction>`.
   In gravity with air at the ship (not in space, not on a moon without air) thrust down is not needed.
+* **Low power** (new, not tested in game): Start is greyed out, status `Not ready: power <supply>/<need> kW`. Docked,
+  the base powers the miner, so only the miner's own batteries and other power blocks count. A working thruster draws
+  its full rating however little thrust it gives, and in gravity three thrust directions work at once: the need is the
+  larger way of each of the three axes, plus all other blocks except batteries. No spare is added. It is checked
+  before every trip, not when a saved flight is flown home. Checked against atmospheric miners only. The flight log
+  has a `POWERCHECK` line at each Start press.
 * **Ore too steep** (in gravity): after Start, status `Not ready: ore too steep` and no flight. The way from the end of
   the departure to the ore is steeper than the thrusters ahead and back can hold with the ship full, 20% spare. The
   flight log's `ROUTE` line has the angles. Another ore can be picked.

@@ -7,7 +7,8 @@ namespace ClientPlugin.Flight;
 /// <summary>One dialog row. Immutable: made on the server thread, read by the UI thread.</summary>
 internal sealed record MinerRow(
     string Key, string Tag, string Name, string Status, StatusTone Tone, string Battery, string Hydrogen, string Cargo, bool CargoOver,
-    IReadOnlyList<OrePoint> Ores, bool CanStart, bool CanDock, bool CanStop, OrePoint Mining, MinerSheet Info);
+    IReadOnlyList<OrePoint> Ores, bool CanStart, bool CanDock, bool CanStop, OrePoint Mining, MinerSheet Info,
+    DrillSetting Drills);
 
 internal static class MinerRows
 {

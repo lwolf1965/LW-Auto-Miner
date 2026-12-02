@@ -70,8 +70,8 @@ internal sealed class FlightContext
     public string Tag => Plan.Miner.MinerTag;
     public string Key => Plan.Miner.Key;
 
-    /// <summary>Undock found the antenna link to the home gone: why Redock docks again.</summary>
-    public bool HomeLinkLost { get; set; }
+    /// <summary>Why Redock docks again; set by the state that sends the miner there.</summary>
+    public RedockCause RedockCause { get; set; }
 
     private bool? loggedLink;
 
@@ -84,7 +84,8 @@ internal sealed class FlightContext
         bool linked = HomeLink.Linked(Session, Grid, Plan.Mother.Grid);
         if (linked == loggedLink) return linked;
         loggedLink = linked;
-        GridInfo home = Scan.Mothers.Select(m => m.Grid).FirstOrDefault(g => g.Grid == Plan.Mother.Grid);
+        // A line for the log must never end a flight.
+        GridInfo home = Scan?.Mothers.Select(m => m.Grid).FirstOrDefault(g => g.Grid == Plan.Mother.Grid);
         FlightLog.Info($"{Tag} LINK to home={linked}; home antennas: {HomeLink.Antennas(home)}; " +
                        $"own antennas: {HomeLink.Antennas(Miner)}");
         return linked;
@@ -235,6 +236,7 @@ internal sealed class FlightContext
         Dock = SavedDock.From(Home, Plan.AxisName, Plan.Nose, Plan.NoseName, Plan.ShipPoint),
         Target = new SavedTarget(Target.Ore, Target.Name.Label, SavedVector.From(Target.Position),
             SavedVector.From(Target.BoxSize), Target.Source, Target.FromMother),
+        Level = Plan.Level,
         Drill = Drill?.Capture()
     };
 

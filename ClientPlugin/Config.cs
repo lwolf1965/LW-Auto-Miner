@@ -1,4 +1,5 @@
-﻿using ClientPlugin.Flight;
+﻿using System.Collections.Generic;
+using ClientPlugin.Flight;
 using ClientPlugin.Settings;
 
 namespace ClientPlugin;
@@ -14,6 +15,21 @@ public sealed class Config
     private Binding stopKey = new(KeySettings.DefaultStopVk);
 
     public static Config Current { get; internal set; } = new();
+
+    /// <summary>
+    /// The grid names of the miners whose drills are set to "down" in the miner dialog; all others are "front". Public
+    /// for the XML file only.
+    /// </summary>
+    public List<string> DrillsDownMiners { get; set; } = new();
+
+    internal DrillSetting DrillsOf(string minerName) =>
+        DrillsDownMiners.Contains(minerName) ? DrillSetting.Down : DrillSetting.Front;
+
+    internal void SetDrills(string minerName, DrillSetting setting)
+    {
+        DrillsDownMiners.Remove(minerName);
+        if (setting == DrillSetting.Down) DrillsDownMiners.Add(minerName);
+    }
 
     public int MinLineCells
     {

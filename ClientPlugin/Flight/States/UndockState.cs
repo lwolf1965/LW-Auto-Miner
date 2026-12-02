@@ -1,8 +1,10 @@
+using System;
+
 namespace ClientPlugin.Flight;
 
 /// <summary>
 /// Waits in the dock until no other miner is in the way, then lets go. It stays at the connector until the antenna link
-/// to its home has held; without it, back into the dock.
+/// to its home has held; without it, or if the unlocked miner moves away by itself, back into the dock.
 /// </summary>
 internal sealed class UndockState : IFlightState
 {
@@ -12,7 +14,7 @@ internal sealed class UndockState : IFlightState
 
     private readonly FlightContext context;
     private readonly HomeLinkRule link = new();
-    private double seconds, looseSeconds, trafficAge;
+    private double seconds, looseSeconds, trafficAge, fastest;
     private bool leaving;
 
     public UndockState(FlightContext context) => this.context = context;
@@ -23,7 +25,7 @@ internal sealed class UndockState : IFlightState
 
     public StateOutcome Enter()
     {
-        context.HomeLinkLost = false;
+        context.RedockCause = RedockCause.NotMoving;
         context.ForgetHomeLink();
         ShipAccess.EnsureDampenersOn(context.Grid);
         LeaveIfClear();
@@ -70,15 +72,28 @@ internal sealed class UndockState : IFlightState
                 ? StateOutcome.Fail(connected ? StopReason.DisconnectFailed : StopReason.ParkingBrakeOn)
                 : StateOutcome.Running;
         }
+        // Nothing steers in this wait: the dampeners alone must hold the miner.
+        double speed = (ShipAccess.Velocity(context.Grid) - ShipAccess.Velocity(context.Plan.Mother.Grid)).Length();
+        fastest = Math.Max(fastest, speed);
+        if (DockDriftRule.Drifts(speed))
+        {
+            FlightLog.Warn($"{context.Tag} UNDOCK cannot hold position: {speed:0.000} m/s against the mother ship " +
+                           $"{seconds:0.00} s after the disconnect: back into the dock. " +
+                           $"POWERCHECK {FlightPowerReader.Read(context.Miner).Describe()}");
+            context.LogHolds("UNDOCK drifting");
+            context.RedockCause = RedockCause.Drifting;
+            return StateOutcome.Raise(FlightSignal.Drifting);
+        }
         bool linked = context.LogHomeLink();
         switch (link.Update(linked, dt))
         {
             case HomeLinkVerdict.Held:
-                FlightLog.Info($"{context.Tag} LINK held after the unlock, {seconds:0.0} s after the disconnect: leaving");
+                FlightLog.Info($"{context.Tag} LINK held after the unlock, {seconds:0.0} s after the disconnect: leaving; " +
+                               $"fastest in the wait {fastest:0.000} m/s");
                 return StateOutcome.Completed;
             case HomeLinkVerdict.Lost:
                 FlightLog.Info($"{context.Tag} LINK lost after the unlock: back into the dock");
-                context.HomeLinkLost = true;
+                context.RedockCause = RedockCause.HomeLinkLost;
                 return StateOutcome.Raise(FlightSignal.NoHomeLink);
             default:
                 return StateOutcome.Running;

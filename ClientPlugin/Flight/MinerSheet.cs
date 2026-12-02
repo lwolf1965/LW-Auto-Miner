@@ -123,6 +123,8 @@ internal sealed record MinerSheet(
             lines.AddRange(facts.OtherPower.Select((p, i) =>
                 new SheetLine(i == 0 ? texts.InfoOtherPower : "", texts.CountOf(p.Name, p.Count))));
         if (facts.PowerDraw is { } draw) lines.Add(new SheetLine(texts.InfoPowerDraw, texts.Kilowatts(draw)));
+        if (facts.FlightPower is { } power)
+            lines.Add(new SheetLine(texts.InfoFlightPower, texts.NeedOfSupply(power.Need, power.Supply), !power.Enough));
         return new SheetSection(texts.InfoEnginesSection, lines);
     }
 
