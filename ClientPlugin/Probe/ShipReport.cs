@@ -15,7 +15,7 @@ internal static class ShipReport
                       $"mother ships={scan.Mothers.Count}, tagged miners={miners.Count}");
 
         if (scan.Mothers.Count == 0)
-            ProbeLog.Warn($"No mother ship: put {string.Join(" or ", NameTags.Mother)} in the grid name or in a block name.");
+            ProbeLog.Warn($"No base or mother ship: put {NameTags.HomeTagHelp} in the grid name or in a block name.");
         if (scan.Mothers.Count > 1)
             ProbeLog.Warn("More than one grid has a mother ship tag. All are reported.");
         if (miners.Count == 0)

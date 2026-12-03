@@ -18,6 +18,17 @@ public static class CircleTests
     private static void Close(double expected, double actual, double tolerance, string what) =>
         Assert.True(Math.Abs(expected - actual) <= tolerance, $"{what} expected about <{expected}> but was <{actual}>");
 
+    public static void RollAboutTheNoseKeepsTheNoseDirection()
+    {
+        foreach (Quaternion pose in Poses())
+        {
+            Quaternion rolled = Attitude.RollAboutNose(pose, Nose, 12);
+            Vector3 before = Vector3.Transform(Nose, pose), after = Vector3.Transform(Nose, rolled);
+            Close(0, (before - after).Length(), 1e-4, "nose direction change");
+            Close(12, Attitude.Error(pose, rolled).Radians * 180 / Math.PI, 0.01, "roll angle");
+        }
+    }
+
     public static void NoseStaysAtTheConeAngleAllTheWayRound()
     {
         double cone = 10 * Math.PI / 180;
@@ -96,6 +107,16 @@ public static class CircleTests
         Assert.Near(0, a.Z);
         a = CircleMath.Acceleration(line, new Vector3(5, 0, 0), Vector3.Zero, 0.15, 0.2, 0.5);
         Assert.Near(0.5, a.Length(), "limited");
+    }
+
+    public static void ADrillPushesForwardAfterEveryQuarterTurn()
+    {
+        Assert.Near(0.15, CircleMath.ForwardSpeed(1, 0.15, 2, 12, 1), "cone still opening");
+        Assert.Near(0.15, CircleMath.ForwardSpeed(2.9, 0.15, 2, 12, 1), "before the first quarter");
+        Assert.Near(0.30, CircleMath.ForwardSpeed(3.5, 0.15, 2, 12, 1), "just after 90 degrees");
+        Assert.Near(0.15, CircleMath.ForwardSpeed(4.5, 0.15, 2, 12, 1), "push over");
+        Assert.Near(0.30, CircleMath.ForwardSpeed(6.2, 0.15, 2, 12, 1), "after 180 degrees");
+        Assert.Near(0.30, CircleMath.ForwardSpeed(12.5, 0.15, 2, 12, 1), "after a full turn");
     }
 
     public static void CircleThenRemoveThenBack()

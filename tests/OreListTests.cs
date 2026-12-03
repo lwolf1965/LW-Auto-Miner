@@ -54,6 +54,22 @@ public static class OreListTests
         Assert.True(OrePoints.MarkUsed(points, Array.Empty<(string, OreTarget)>()).All(p => p.UsedBy == null), "no flight");
     }
 
+    public static void ATripThatCrossesTheRoomOfAWorkingMinerIsUsed()
+    {
+        // M2 flies from the origin along x to its deposit box at x = 100, y = 0.
+        Claim m2 = new("M2", "Miner [M2]", 5, new[] { Vector3D.Zero, new Vector3D(100, 0, 0) },
+            new WorldBox(new Vector3D(100, 0, 0), new Vector3D(43, 42, 40)));
+        OrePoint far = At("IronOre", 0) with { Target = At("IronOre", 0).Target with { Position = new Vector3D(100, 100, 0) } };
+        OrePoint across = At("IronOre", 0) with { Target = At("IronOre", 0).Target with { Position = new Vector3D(60, -100, 0) } };
+        // The miner starts at y = 200: the trip to "across" passes through M2's line at x = 40, the other one stays clear.
+        List<OrePoint> marked = OrePoints.MarkClashing(new[] { far, across }, new Vector3D(0, 200, 0), 5, new[] { m2 });
+        Assert.True(marked[0].UsedBy == null, "clear trip");
+        Assert.Equal("Miner [M2]", marked[1].UsedBy);
+        Assert.True(OrePoints.MarkClashing(new[] { across }, new Vector3D(0, 200, 0), 5, Array.Empty<Claim>())[0].UsedBy == null, "nobody works");
+        OrePoint used = across with { UsedBy = "Miner [M3]" };
+        Assert.Equal("Miner [M3]", OrePoints.MarkClashing(new[] { used }, new Vector3D(0, 200, 0), 5, new[] { m2 })[0].UsedBy);
+    }
+
     public static void TheDropdownDoesNotPreselectAUsedPoint()
     {
         OrePoint[] points = { At("IronOre", 0) with { UsedBy = "Miner [M2]" }, At("IronOre", 100) };

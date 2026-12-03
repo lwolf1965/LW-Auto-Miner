@@ -55,6 +55,9 @@ internal static class FlightText
 
     public static string Obstacle(string name) => Texts.ObstacleNamed(name);
 
+    /// <summary>The flight is over in the dock but the drilling ended stuck: the miner is home and safe.</summary>
+    public static string DockedStuck(string detail) => Texts.DoneBecause(detail);
+
     public static string Stopped(StopReason reason, string detail = null) => Texts.Stopped(detail ?? Describe(reason));
 
     public static string Describe(StopReason reason) => Texts.Describe(reason, KeySettings.EmergencyStopName);

@@ -282,6 +282,13 @@ internal sealed class FlightContext
         dockedAtStart = Home.Place(MotherPose);
     }
 
+    /// <summary>
+    /// Keeps the dock registration (the dock in the mother ship's frame, the connector, the axes) with the miner's tag and
+    /// name, in the saved-flights file. The newest record of a miner is what Dock uses when no record fits where the
+    /// miner is. Never fails.
+    /// </summary>
+    public void Register() => FlightSaveStore.Add(Capture(FlightState.Undock, "registration at undock"));
+
     /// <summary>For the log: how far the dock has moved and turned with the mother ship since the trip started.</summary>
     public string DescribeHomeMove()
     {

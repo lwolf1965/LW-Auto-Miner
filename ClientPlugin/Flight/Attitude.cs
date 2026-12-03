@@ -10,6 +10,10 @@ internal static class Attitude
     /// The shortest turn from <paramref name="current"/> to <paramref name="wanted"/>: its axis in world axes and its
     /// angle in radians, 0 to a half turn.
     /// </summary>
+    /// <summary>The orientation after a roll of <paramref name="degrees"/> around the ship's own nose axis; the nose keeps its world direction.</summary>
+    public static Quaternion RollAboutNose(Quaternion current, Vector3 nose, double degrees) =>
+        Quaternion.Normalize(current * Quaternion.CreateFromAxisAngle(nose, (float)(degrees * Math.PI / 180)));
+
     public static (Vector3 Axis, double Radians) Error(Quaternion current, Quaternion wanted)
     {
         // The turn that is applied after "current" to reach "wanted".

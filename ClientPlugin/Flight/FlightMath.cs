@@ -58,6 +58,8 @@ internal static class FlightLimits
 
     // A leg on which the ship turns while it flies (the way home). It is steered by its centre of mass.
     public const double TurningMaxSideDrift = 1;     // m from the straight line
+    // After a world save the ship coasts and the dampeners stop it (M1, 3 Dec: 1.017 m off after 4.4 s at 3.7 m/s). It is steered back.
+    public const double TurningResumeSideDrift = 4;  // m from the straight line, until it is back inside the normal limit
 
     // In rock (drilling and backing out).
     public const double NoProgressSeconds = 3;       // s

@@ -16,7 +16,7 @@ namespace ClientPlugin.Flight;
 internal static class OreLeft
 {
     /// <summary>What a line looked like at its drill start, to be set against the return: per miner.</summary>
-    private sealed record Start(int Cells, double CargoKg, double Depth, DateTime At);
+    private sealed record Start(int Cells, double CargoKg, double Depth, DateTime At, IReadOnlyDictionary<string, double> Items);
 
     private static readonly Dictionary<string, Start> Starts = new();
 
@@ -65,7 +65,7 @@ internal static class OreLeft
         double cargo = ShipAccess.ReadCargoLoad(context.Miner).CargoMass;
         if (moment == "at drill start")
         {
-            Starts[context.Key] = new Start(cells, cargo, run.Depth, DateTime.UtcNow);
+            Starts[context.Key] = new Start(cells, cargo, run.Depth, DateTime.UtcNow, CargoItems(context));
             return;
         }
         if (!Starts.Remove(context.Key, out Start start)) return;
@@ -77,6 +77,17 @@ internal static class OreLeft
             $"cargoAtStartKg={start.CargoKg:0} cargoAtReturnKg={cargo:0} gainKg={gain:0} kgPerCellGone={perCell} " +
             $"depthFrom={start.Depth:0.0} depthTo={run.Depth:0.0} seconds={(DateTime.UtcNow - start.At).TotalSeconds:0} " +
             $"drills=[{run.Drills.Names}] (cut speed and voxels counted: YIELD RUN END)"));
+        FlightLog.Info(string.Create(CultureInfo.InvariantCulture,
+            $"{context.Tag} ORETRIP items gained (units): {TripItems.GainedItems(start.Items, CargoItems(context))}"));
+    }
+
+    /// <summary>All item amounts in the miner's storage blocks, mined or not, by short name.</summary>
+    private static Dictionary<string, double> CargoItems(FlightContext context)
+    {
+        (SortedDictionary<string, double> mined, SortedDictionary<string, double> other) = MinedCargo.Read(context.Miner);
+        Dictionary<string, double> all = new(mined, StringComparer.Ordinal);
+        foreach ((string name, double amount) in other) all[name] = all.GetValueOrDefault(name) + amount;
+        return all;
     }
 
     private static long Count(VoxelStorageComponentBase body, Vector3D centre, Vector3D half, DrillRun run, Vector3 line,

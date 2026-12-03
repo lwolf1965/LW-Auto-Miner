@@ -14,6 +14,18 @@ internal static class CircleMath
         fullCone * Math.Clamp(seconds / openSeconds, 0, 1);
 
     /// <summary>
+    /// The creep speed along the line: <paramref name="factor"/> times <paramref name="speed"/> for
+    /// <paramref name="pushSeconds"/> after every quarter turn, else <paramref name="speed"/>. No push while the cone
+    /// opens (before the first quarter turn).
+    /// </summary>
+    public static double ForwardSpeed(double seconds, double speed, double factor, double turnSeconds, double pushSeconds)
+    {
+        double quarter = turnSeconds / 4;
+        if (seconds < quarter) return speed;
+        return seconds % quarter < pushSeconds ? speed * factor : speed;
+    }
+
+    /// <summary>
     /// The wanted orientation: <paramref name="straight"/> (nose along the line) tipped by <paramref name="cone"/>
     /// radians about an axis across the nose. <paramref name="phase"/> turns that axis round the line.
     /// </summary>

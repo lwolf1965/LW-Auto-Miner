@@ -175,6 +175,7 @@ internal static class FlightControl
         ShipScan scan = ShipScan.Build(session);
         if (fleet.AnyActive) scanCost.Add(Stopwatch.GetElapsedTime(scanStart));
         homes.Assign(scan, fleet, loaded);
+        DockWhenHomeIsBack(session, scan, paused || world.IsSaving);
         RunCommands(session, scan, paused || world.IsSaving);
         if (!paused && !world.IsSaving)
         {
@@ -280,8 +281,7 @@ internal static class FlightControl
             FlightLog.Info($"Start of {command.Key} refused: {FlightText.Refused(refusal)}");
             return;
         }
-        IReadOnlyList<OrePoint> points =
-            OrePoints.MarkUsed(OreTargets.List(scan, miner, ProbeEngine.Ore), fleet.TargetsExcept(command.Key));
+        IReadOnlyList<OrePoint> points = Listed(scan, miner);
         OrePoint point = OrePoints.Closest(points, command.Picked.Ore, command.Picked.Position, OrePoints.PickReach);
         if (point == null)
         {
@@ -337,30 +337,66 @@ internal static class FlightControl
     }
 
     /// <summary>
-    /// The loaded record that fits a miner standing outside the dock without a pilot, or null. The first look at each
-    /// miner is logged, with how far off the nearest record is when none fits.
+    /// The loaded record for a miner standing outside the dock, or null. One that fits where the miner is comes first;
+    /// else the newest record of the miner at this mother ship, which only brings it home from where it is (Lone 3 Dec:
+    /// Dock must work wherever the miner is). The first look at each miner is logged.
     /// </summary>
     private static SaveMatch? Saved(ShipScan scan, GridInfo miner)
     {
         if (loaded.Count == 0 || fleet.ActiveOf(miner.Key) != null || miner.Home == null ||
-            scan.Links.Any(l => l.Grid == miner) || ShipAccess.HasPilot(miner)) return null;
+            scan.Links.Any(l => l.Grid == miner)) return null;
         if (ResumeRules.Best(loaded, miner.MinerTag, miner.Name, miner.Home.Name,
                 FlightContext.GridPoseOf(miner.Grid)) is not { } match) return null;
         if (notedSaves.Add($"{miner.Key} {match.Fits}"))
-            FlightLog.Info($"{miner.MinerTag} RESUME {(match.Fits ? "possible with Dock" : "not possible, no record fits")}: " +
+            FlightLog.Info($"{miner.MinerTag} RESUME possible with Dock{(match.Fits ? "" : " from where it is (no record fits)")}: " +
                            $"nearest record saved in {match.Flight.State} at {match.Flight.SavedAt:HH:mm:ss}, " +
                            $"{match.Metres:0.000} m and {match.Degrees:0.00} deg off");
-        return match.Fits ? match : null;
+        return match;
     }
 
     /// <summary>Dock for a miner that a loaded world left outside. False: nothing began; the log says why.</summary>
+    /// <summary>Miners whose base was not found; they wait where they are (Lone 3 Dec).</summary>
+    private static readonly HashSet<CubeGridComponent> WaitingForHome = new();
+
+    /// <summary>The ones the log already said the base is back for.</summary>
+    private static readonly HashSet<CubeGridComponent> TryingToDock = new();
+
+    /// <summary>
+    /// A miner whose base is not there stays still. When the base is back, the miner docks by itself: the same as the
+    /// Dock button. Tried again each scan until it begins.
+    /// </summary>
+    private static void DockWhenHomeIsBack(Session session, ShipScan scan, bool cannotStart)
+    {
+        WaitingForHome.RemoveWhere(g => scan.Miners.All(m => m.Grid != g));
+        foreach (GridInfo miner in scan.Miners)
+        {
+            if (homes.Lost.Contains(miner.Grid))
+            {
+                if (WaitingForHome.Add(miner.Grid)) FlightLog.Info($"{miner.MinerTag} HOME not found: it waits where it is");
+                continue;
+            }
+            if (!WaitingForHome.Contains(miner.Grid) || cannotStart || fleet.ActiveOf(miner.Key) != null) continue;
+            if (scan.Links.Any(l => l.Grid == miner) || miner.Home == null)
+            {
+                WaitingForHome.Remove(miner.Grid);
+                continue;
+            }
+            if (TryingToDock.Add(miner.Grid)) FlightLog.Info($"{miner.MinerTag} HOME '{miner.Home.Name}' is back: docking by itself");
+            if (!TryResume(session, scan, miner)) continue;
+            WaitingForHome.Remove(miner.Grid);
+            TryingToDock.Remove(miner.Grid);
+        }
+    }
+
     private static bool TryResume(Session session, ShipScan scan, GridInfo miner)
     {
         if (Saved(scan, miner) is not { } match) return false;
-        SavedFlight saved = match.Flight;
+        // A record that does not fit the place says only where the dock is: home from here, the way found as in any return.
+        SavedFlight saved = match.Fits ? match.Flight : match.Flight with { State = FlightState.FindWayHome, Drill = null };
         FlightPlan plan = Preflight.CheckResume(scan, miner, saved, out string problem);
         FlightState? first = null;
-        if (plan != null)
+        if (plan != null && !match.Fits) first = FlightState.FindWayHome;
+        else if (plan != null)
         {
             DockedPlace place = saved.Dock.ToDockPose().Place(FlightContext.GridPoseOf(plan.Mother.Grid));
             Vector3D pivot = plan.Connector.WorldSpacePivotTransform.Position;
@@ -452,7 +488,6 @@ internal static class FlightControl
             MinerFlight flight = fleet.ActiveOn(miner.Grid);
             bool flying = flight != null;
             (string status, StatusTone tone) = flying ? (flight.Status, flight.Tone)
-                : ShipAccess.HasPilot(miner) ? (FlightText.PilotInControl, StatusTone.Normal)
                 : Results.TryGetValue(miner.Key, out (string Text, StatusTone Tone, bool LeftDock) result) ? (result.Text, result.Tone)
                 : plan != null ? (FlightText.Ready, StatusTone.Normal)
                 : (FlightText.Refused(refusal), refusal.Problem == StartProblem.CargoOverMaximum
@@ -462,7 +497,7 @@ internal static class FlightControl
             list.Add(new MinerRow(miner.Key, miner.MinerTag, miner.Name, status, tone,
                 MinerRows.Battery(miner), MinerRows.Hydrogen(miner), MinerRows.Cargo(load), load.OverMax,
                 oreCount.Listed(miner.Key,
-                    OrePoints.MarkUsed(OreTargets.List(scan, miner, ProbeEngine.Ore), fleet.TargetsExcept(miner.Key)),
+                    Listed(scan, miner),
                     now, load.MaxMass),
                 CanStart: plan != null && fleet.ActiveOf(miner.Key) == null,
                 CanDock: flying ? flight.CanDock : Saved(scan, miner) != null, CanStop: flying,
@@ -470,6 +505,16 @@ internal static class FlightControl
                 Info: sheets.For(scan, miner, now), Drills: Config.Current.DrillsOf(miner.Name)));
         }
         return list;
+    }
+
+    /// <summary>The miner's ore points: those another miner works on, or whose trip would cross its room, are marked used.</summary>
+    private static List<OrePoint> Listed(ShipScan scan, GridInfo miner)
+    {
+        List<OrePoint> points = OrePoints.MarkUsed(OreTargets.List(scan, miner, ProbeEngine.Ore), fleet.TargetsExcept(miner.Key));
+        List<Claim> working = fleet.ClaimsExcept(miner.Key).Where(c => c.Work != null).ToList();
+        if (working.Count == 0) return points;
+        double radius = ShipAccess.TryBoxSize(miner.Grid, out Vector3 size) ? size.Length() / 2 : 0;
+        return OrePoints.MarkClashing(points, ShipAccess.BoxCentre(miner.Grid), radius, working);
     }
 
     private static OrePoint Mining(OreTarget target, GridInfo miner) =>

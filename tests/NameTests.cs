@@ -12,6 +12,16 @@ public static class NameTagsTests
         Assert.True(NameTags.IsMother("Carrier [i a mama]"));
     }
 
+    public static void BaseAndMotherTagsWithAnId()
+    {
+        Assert.True(NameTags.IsMother("Station [Base 0001]"));
+        Assert.True(NameTags.IsMother("Carrier [mother Alpha]"));
+        Assert.True(NameTags.IsMother("[BASE] antenna"));
+        Assert.False(NameTags.IsMother("[Basement]"));
+        Assert.False(NameTags.IsMother("[Base two words]"));
+        Assert.False(NameTags.IsMother("Base 0001"));
+    }
+
     public static void OtherNamesAreNotMothers()
     {
         Assert.False(NameTags.IsMother("Big dady"), "brackets are part of the tag");

@@ -120,9 +120,12 @@ internal sealed class RussianTexts : UiTexts
     public override string UnloadWaitingBecause(string why) => "Ждёт разгрузки: " + why;
     public override string Done => "Готово, в доке";
     public override string DoneBecause(string why) => "Готово, в доке: " + why;
-    public override string Describe(DoneReason reason) => reason == DoneReason.NoRockAtMarker
-        ? "в метке нет породы"
-        : Describe(new StartRefusal(StartProblem.NoOreDetected));
+    public override string Describe(DoneReason reason) => reason switch
+        {
+            DoneReason.NoRockAtMarker => "в метке нет породы",
+            DoneReason.NoOreReached => "руда не найдена, только порода",
+            _ => Describe(new StartRefusal(StartProblem.NoOreDetected))
+        };
     public override string FindWayHome => "Поиск пути домой";
     public override string FindWayHomeNoSignal => "Поиск пути домой: нет сигнала";
     public override string FindWayHomeMotherMoving => "Поиск пути домой: материнский корабль движется";

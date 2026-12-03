@@ -1,0 +1,10 @@
+# The project's files are UTF-8 with CRLF (Windows); keep them so on every checkout.
+*.cs text eol=crlf
+*.csproj text eol=crlf
+*.props text eol=crlf
+*.sln text eol=crlf
+*.md text eol=crlf
+*.xml text eol=crlf
+# The CI files run on Linux.
+*.yml text eol=lf
+*.py text eol=lf

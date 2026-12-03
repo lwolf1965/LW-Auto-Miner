@@ -182,8 +182,8 @@ internal static class Preflight
     {
         refusal = default;
         CubeGridComponent grid = miner.Grid;
-        if (ShipAccess.HasPilot(miner)) refusal = new StartRefusal(StartProblem.SomeoneInCockpit);
-        else if (ShipAccess.SteeringModeActive(grid)) refusal = new StartRefusal(StartProblem.SteeringModeActive);
+        // A pilot in the seat does not refuse a start (Lone 3 Dec): the player may sit there to recharge.
+        if (ShipAccess.SteeringModeActive(grid)) refusal = new StartRefusal(StartProblem.SteeringModeActive);
         else if (!ShipAccess.HasControlData(grid)) refusal = new StartRefusal(StartProblem.NoFlightControls);
         else if (!ShipAccess.HasWorkingGyro(miner)) refusal = new StartRefusal(StartProblem.NoWorkingGyro);
         else return true;

@@ -51,7 +51,8 @@ internal sealed class CircleDrive
         double phase = 2 * Math.PI * circleSeconds / MiningScenario.CircleTurnSeconds;
         Quaternion wanted = CircleMath.Wanted(Run.Start.Orientation, context.Plan.Nose, cone, phase);
 
-        StateOutcome step = Steer(dt, "circle", wanted, MiningScenario.CircleForwardSpeed, depth, cone);
+        StateOutcome step = Steer(dt, "circle", wanted, CircleMath.ForwardSpeed(circleSeconds, MiningScenario.CircleForwardSpeed,
+            MiningScenario.CirclePushFactor, MiningScenario.CircleTurnSeconds, MiningScenario.CirclePushSeconds), depth, cone);
         if (step.Failure != StopReason.None) return step;
 
         ReachedMost = Math.Max(ReachedMost, reached);

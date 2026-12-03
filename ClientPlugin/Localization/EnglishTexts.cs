@@ -112,9 +112,12 @@ internal sealed class EnglishTexts : UiTexts
     public override string UnloadWaitingBecause(string why) => "Unload waiting: " + why;
     public override string Done => "Done, docked";
     public override string DoneBecause(string why) => "Done, docked: " + why;
-    public override string Describe(DoneReason reason) => reason == DoneReason.NoRockAtMarker
-        ? "no rock at the marker"
-        : Describe(new StartRefusal(StartProblem.NoOreDetected));
+    public override string Describe(DoneReason reason) => reason switch
+        {
+            DoneReason.NoRockAtMarker => "no rock at the marker",
+            DoneReason.NoOreReached => "no ore found, only rock",
+            _ => Describe(new StartRefusal(StartProblem.NoOreDetected))
+        };
     public override string FindWayHome => "Find way home";
     public override string FindWayHomeNoSignal => "Find way home: no signal";
     public override string FindWayHomeMotherMoving => "Find way home: mother moving";

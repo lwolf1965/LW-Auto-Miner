@@ -31,6 +31,8 @@ internal sealed class TurningLeg
     private double startTurn, leastTurn;
     private double seconds, stillSeconds, logAge, obstacleAge = ObstacleInterval; // check before the first thrust
     private bool pushing = true, turnLogged, playerLogged;
+    /// <summary>After a world save: the wider side limit holds until the ship is back inside the normal one.</summary>
+    private bool resumedWide;
     private double pushSeconds;
     private double mostSide;
     private double? looseUntil;
@@ -64,6 +66,7 @@ internal sealed class TurningLeg
         if (Braking) return;
         pushing = true; // it ends at once if the ship still has speed
         pushSeconds = 0;
+        resumedWide = true;
     }
 
     /// <summary>
@@ -135,7 +138,9 @@ internal sealed class TurningLeg
     private StopReason LimitPassed(in Moment now, double motherSpeed)
     {
         if (!double.IsFinite(now.TurnLeft + now.OffLine.Length())) return StopReason.Error;
-        if (now.OffLine.Length() > FlightLimits.TurningMaxSideDrift) return StopReason.OffLine;
+        double side = now.OffLine.Length();
+        if (side <= FlightLimits.TurningMaxSideDrift) resumedWide = false;
+        if (side > (resumedWide ? FlightLimits.TurningResumeSideDrift : FlightLimits.TurningMaxSideDrift)) return StopReason.OffLine;
         leastTurn = Math.Min(leastTurn, now.TurnLeft);
         if (now.TurnLeft > leastTurn + FlightLimits.TurnWrongWayDegrees) return StopReason.TurnFailed;
         FlightSample sample = new(Along, now.SpeedAlong, now.Velocity.Length(), SideDrift: 0, RotationDegrees: 0,

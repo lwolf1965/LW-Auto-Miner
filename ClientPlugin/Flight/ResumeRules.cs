@@ -13,8 +13,9 @@ internal readonly record struct SaveMatch(SavedFlight Flight, double Metres, dou
 /// <summary>Which record belongs to a loaded miner, and where its way home starts. Pure.</summary>
 internal static class ResumeRules
 {
-    // The ship may still move a little while the world is saved. First values.
-    public const double MatchMetres = 3;
+    // The ship may still move while the world is saved (a save takes about 5 s, a drilling miner moves up to 1 m/s). 4 Dec 00:11:
+    // M1 was 4.3 m from its record after a load and no record fitted with the old 3 m. First values.
+    public const double MatchMetres = 15;
     public const double MatchDegrees = 15;
     /// <summary>This close to the dock line the miner counts as on it.</summary>
     public const double OnDockLine = 1;

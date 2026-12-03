@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 
 namespace ClientPlugin.Flight;
 
@@ -20,15 +20,18 @@ internal enum OreAmountState
 internal readonly record struct OreAmount(OreAmountState State, int Cells = 0)
 {
     /// <summary>Every ore not measured yet.</summary>
-    private const double DefaultKgPerCell = 188;
+    private const double DefaultKgPerCell = 65;
 
     /// <summary>
-    /// Cargo gained per ore cell mined, in kg, from the trips of 29 and 30 Nov and 3 Dec (nickel 2114 cells, 77.1 t). Rough: it depends on how slowly the
-    /// drill cuts. Ores not listed use <see cref="DefaultKgPerCell"/>.
+    /// Cargo gained per ore cell mined, in kg, measured in the VANILLA game (3 Dec 2026, no drill mod): ice 104.5, silicon 65.2,
+    /// gold 198.9, lead 719 (all 3.5 m drills), magnesium 66.2 (3.5 m), silver 41.9 (5.25 m drills mix, 4 Dec: 4,716 cells, 197.7 t), chromium 37 (5.25 m drills mix, 4 Dec: 313 cells, 11.6 t), iron 94 (5.25 m drills; 3.5 m drills give about a third).
+    /// Per voxel the game gives exactly: iron 18, ice 16, lead 16, silicon 9, nickel 9, gold, copper, cobalt and magnesium 8.
+    /// Nickel 57.4 (4 Dec: 1,749 cells, 100.4 t, drills 5.25 m x4 + 3.5 m x1, two trips 57.9 and 55.2) is a mix; cobalt 56 is NOT measured: about 7 voxels per cell. Ores not listed use <see cref="DefaultKgPerCell"/>.
     /// </summary>
     private static readonly Dictionary<string, double> KgPerCell = new()
     {
-        ["IronOre"] = 357, ["Silicon"] = 194, ["NickelOre"] = 37, ["MagnesiumOre"] = 39, ["GoldOre"] = 176,
+        ["IronOre"] = 94, ["Silicon"] = 65.2, ["NickelOre"] = 57.4, ["MagnesiumOre"] = 66.2,
+        ["CobaltOre"] = 56, ["GoldOre"] = 198.9, ["IceOre"] = 104.5, ["LeadOre"] = 719, ["ChromiumOre"] = 37, ["SilverOre"] = 41.9,
     };
 
     /// <summary>What a finished count says.</summary>

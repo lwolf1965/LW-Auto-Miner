@@ -23,6 +23,11 @@ internal sealed class MinerFlight
     private string endStatus;
     private StatusTone endTone;
     private bool held;
+    private bool pilotPause;
+    private double pilotSeconds;
+
+    /// <summary>The longest wait for a pilot who has the ship in steering mode: then the flight ends.</summary>
+    private const double PilotPauseLimit = 300;
     private StatusLight shownLight;
     private readonly ClearanceLog room = new();
     private readonly PowerMeter power = new();
@@ -190,6 +195,8 @@ internal sealed class MinerFlight
         // Waiting in the dock the miner does not fly: the player may use the cockpit or move the mother ship.
         if (machine.State != FlightState.WaitUnload)
         {
+            if (ShipAccess.SteeringModeActive(Grid)) { WaitForPilot(dt); return; }
+            if (pilotPause && !EndPilotPause()) return;
             StopReason lost = ControlLost(miner);
             if (lost != StopReason.None) { Finish(lost); return; }
             if (machine.State != FlightState.Undock) flightSeconds += dt;
@@ -217,13 +224,48 @@ internal sealed class MinerFlight
         Follow(machine.Tick(dt));
     }
 
-    /// <summary>Why the plugin can no longer fly the miner; None while it can.</summary>
+    /// <summary>
+    /// Why the plugin can no longer fly the miner; None while it can. A pilot in the seat is no reason (Lone 3 Dec):
+    /// in survival the player sits in the cockpit to recharge while the miner works. The controls go back to the pilot
+    /// when the flight ends.
+    /// </summary>
     private StopReason ControlLost(GridInfo miner)
     {
-        if (ShipAccess.HasPilot(miner)) return StopReason.PilotInCockpit;
-        if (ShipAccess.SteeringModeActive(Grid)) return StopReason.SteeringModeActive;
         if (!ShipAccess.DampenersOn(Grid)) return StopReason.DampenersOff;
         return ShipAccess.HasWorkingGyro(miner) ? StopReason.None : StopReason.GyroLost;
+    }
+
+    /// <summary>
+    /// A pilot who sits in the cockpit puts the ship in steering mode (3 Dec 23:58, M5 stopped in the ore): the flight waits
+    /// as in a world save, with the drills off and no input, and goes on when the pilot has gone. After the limit it ends.
+    /// </summary>
+    private void WaitForPilot(double dt)
+    {
+        if (!pilotPause)
+        {
+            pilotPause = true;
+            pilotSeconds = 0;
+            Remember("pilot steering");
+            context.Drill?.Drills.Hold();
+            bool released = ReleaseControls(Grid, Tag);
+            if (released) context.Input.Write(Vector3.Zero);
+            FlightLog.Info($"{Tag} PAUSE pilot has the ship in steering mode, in state {machine.State}, input released={released}");
+        }
+        pilotSeconds += dt;
+        if (pilotSeconds < PilotPauseLimit) return;
+        FlightLog.Info($"{Tag} PAUSE over: the pilot kept the ship {pilotSeconds:0} s");
+        Finish(StopReason.SteeringModeActive);
+    }
+
+    /// <summary>False when the flight ended because the drills would not start again.</summary>
+    private bool EndPilotPause()
+    {
+        pilotPause = false;
+        FlightLog.Info($"{Tag} PAUSE ended after {pilotSeconds:0.0} s, in state {machine.State}, " +
+                       $"speed={ShipAccess.Velocity(Grid).Length():0.000}");
+        if (context.Drill?.Drills.Release() == false) { Finish(StopReason.Error); return false; }
+        machine.Resumed();
+        return true;
     }
 
     private void LoseMother(float motherSpeed)
@@ -271,6 +313,8 @@ internal sealed class MinerFlight
         else if (machine.State == FlightState.Done)
         {
             string stuck = context.Drill?.StuckText;
+            // Rock all the way, no ore reached: not a failure. It is home and ready for the next task.
+            if (stuck != null && !context.Drill.BlockedInOre) (stuck, context.DoneReason) = (null, DoneReason.NoOreReached);
             Finish(stuck != null ? StopReason.Stuck : StopReason.None, stuck);
         }
         else ShowLight(machine.Light); // after the states settled, so one that is over at once never shows
@@ -360,6 +404,8 @@ internal sealed class MinerFlight
     {
         if (!Active) return;
         if (reason == StopReason.WorldClosing && !held) Remember("world closing");
+        // A miner that stops outside the dock keeps its dock registration, so that Dock works after a load.
+        else if (reason != StopReason.WorldClosing) Remember($"flight ended: {reason}");
         bool released = ReleaseControls(Grid, Tag);
         context.Drill?.Drills.Stop();
         Ship.Of(context.Miner).Cargo.ReleaseEmptyWeight();
@@ -368,6 +414,7 @@ internal sealed class MinerFlight
         {
             StopReason.None => FlightText.DoneAfter(context.DoneReason),
             StopReason.MinersWait => FlightText.StoppedWaitingFor(detail),
+            StopReason.Stuck when detail != null => FlightText.DockedStuck(detail),
             _ => FlightText.Stopped(reason, detail)
         };
         endTone = StatusLights.ToneOf(StatusLights.ForEnd(reason));

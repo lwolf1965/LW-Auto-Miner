@@ -16,20 +16,65 @@ internal sealed class HomeBook
 {
     private ConditionalWeakTable<CubeGridComponent, CubeGridComponent> known = new();
 
+    /// <summary>Miners of the last scan that have a base they started from, which is not in the scan.</summary>
+    public HashSet<CubeGridComponent> Lost { get; } = new();
+
+    private readonly HashSet<CubeGridComponent> explained = new();
+
     public void Assign(ShipScan scan, Fleet fleet, IReadOnlyList<SavedFlight> loaded)
     {
+        Lost.Clear();
         foreach (GridInfo miner in scan.Miners)
         {
             GridInfo started = Mother(scan, fleet.ActiveOn(miner.Grid)?.HomeGrid) ?? Docked(scan, miner);
             if (started != null) known.AddOrUpdate(miner.Grid, started.Grid);
+            bool remembered = known.TryGetValue(miner.Grid, out CubeGridComponent before);
             miner.Home = started ??
-                         (known.TryGetValue(miner.Grid, out CubeGridComponent before) ? Mother(scan, before) : null) ??
-                         Saved(scan, miner, loaded) ??
-                         Nearest(scan, ShipAccess.BoxCentre(miner.Grid));
+                         (remembered ? Mother(scan, before) : null) ??
+                         Saved(scan, miner, loaded);
+            // The base it started from is its home, and no other. If that grid is not there (moved far), the miner has
+            // no home and stays where it is; when the grid is back it is found again (Lone 3 Dec). Another base is
+            // taken only by a miner that has no history at all.
+            if (miner.Home == null && !remembered && !HasRecord(miner, loaded))
+                miner.Home = Nearest(scan, ShipAccess.BoxCentre(miner.Grid));
+            else if (miner.Home == null)
+            {
+                Lost.Add(miner.Grid);
+                if (explained.Add(miner.Grid)) ExplainNoFit(scan, miner, loaded);
+            }
         }
     }
 
-    public void Forget() => known = new ConditionalWeakTable<CubeGridComponent, CubeGridComponent>();
+    public void Forget()
+    {
+        known = new ConditionalWeakTable<CubeGridComponent, CubeGridComponent>();
+        explained.Clear();
+    }
+
+    /// <summary>
+    /// Log only, once per miner (4 Dec 00:04: M1 had records but none fitted after a load): how far the miner is from the
+    /// nearest record of each mother ship name, against the limits.
+    /// </summary>
+    private static void ExplainNoFit(ShipScan scan, GridInfo miner, IReadOnlyList<SavedFlight> loaded)
+    {
+        Pose now = FlightContext.GridPoseOf(miner.Grid);
+        string names = string.Join(", ", scan.Mothers.Select(m => $"'{m.Grid.Name}'"));
+        FlightLog.Info($"{miner.MinerTag} HOME no saved flight fits: miner at ({now.Position.X:0.0}, {now.Position.Y:0.0}, " +
+                       $"{now.Position.Z:0.0}); limits {ResumeRules.MatchMetres:0} m and {ResumeRules.MatchDegrees:0} deg; " +
+                       $"mother ships in the world: {names}");
+        foreach (string mother in loaded.Where(f => f.MinerTag == miner.MinerTag && f.MinerName == miner.Name)
+                     .Select(f => f.MotherName).Distinct())
+        {
+            if (ResumeRules.Best(loaded, miner.MinerTag, miner.Name, mother, now) is not { } best) continue;
+            Pose saved = best.Flight.Ship.ToPose();
+            FlightLog.Info($"{miner.MinerTag} HOME   nearest record of '{mother}': {best.Metres:0.0} m, {best.Degrees:0.0} deg, " +
+                           $"{best.Flight.State}, {best.Flight.Why}, saved {best.Flight.SavedAt:HH:mm:ss}, " +
+                           $"at ({saved.Position.X:0.0}, {saved.Position.Y:0.0}, {saved.Position.Z:0.0})");
+        }
+    }
+
+    private static bool HasRecord(GridInfo miner, IReadOnlyList<SavedFlight> loaded) =>
+        loaded.Any(f => f.MinerTag == miner.MinerTag && f.MinerName == miner.Name);
 
     /// <summary>The mother ship the miner is docked on, or null.</summary>
     public static GridInfo Docked(ShipScan scan, GridInfo miner) => scan.Links

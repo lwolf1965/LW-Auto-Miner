@@ -19,12 +19,18 @@ internal sealed class BackWay
     private readonly double target;
     private readonly bool centreFirst;
     private readonly bool collectedPart;
-    private readonly EscapePolicy unblocks = new(MiningScenario.SameSpot, 1, 1, 1, 1, 1); // centre, then 4 wiggles
-    private StraightLeg leg, centre;
+    private readonly EscapePolicy unblocks = new(MiningScenario.SameSpot, 1, 1, 1, 1, 1, 1, 1); // centre, 4 wiggles, backing with remove, forward with remove
+    private const int RemovePick = 5, ForwardPick = 6;
+    private const double ForwardMetres = 2;
+    private StraightLeg leg, centre, forward;
+    private AlignStep roll;
+    private double rollSeconds;
+    private const double RollDegrees = 12, RollSeconds = 8;
     private Vector3 centreDirection;
     private Wiggle wiggle;
     private ProgressWatch progress;
     private string ended;
+    private bool wedgeLogged;
 
     public BackWay(FlightContext context, double target, bool centreFirst, bool collectedPart = false)
     {
@@ -36,7 +42,7 @@ internal sealed class BackWay
 
     private DrillRun Run => context.Drill;
 
-    public void Resumed() => (centre ?? leg)?.Resumed();
+    public void Resumed() => (forward ?? centre ?? leg)?.Resumed();
 
     public StateOutcome Begin()
     {
@@ -47,11 +53,11 @@ internal sealed class BackWay
 
     public bool WasBlocked { get; private set; }
 
-    public StateOutcome Tick(double dt) => wiggle != null ? TickWiggle(dt) : centre != null ? TickCentre(dt) : TickBack(dt);
+    public StateOutcome Tick(double dt) => wiggle != null ? TickWiggle(dt) : roll != null ? TickRoll(dt) : forward != null ? TickForward(dt) : centre != null ? TickCentre(dt) : TickBack(dt);
 
     private StateOutcome BeginBack(Quaternion heading)
     {
-        (leg, centre, wiggle, ended) = (null, null, null, null);
+        (leg, centre, wiggle, forward, roll, ended) = (null, null, null, null, null, null);
         (Vector3 direction, double distance) = Run.WayTo(target);
         if (distance < ShortestWay) return StateOutcome.Completed;
         leg = context.InRockLeg(-context.Plan.Nose, direction, Profile(distance), contactEndsLeg: true, heading);
@@ -70,6 +76,7 @@ internal sealed class BackWay
         StepState step = leg.Tick(dt, context.MotherSpeed);
         if (leg.LimitHit != StopReason.None) ended ??= $"limit {leg.LimitHit}";
         if (!step.Arrived) return StateOutcome.From(step);
+        Run.Drills.Stop(); // on only for the last way out of a tight spot
         // A limit that ends the stretch next to the target is no reason to shake the ship.
         return ended == null || Run.Depth <= target + ShortestWay ? StateOutcome.Completed : Unblock();
     }
@@ -78,6 +85,8 @@ internal sealed class BackWay
     {
         WasBlocked = true;
         StuckScan.Log(context, $"back blocked ({ended})");
+        if (!wedgeLogged) StuckScan.LogAllHits(context, $"back blocked ({ended})");
+        wedgeLogged = true;
         FlightLog.Info($"{context.Tag} BACK blocked ({ended}) at depth={Run.Depth:0.000}, {Run.DescribeDrift()}; " +
                        $"room: {ClearanceRules.Describe(ClearanceProbe.Look(context.Session, context.Grid, context.Plan.Nose))}");
         while (true)
@@ -86,6 +95,7 @@ internal sealed class BackWay
             if (pick == EscapePolicy.GoBack)
             {
                 FlightLog.Info($"{context.Tag} BACK: every way was tried at this spot");
+                Run.Drills.Stop();
                 return StateOutcome.Raise(FlightSignal.Blocked);
             }
             if (pick == 0)
@@ -93,11 +103,64 @@ internal sealed class BackWay
                 if (TryBeginCentre(out StateOutcome outcome)) return outcome;
                 continue;
             }
+            if (pick == RemovePick)
+            {
+                (leg, centre) = (null, null);
+                if (!Run.Drills.TryStart(DrillMode.Remove)) continue;
+                FlightLog.Info($"{context.Tag} BACK: backing with the drills removing rock");
+                return BeginBack(ShipAccess.GridTransform(context.Grid).Orientation);
+            }
+            if (pick == ForwardPick)
+            {
+                if (TryBeginForward()) return StateOutcome.Running;
+                continue;
+            }
             (leg, centre) = (null, null);
             wiggle = new Wiggle(context, ClearanceRules.WigglePushes(context.Plan.Nose)[pick - 1]);
             wiggle.Begin();
             return StateOutcome.Running;
         }
+    }
+
+    /// <summary>Nothing stays against Remove: a little forward cuts room at the nose, then the way back is tried again.</summary>
+    private bool TryBeginForward()
+    {
+        if (!Run.Drills.TryStart(DrillMode.Remove)) return false;
+        WorldTransform pose = ShipAccess.GridTransform(context.Grid);
+        Vector3 direction = Vector3.Transform(context.Plan.Nose, pose.Orientation);
+        FlightLog.Info($"{context.Tag} BACK: forward {ForwardMetres:0.0} m with the drills removing rock, then back");
+        StraightLeg stretch = context.InRockLeg(context.Plan.Nose, direction, MiningScenario.BackOut(ForwardMetres), contactEndsLeg: true, pose.Orientation);
+        if (!stretch.TryBegin()) return false;
+        (leg, centre, wiggle, forward) = (null, null, null, stretch);
+        progress = new ProgressWatch(FlightLimits.ProgressDistance, FlightLimits.NoProgressSeconds);
+        return true;
+    }
+
+    private StateOutcome TickForward(double dt)
+    {
+        if (!forward.Braking && progress.Stalled(forward.Along, dt))
+            forward.EndHere($"forward with remove is blocked after {forward.Along:0.000} m");
+        StepState step = forward.Tick(dt, context.MotherSpeed);
+        if (!step.Arrived) return StateOutcome.From(step);
+        FlightLog.Info($"{context.Tag} BACK: forward ended after {forward.Along:0.000} m; room: " +
+                       ClearanceRules.Describe(ClearanceProbe.Look(context.Session, context.Grid, context.Plan.Nose)));
+        forward = null;
+        Quaternion now = ShipAccess.GridTransform(context.Grid).Orientation;
+        roll = new AlignStep(context.Tag, context.Input, Attitude.RollAboutNose(now, context.Plan.Nose, RollDegrees));
+        rollSeconds = 0;
+        return StateOutcome.Running;
+    }
+
+    /// <summary>A small roll with the drills removing, to free the hull; a roll that fails is no reason to stop.</summary>
+    private StateOutcome TickRoll(double dt)
+    {
+        rollSeconds += dt;
+        StepState step = roll.Tick(dt, context.MotherSpeed);
+        if (!step.Arrived && step.Failure == StopReason.None && rollSeconds < RollSeconds) return StateOutcome.Running;
+        FlightLog.Info($"{context.Tag} BACK: roll {RollDegrees:0} deg {(step.Arrived ? "done" : "not finished")} after {rollSeconds:0.0} s, " +
+                       "now back with the drills removing rock");
+        context.Input.Write(Vector3.Zero);
+        return BeginBack(ShipAccess.GridTransform(context.Grid).Orientation);
     }
 
     private StateOutcome TickWiggle(double dt)

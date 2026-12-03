@@ -75,6 +75,7 @@ internal sealed class UndockState : IFlightState
         leaving = true;
         // The dock as it is now: the mother ship may have moved while the miner waited.
         context.RememberHome();
+        context.Register(); // Dock must work from anywhere later, also if this flight ends in trouble
         context.LogHomeLink(); // as it is in the dock
         context.Plan.Connector.RequestDisconnect();
     }

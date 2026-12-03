@@ -38,6 +38,8 @@
     <Compile Include="../ClientPlugin/Flight/ScanRules.cs" Link="Plugin/ScanRules.cs" />
     <Compile Include="../ClientPlugin/Flight/OreSweep.cs" Link="Plugin/OreSweep.cs" />
     <Compile Include="../ClientPlugin/Flight/OreLeftTally.cs" Link="Plugin/OreLeftTally.cs" />
+    <Compile Include="../ClientPlugin/Flight/TripItems.cs" Link="Plugin/TripItems.cs" />
+    <Compile Include="../ClientPlugin/Flight/DetourMath.cs" Link="Plugin/DetourMath.cs" />
     <Compile Include="../ClientPlugin/Flight/States/FlightStates.cs" Link="Plugin/FlightStates.cs" />
     <Compile Include="../ClientPlugin/Flight/States/FlightMachine.cs" Link="Plugin/FlightMachine.cs" />
     <Compile Include="../ClientPlugin/Flight/FlightMath.cs" Link="Plugin/FlightMath.cs" />

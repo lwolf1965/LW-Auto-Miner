@@ -18,7 +18,7 @@ internal enum FlightState
 }
 
 /// <summary>Why a flight that ended in the dock did no work: shown after "Done".</summary>
-internal enum DoneReason { None, NoRockAtMarker, NoOre }
+internal enum DoneReason { None, NoRockAtMarker, NoOre, NoOreReached }
 
 /// <summary>What a state says when it is over.</summary>
 internal enum FlightSignal

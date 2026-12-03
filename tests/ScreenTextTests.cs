@@ -41,6 +41,7 @@ public static class ScreenTextTests
         Assert.Equal("Done, docked", FlightText.DoneAfter(DoneReason.None));
         Assert.Equal("Done, docked: no rock at the marker", FlightText.DoneAfter(DoneReason.NoRockAtMarker));
         Assert.Equal("Done, docked: no ore detected", FlightText.DoneAfter(DoneReason.NoOre));
+        Assert.Equal("Done, docked: no ore found, only rock", FlightText.DoneAfter(DoneReason.NoOreReached));
         Assert.Equal("Stopped: stop button", FlightText.Stopped(StopReason.StopButton));
     }
 

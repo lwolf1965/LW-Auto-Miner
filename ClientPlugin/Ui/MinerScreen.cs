@@ -45,6 +45,7 @@ internal sealed class MinerScreen : ScreenView
     private const double OreWidth = 290;
     /// <summary>Holds "Drills: Down" with the arrow.</summary>
     private const double DrillsWidth = 150;
+    private const double LockedOpacity = 0.6;                                // the drills choice during a flight
     private const double ListSide = 8;                                       // left and right of the cards
     private const double CardEdgeWidth = 1, CardSide = 12;
 
@@ -401,10 +402,20 @@ internal sealed class MinerScreen : ScreenView
             ShowStart();
         }
 
-        /// <summary>Greyed during a flight: it is set before Start.</summary>
+        /// <summary>
+        /// Locked during a flight: it is set before Start. Dimmed, not disabled: the game's disabled style
+        /// paints the chosen text almost invisible, and the player wants to see which side is selected.
+        /// </summary>
         private void ShowDrills(MinerRow miner)
         {
-            if (drills.IsEnabled == miner.CanStop) drills.IsEnabled = !miner.CanStop;
+            bool locked = miner.CanStop;
+            if (drills.IsHitTestVisible == locked)
+            {
+                drills.IsHitTestVisible = !locked;
+                drills.Focusable = !locked;
+                drills.Opacity = locked ? LockedOpacity : 1;
+                if (locked) drills.IsDropDownOpen = false;
+            }
             if (drills.IsDropDownOpen || drills.SelectedItem is DrillSetting shown && shown == miner.Drills) return;
             filling = true; // changes made here are not the player's pick
             drills.SelectedItem = miner.Drills;

@@ -9,17 +9,31 @@ internal sealed class ApproachState : IFlightState
 {
     private readonly FlightContext context;
     private StraightLeg leg;
+    private DetourFlight detour;
     private double length;
 
     public ApproachState(FlightContext context) => this.context = context;
 
-    public string Status => leg is { Slowing: true } ? FlightText.Braking : FlightText.Travelling(leg?.Along ?? 0, length);
+    public string Status => detour != null ? FlightText.Travelling(detour.Along, detour.Length)
+        : leg is { Slowing: true } ? FlightText.Braking : FlightText.Travelling(leg?.Along ?? 0, length);
 
     public StatusLight Light => StatusLights.Approach;
 
-    public void Resumed() => leg?.Resumed();
+    public void Resumed()
+    {
+        detour?.Resumed();
+        leg?.Resumed();
+    }
 
     public StateOutcome Enter()
+    {
+        // The first trip, straight over open space: if the way crosses the mother ship, go around her first.
+        if (context.SavePoint == null && !context.Plan.Level)
+            detour = MotherDetour.Plan(context, context.Target.Position, "out");
+        return detour != null ? StateOutcome.Running : BeginLeg();
+    }
+
+    private StateOutcome BeginLeg()
     {
         Vector3 path = context.SavePoint == null
             ? WorldMath.Offset(ShipAccess.BoxCentre(context.Grid), context.Target.Position)
@@ -46,6 +60,16 @@ internal sealed class ApproachState : IFlightState
 
     public StateOutcome Tick(double dt)
     {
+        if (detour != null)
+        {
+            if (context.Recalled) detour.EndHere("dock button");
+            StepState around = detour.Tick(dt);
+            if (around.Failure != StopReason.None) return StateOutcome.From(around);
+            if (!around.Arrived) return StateOutcome.Running;
+            detour = null;
+            if (context.Recalled) return StateOutcome.Raise(FlightSignal.Recall);
+            return BeginLeg();
+        }
         if (context.Recalled) leg.EndHere("dock button");
         StepState step = leg.Tick(dt, context.MotherSpeed);
         if (!step.Arrived) return StateOutcome.From(step);

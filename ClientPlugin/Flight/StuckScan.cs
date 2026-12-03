@@ -1,4 +1,10 @@
-﻿using Keen.VRage.DCS.Accessors;
+﻿using Keen.VRage.Physics.Queries;
+using Keen.VRage.Physics;
+using Keen.VRage.Core.Game.GameSystems.Queries;
+using Keen.VRage.Core.Game.Systems;
+using Keen.VRage.Core;
+using Keen.Game2.Simulation.WorldObjects.CubeGrids;
+using Keen.VRage.DCS.Accessors;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -64,6 +70,29 @@ internal static class StuckScan
                          $"speed={ShipAccess.Velocity(context.Grid).Length():0.00}, middle and corners:{ScanRules.Row(row)}");
     });
 
+    /// <summary>
+    /// Log only, for a ship that does not move although the rock rays show room: every hit of rays from the box centre
+    /// to the 6 faces and the 8 corners, rock or not, with what was hit. Shows a hit that the rock rays skip.
+    /// </summary>
+    public static void LogAllHits(FlightContext context, string why) => Guard(context, () =>
+    {
+        Box box = new(context);
+        FlightLog.Info($"{context.Tag} WEDGE ({why}): rays from the box centre to the faces and corners, all hits, " +
+                       $"metres from the box surface (below zero = inside the box); speed={ShipAccess.Velocity(context.Grid).Length():0.000}");
+        (Vector3 a, Vector3 b) = ShipAxes.SideAxes(box.Nose);
+        List<(string Name, Vector3 Direction)> directions = new()
+        {
+            ("front", box.Nose), ("rear", -box.Nose), ("left", -a), ("right", a), ("down", -b), ("up", b)
+        };
+        foreach (float n in new[] { -1f, 1f })
+            foreach (float x in new[] { -1f, 1f })
+                foreach (float y in new[] { -1f, 1f })
+                    directions.Add(($"{(n > 0 ? "front" : "rear")} {(x > 0 ? "right" : "left")} {(y > 0 ? "up" : "down")} corner",
+                        Vector3.Normalize(box.Nose * n * box.Extent(box.Nose) + a * x * box.Extent(a) + b * y * box.Extent(b))));
+        foreach ((string name, Vector3 direction) in directions)
+            FlightLog.Info($"{context.Tag} WEDGE {name,-24} {box.AllHits(direction)}");
+    });
+
     private const double FlightRayRange = 60; // m, more than the braking distance from the fast speed
 
     private static void Guard(FlightContext context, Action look)
@@ -83,6 +112,10 @@ internal static class StuckScan
     private sealed class Box
     {
         private readonly RockRay rays;
+        private readonly Session session;
+        private readonly CubeGridComponent grid;
+        private readonly IPhysics physics;
+        private readonly Vector3 sideA, sideB;
         private readonly Pose pose;
         private readonly Vector3 centre, half;
 
@@ -95,6 +128,9 @@ internal static class StuckScan
             pose = FlightContext.GridPoseOf(context.Grid);
             rays = new RockRay(context.Session, context.Grid);
             Nose = context.Plan.Nose;
+            (session, grid) = (context.Session, context.Grid);
+            physics = context.Session.SessionComponents.Single<IPhysics>();
+            (sideA, sideB) = ShipAxes.SideAxes(Nose);
         }
 
         public Vector3 Nose { get; }
@@ -106,6 +142,25 @@ internal static class StuckScan
             float length = Extent(Nose);
             Vector3 start = centre + offset + Nose * (length * StartShare);
             return Cast(start, -Nose, length * (1 + StartShare), range);
+        }
+
+        public string AllHits(Vector3 direction)
+        {
+            // The distance from the centre to the box surface along the direction.
+            float inside = Math.Min(Extent(Nose) / Math.Max(0.001f, Math.Abs(Vector3.Dot(direction, Nose))),
+                Math.Min(Extent(sideA) / Math.Max(0.001f, Math.Abs(Vector3.Dot(direction, sideA))),
+                    Extent(sideB) / Math.Max(0.001f, Math.Abs(Vector3.Dot(direction, sideB)))));
+            Vector3 end = centre + direction * (inside + 1.5f);
+            using RayHits cast = RayHits.Ray(physics, grid.Entity, pose.ToWorld(centre), WorldMath.Offset(pose.ToWorld(centre), pose.ToWorld(end)));
+            string text = "";
+            foreach (SweepQueryHit hit in cast.All)
+            {
+                if (hit.Fraction < 0) continue;
+                Entity entity = RayHits.EntityOf(session, hit.Body);
+                string kind = entity == null ? "no entity" : RockRay.IsRock(entity) ? "rock" : entity.ToString();
+                text += $" [{kind} at {hit.Fraction * (inside + 1.5f) - inside:0.00}]";
+            }
+            return text == "" ? "no hits" : text.TrimStart();
         }
 
         public double? Side(Vector3 side, Vector3 offset) => Cast(centre + offset, side, Extent(side), MiningScenario.ClearanceRange);

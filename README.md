@@ -176,8 +176,8 @@ scroll bar. A miner's name and status are green while it works, yellow while it 
 `Unload waiting`), red when it is not ready or its flight was aborted (also by **Stop**, **Stop all** or the stop-all key), else
 white. Colours, cards and sizes are those of LW
 Build Planner. **Dock** is greyed when that miner has no flight, or after a Dock press; **Stop** when it has no
-flight. **Dock all** and **Stop all** are greyed when they would change nothing. With someone in a cockpit and no flight running the status is
-`Pilot in control` (white name) and the last result is cleared.
+flight. **Dock all** and **Stop all** are greyed when they would change nothing. Someone in the miner's cockpit does not stop or refuse a flight: in survival the player may sit
+there to recharge while the miner works. The controls go back to him when the flight ends.
 6. `Backing out 8/52 m`: drills off, backwards to the saved drill start point, then turn back to the saved
    rotation (roll included). First at up to 1 m/s to where collecting first began (0.5 m/s
    after it was blocked once). There the miner turns to the
@@ -229,7 +229,7 @@ if there is already room.
   ore cells, see Ore dropdown) are left out. No marker:
   `Done, docked`. If it is unloaded and the next trip cannot start, the status says
   why: `Unload waiting: <reason>`, and it keeps waiting. While it waits you may use the cockpit and the mother ship may
-  move; it does not start while someone is in the cockpit. If the miner is undocked while waiting, the flight is over.
+  move. If the miner is undocked while waiting, the flight is over.
 * The trip ended for **any other reason** (end of the drill line): `Done, docked`, light off. If nothing could be
   mined, the status says why: `Done, docked: no rock at the marker`, or `Done, docked: no ore detected` when there is
   no ore for the next trip.
@@ -446,8 +446,9 @@ saved to `Config.xml` in the plugin's data folder (see Logs) when the window clo
 
 ## Setup
 1. Creative test world, single player.
-2. Put `[Big dady]` or `[I a Mama]` in the mother ship's grid name, or in the name of one of its blocks. There may
-   be several such ships or bases.
+2. Put `[Base 0001]` (a base on the ground) or `[Mother Alpha]` (a ship that travels) in the grid name, or in the
+   name of one of its blocks. After the word comes one id: a number or one word, unique for each home. Both kinds work
+   the same. The old tags `[Big dady]` and `[I a Mama]` still work. There may be several such ships or bases.
 3. Tag each miner the same way: `[M1]`, `[M2]` ... A tag is used once per mother ship; miners of another mother
    ship may have it too. Dock the miner on its mother ship with one connector. See Homes.
 4. **Antenna:** put an antenna on the miner and keep it switched on. The mother ship needs one too, and the miner

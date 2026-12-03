@@ -196,6 +196,9 @@ internal static class MiningScenario
     public const double CircleTurnSeconds = 12;      // one time round
     public const double CircleOpenSeconds = 3;       // from straight to the full angle
     public const double CircleForwardSpeed = 0.15;   // m/s
+    /// <summary>A little push forward after every quarter turn: this times the speed, for this many seconds. First values.</summary>
+    public const double CirclePushFactor = 2;
+    public const double CirclePushSeconds = 1;
     /// <summary>Collect goes back to remove after one full turn without ore ahead.</summary>
     public const double CircleClearSeconds = CircleTurnSeconds;
     public const double CircleBackSpeed = 0.2;       // m/s, at most, back to the line

@@ -11,10 +11,12 @@ internal sealed class FlyHomeState : IFlightState
     private readonly FlightContext context;
     private TurningLeg leg;
     private LevelTravel level; // drills down: up and level first; null once above the home point
+    private DetourFlight detour; // around the mother ship first, when the straight way crosses her
 
     public FlyHomeState(FlightContext context) => this.context = context;
 
-    public string Status => level == null ? FlightText.Returning(leg?.Along ?? 0, leg?.Length ?? 0)
+    public string Status => detour != null ? FlightText.Returning(detour.Along, detour.Length)
+        : level == null ? FlightText.Returning(leg?.Along ?? 0, leg?.Length ?? 0)
         : level.Turning ? FlightText.Turning
         : FlightText.Returning(level.Along, level.Length);
 
@@ -22,12 +24,18 @@ internal sealed class FlyHomeState : IFlightState
 
     public void Resumed()
     {
+        detour?.Resumed();
         level?.Resumed();
         leg?.Resumed();
     }
 
     public StateOutcome Enter()
     {
+        if (!context.Plan.Level)
+        {
+            detour = MotherDetour.Plan(context, context.HomePoint(), "home");
+            if (detour != null) return StateOutcome.Running;
+        }
         if (!context.Plan.Level || !IsFarFromHome(context)) return ToHomePoint();
         level = new LevelTravel(context,
             () => WorldMath.Offset(ShipAccess.BoxCentre(context.Grid), context.HomePoint()), turnFirst: false, "home");
@@ -61,6 +69,14 @@ internal sealed class FlyHomeState : IFlightState
 
     public StateOutcome Tick(double dt)
     {
+        if (detour != null)
+        {
+            StepState around = detour.Tick(dt);
+            if (around.Failure != StopReason.None) return StateOutcome.From(around);
+            if (!around.Arrived) return StateOutcome.Running;
+            detour = null;
+            return ToHomePoint();
+        }
         if (level == null) return StateOutcome.From(leg.Tick(dt, context.MotherSpeed));
         StateOutcome outcome = level.Tick(dt);
         if (outcome.Signal != FlightSignal.Completed) return outcome;

@@ -33,6 +33,14 @@ public static class OreCountTests
         Assert.Equal(0, queue.Waiting);
     }
 
+    public static void ATripShowsWhatItAddedPerItemWithItsShare()
+    {
+        Dictionary<string, double> before = new() { ["Ice"] = 100 };
+        Dictionary<string, double> after = new() { ["Ice"] = 400, ["Gold"] = 100 };
+        Assert.Equal("Ice 300 (75%), Gold 100 (25%)", TripItems.GainedItems(before, after));
+        Assert.Equal("none", TripItems.GainedItems(new Dictionary<string, double>(), new Dictionary<string, double>()));
+    }
+
     public static void AnotherOrePlaceOrBoxIsAnotherMarker()
     {
         OreCountQueue queue = new();
@@ -83,7 +91,7 @@ public static class OreCountTests
 
     public static void TonnageUsesTheMeasuredCellMass()
     {
-        Assert.Equal("1677.5|246.8|357.0",
+        Assert.Equal("580.0|382.8|94.0",
             FormattableString.Invariant($"{Counted(8923).Tonnes("CopperOre"):0.0}|{Counted(6669).Tonnes("NickelOre"):0.0}|") +
             FormattableString.Invariant($"{Counted(1000).Tonnes("IronOre"):0.0}"));
     }
@@ -143,27 +151,31 @@ public static class OreCountTests
     {
         OrePoint At(string ore, double distance, OreAmount amount) =>
             new OrePoint(Marker(ore, distance, 40), distance) { Amount = amount };
-        // Iron 357 kg per cell: 1000 cells = 357 t.
+        // Iron 94 kg per cell: 1000 cells = 94 t.
         OrePoint far = At("IronOre", 4000, Counted(1000)), near = At("IronOre", 500, Counted(200));
         OrePoint unknown = At("IronOre", 100, new OreAmount(OreAmountState.Waiting)), big = At("IronOre", 900, Counted(2000));
         OrePoint gold = At("GoldOre", 50, Counted(100));
         List<OrePoint> sorted = OrePoints.ByEfficiency(new[] { far, unknown, near, gold, big }, null);
         Assert.True(sorted.SequenceEqual(new[] { gold, big, near, far, unknown }),
             string.Join("|", sorted.Select(p => $"{p.Target.Ore}{p.Distance}")));
-        // A miner that carries 50 t: a big deposit is no better than a 50 t one, so the nearer wins.
-        List<OrePoint> capped = OrePoints.ByEfficiency(new[] { far, near, big }, 50_000);
+        // A miner that carries 20 t: a big deposit is no better than a 50 t one, so the nearer wins.
+        List<OrePoint> capped = OrePoints.ByEfficiency(new[] { far, near, big }, 20_000);
         Assert.True(capped.SequenceEqual(new[] { near, big, far }), "cargo limit caps the tonnes");
         Assert.True(OrePoints.ByEfficiency(new[] { far, big }, 0).SequenceEqual(new[] { big, far }), "limit 0: unknown");
     }
 
     public static void MagnesiumAndGoldHaveTheirOwnKilogramsPerCell()
     {
-        Assert.Equal(3.9, Counted(100).Tonnes("MagnesiumOre"));
-        Assert.Equal(17.6, Counted(100).Tonnes("GoldOre"));
-        Assert.Equal(3.7, Counted(100).Tonnes("NickelOre"));
-        Assert.Equal(35.7, Counted(100).Tonnes("IronOre"));
-        Assert.Equal(19.4, Counted(100).Tonnes("Silicon"));
-        Assert.Equal(18.8, Counted(100).Tonnes("CopperOre"), "not measured: the default");
+        Assert.Near(6.62, Counted(100).Tonnes("MagnesiumOre"));
+        Assert.Near(19.89, Counted(100).Tonnes("GoldOre"));
+        Assert.Equal(5.6, Counted(100).Tonnes("CobaltOre"));
+        Assert.Near(10.45, Counted(100).Tonnes("IceOre"));
+        Assert.Near(5.74, Counted(100).Tonnes("NickelOre"));
+        Assert.Equal(9.4, Counted(100).Tonnes("IronOre"));
+        Assert.Near(6.52, Counted(100).Tonnes("Silicon"));
+        Assert.Equal(71.9, Counted(100).Tonnes("LeadOre"));
+        Assert.Equal(3.7, Counted(100).Tonnes("ChromiumOre"));
+        Assert.Equal(6.5, Counted(100).Tonnes("CopperOre"), "not measured: the default");
     }
 
     public static void ANextTripKeepsAMarkerThatCannotBeRead()
@@ -183,7 +195,7 @@ public static class OreCountTests
             new OrePoint(Marker("NickelOre", 200, 40), 358) { Amount = Counted(6669) },
         };
         (IReadOnlyList<OreItem> items, _) = OreChoice.For(points, null, null);
-        Assert.Equal("IronOre · 10 m · … t|IronOre · 20 m · ? t|NickelOre · 358 m · ~250 t",
+        Assert.Equal("IronOre · 10 m · … t|IronOre · 20 m · ? t|NickelOre · 358 m · ~380 t",
             $"{items[0].Text}|{items[1].Text}|{items[2].Text}");
     }
 }

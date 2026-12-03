@@ -61,6 +61,24 @@ internal static class OrePoints
         IReadOnlyList<(string Name, OreTarget Target)> held) =>
         points.Select(p => p with { UsedBy = held.FirstOrDefault(h => SameWork(p.Target, h.Target)).Name }).ToList();
 
+    /// <summary>
+    /// Also marks the points whose trip from the miner (straight to the deposit box) would pass too near the room of a
+    /// miner that works: its line, its deposit box, with the ships' radii and the traffic margin. Pure.
+    /// </summary>
+    /// <param name="from">The middle of the miner's ship box.</param>
+    /// <param name="working">The claims of the other flights that have a deposit box.</param>
+    public static List<OrePoint> MarkClashing(IEnumerable<OrePoint> points, Vector3D from, double radius,
+        IReadOnlyList<Claim> working) =>
+        points.Select(p => p.UsedBy != null || working.Count == 0 ? p : p with { UsedBy = Clash(p.Target, from, radius, working) })
+            .ToList();
+
+    /// <summary>The name of the first miner whose room the trip to this deposit would cross, else null.</summary>
+    public static string Clash(in OreTarget target, Vector3D from, double radius, IReadOnlyList<Claim> working)
+    {
+        Claim wanted = new("", "", radius, new[] { from, target.Position }, new WorldBox(target.Position, target.BoxSize));
+        return TrafficRules.Blockers(wanted, working).FirstOrDefault()?.Name;
+    }
+
     /// <summary>The same marker, or boxes that overlap, of any ore: the drill lines could cross.</summary>
     public static bool SameWork(in OreTarget a, in OreTarget b) =>
         a.Ore == b.Ore && (a.Position - b.Position).Length() <= SamePoint ||
