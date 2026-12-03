@@ -9,7 +9,7 @@ internal enum StopReason
     TimeLimit, Obstacle, DisconnectFailed, ParkingBrakeOn, SteeringModeActive, DampenersOff, NoThrust,
     GyroLost, ShipLost, WorldClosing, TurnFailed, BackOutBlocked, DockingFailed, Stuck, MinersWait,
     NotMovingDocked, NotMovingNotDocked, HomeNoPowerDocked, HomeNoPowerNotDocked,
-    CannotHoldDocked, CannotHoldNotDocked, Error
+    CannotHoldDocked, CannotHoldNotDocked, ThrustersDidNotStart, Error
 }
 
 /// <summary>

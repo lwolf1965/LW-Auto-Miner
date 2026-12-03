@@ -463,7 +463,7 @@ internal static class FlightControl
                 MinerRows.Battery(miner), MinerRows.Hydrogen(miner), MinerRows.Cargo(load), load.OverMax,
                 oreCount.Listed(miner.Key,
                     OrePoints.MarkUsed(OreTargets.List(scan, miner, ProbeEngine.Ore), fleet.TargetsExcept(miner.Key)),
-                    now),
+                    now, load.MaxMass),
                 CanStart: plan != null && fleet.ActiveOf(miner.Key) == null,
                 CanDock: flying ? flight.CanDock : Saved(scan, miner) != null, CanStop: flying,
                 Mining: flying ? oreCount.WithAmount(miner.Key, Mining(flight.Target, miner), now) : null,

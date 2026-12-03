@@ -10,12 +10,13 @@ internal sealed class UndockState : IFlightState
 {
     private const double ReleaseTimeout = 3;     // s to get free after the disconnect request
     private const double TrafficInterval = 0.5;
+    private const double ThrusterTimeout = 5;   // s for switched-off thrusters to give thrust after the switch-on
     private const double UndockedSeconds = 2;    // while waiting: not connected this long, someone took the miner
 
     private readonly FlightContext context;
     private readonly HomeLinkRule link = new();
-    private double seconds, looseSeconds, trafficAge, fastest;
-    private bool leaving;
+    private double seconds, looseSeconds, trafficAge, fastest, thrusterSeconds;
+    private bool leaving, thrustersWaiting;
 
     public UndockState(FlightContext context) => this.context = context;
 
@@ -28,7 +29,11 @@ internal sealed class UndockState : IFlightState
         context.RedockCause = RedockCause.NotMoving;
         context.ForgetHomeLink();
         ShipAccess.EnsureDampenersOn(context.Grid);
-        LeaveIfClear();
+        // A miner may park with its thrusters off: they are switched on here and left on.
+        int switched = Ship.Of(context.Miner).Thrusters.SwitchOn(context.Tag);
+        thrustersWaiting = switched > 0;
+        if (thrustersWaiting) FlightLog.Info($"{context.Tag} UNDOCK switched on {switched} thrusters, waiting for thrust");
+        else LeaveIfClear();
         return StateOutcome.Running;
     }
 
@@ -42,6 +47,20 @@ internal sealed class UndockState : IFlightState
         {
             context.StopWaiting();
             return StateOutcome.Raise(FlightSignal.Recall);
+        }
+        if (thrustersWaiting)
+        {
+            thrusterSeconds += dt;
+            if (!Ship.Of(context.Miner).Thrusters.Ready())
+            {
+                if (thrusterSeconds <= ThrusterTimeout) return StateOutcome.Running;
+                FlightLog.Warn($"{context.Tag} UNDOCK thrusters gave no thrust {thrusterSeconds:0.0} s after the switch-on, " +
+                               $"POWERCHECK {Ship.Of(context.Miner).Power.DescribeFlight()}");
+                return StateOutcome.Fail(StopReason.ThrustersDidNotStart);
+            }
+            thrustersWaiting = false;
+            trafficAge = TrafficInterval; // look at the way at once
+            FlightLog.Info($"{context.Tag} UNDOCK thrust is there {thrusterSeconds:0.00} s after the switch-on");
         }
         trafficAge += dt;
         if (trafficAge >= TrafficInterval && looseSeconds == 0) LeaveIfClear();
@@ -79,7 +98,7 @@ internal sealed class UndockState : IFlightState
         {
             FlightLog.Warn($"{context.Tag} UNDOCK cannot hold position: {speed:0.000} m/s against the mother ship " +
                            $"{seconds:0.00} s after the disconnect: back into the dock. " +
-                           $"POWERCHECK {FlightPowerReader.Read(context.Miner).Describe()}");
+                           $"POWERCHECK {Ship.Of(context.Miner).Power.DescribeFlight()}");
             context.LogHolds("UNDOCK drifting");
             context.RedockCause = RedockCause.Drifting;
             return StateOutcome.Raise(FlightSignal.Drifting);

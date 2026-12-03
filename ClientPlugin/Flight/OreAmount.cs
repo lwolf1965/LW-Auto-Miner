@@ -1,4 +1,6 @@
-﻿namespace ClientPlugin.Flight;
+﻿using System.Collections.Generic;
+
+namespace ClientPlugin.Flight;
 
 internal enum OreAmountState
 {
@@ -17,10 +19,17 @@ internal enum OreAmountState
 /// </summary>
 internal readonly record struct OreAmount(OreAmountState State, int Cells = 0)
 {
-    /// <summary>Cargo gained per ore cell mined, in kg. Only iron and nickel are measured (29 and 30 Nov).</summary>
-    private const double NickelKgPerCell = 117;
-    /// <summary>Iron, and every ore not measured yet.</summary>
+    /// <summary>Every ore not measured yet.</summary>
     private const double DefaultKgPerCell = 188;
+
+    /// <summary>
+    /// Cargo gained per ore cell mined, in kg, from the trips of 29 and 30 Nov and 3 Dec (nickel 2114 cells, 77.1 t). Rough: it depends on how slowly the
+    /// drill cuts. Ores not listed use <see cref="DefaultKgPerCell"/>.
+    /// </summary>
+    private static readonly Dictionary<string, double> KgPerCell = new()
+    {
+        ["IronOre"] = 357, ["Silicon"] = 194, ["NickelOre"] = 37, ["MagnesiumOre"] = 39, ["GoldOre"] = 176,
+    };
 
     /// <summary>What a finished count says.</summary>
     /// <param name="tooBig">Asteroid bodies left out because reading them would stall the game.</param>
@@ -31,7 +40,7 @@ internal readonly record struct OreAmount(OreAmountState State, int Cells = 0)
     }
 
     /// <summary>A rough figure: all ore in the box, not what a miner can collect.</summary>
-    public double Tonnes(string ore) => Cells * (ore == "NickelOre" ? NickelKgPerCell : DefaultKgPerCell) / 1000;
+    public double Tonnes(string ore) => Cells * KgPerCell.GetValueOrDefault(ore, DefaultKgPerCell) / 1000;
 
     /// <summary>Not worth a line in the dropdown. A marker whose amount is not known is never hidden.</summary>
     public bool Hidden(int minimumCells) =>

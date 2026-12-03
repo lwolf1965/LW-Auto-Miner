@@ -67,16 +67,40 @@ internal static class OrePoints
         TrafficRules.BoxDistance(new WorldBox(a.Position, a.BoxSize), new WorldBox(b.Position, b.BoxSize)) <= 0;
 
     /// <summary>
-    /// Where a next trip goes: the marker of this ore nearest to the last trip's, leftovers left out (the rule that
-    /// also hides them in the dropdown). Markers are counted nearest first, only until one will do: a count is of now,
-    /// because mining changes the ore. Null: there is none.
+    /// Where a next trip goes: the marker of this ore with the most ore, leftovers left out (the rule that also hides
+    /// them in the dropdown). The order comes from the amounts the dialog already counted (<paramref name="known"/>),
+    /// the biggest first, equal or unknown ones the nearest to the last trip's first. Then they are counted again in
+    /// that order, only until one will do: a count is of now, because mining changes the ore. Null: there is none.
     /// </summary>
     public static OrePoint NextTrip(IEnumerable<OrePoint> free, string ore, Vector3D last,
-        System.Func<OreTarget, OreAmount> count, int minimumCells) =>
+        System.Func<OreTarget, OreAmount> known, System.Func<OreTarget, OreAmount> count, int minimumCells) =>
         free.Where(p => p.Target.Ore == ore)
-            .OrderBy(p => (p.Target.Position - last).Length())
-            .Select(p => p with { Amount = count(p.Target) })
+            .Select(p => (Point: p, Known: known(p.Target)))
+            .Where(p => !p.Known.Hidden(minimumCells))
+            .OrderByDescending(p => p.Known.State == OreAmountState.Counted ? p.Known.Tonnes(ore) : -1)
+            .ThenBy(p => (p.Point.Target.Position - last).Length())
+            .Select(p => p.Point with { Amount = count(p.Point.Target) })
             .FirstOrDefault(p => !p.Amount.Hidden(minimumCells));
+
+    /// <summary>
+    /// The order of the dropdown once amounts are known: grouped by ore, inside a group the best trip first. A trip
+    /// gains tonnes per distance, but never more than the miner may carry (<paramref name="cargoLimitKg"/>, null or 0:
+    /// no limit known). Markers with no known amount come last, the nearest first.
+    /// </summary>
+    public static List<OrePoint> ByEfficiency(IEnumerable<OrePoint> points, double? cargoLimitKg) =>
+        points.OrderBy(p => p.Target.Ore, System.StringComparer.Ordinal)
+            .ThenByDescending(p => Efficiency(p, cargoLimitKg))
+            .ThenBy(p => p.Distance)
+            .ToList();
+
+    /// <summary>Tonnes gained per metre of distance; -1 while the amount is not known.</summary>
+    public static double Efficiency(OrePoint point, double? cargoLimitKg)
+    {
+        if (point.Amount.State != OreAmountState.Counted) return -1;
+        double tonnes = point.Amount.Tonnes(point.Target.Ore);
+        if (cargoLimitKg is > 0) tonnes = System.Math.Min(tonnes, cargoLimitKg.Value / 1000);
+        return tonnes / System.Math.Max(point.Distance, 1);
+    }
 
     /// <summary>The marker of this ore nearest to a position, or null if none is within <paramref name="reach"/>.</summary>
     public static OrePoint Closest(IEnumerable<OrePoint> points, string ore, Vector3D position,

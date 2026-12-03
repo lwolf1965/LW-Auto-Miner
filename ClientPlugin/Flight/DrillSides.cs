@@ -3,27 +3,26 @@ using Keen.VRage.Library.Mathematics;
 
 namespace ClientPlugin.Flight;
 
-/// <summary>The way the drills look, as seen from the cockpit seat.</summary>
-internal enum DrillSide { Front, Down, Up, Left, Right, Back }
+/// <summary>The way the drills look against gravity. Where the cockpit looks does not matter.</summary>
+internal enum DrillSide { Front, Down, Up }
 
 /// <summary>What the player says in the dialog about a miner's drills. Only these two can be flown.</summary>
 internal enum DrillSetting { Front, Down }
 
-/// <summary>The drill direction against the cockpit and the player's setting. Pure maths.</summary>
+/// <summary>The drill direction against gravity and the player's setting. Pure maths.</summary>
 internal static class DrillSides
 {
-    /// <param name="drills">Where the drills look; all three are grid axes.</param>
-    /// <param name="front">Where the cockpit looks.</param>
-    /// <param name="up">The cockpit's up.</param>
-    public static DrillSide Of(Vector3 drills, Vector3 front, Vector3 up)
+    /// <summary>Drills within 45 degrees of gravity count as down, within 45 degrees of the other way as up.</summary>
+    private const float Cone = 0.7071f;
+
+    /// <param name="drills">Where the drills look, a grid axis.</param>
+    /// <param name="gravityDown">Gravity direction in grid axes; zero or tiny in space: everything is front.</param>
+    public static DrillSide Of(Vector3 drills, Vector3 gravityDown)
     {
-        float ahead = Vector3.Dot(drills, front);
-        float above = Vector3.Dot(drills, up);
-        float right = Vector3.Dot(drills, Vector3.Cross(front, up));
-        if (Math.Abs(ahead) >= Math.Abs(above) && Math.Abs(ahead) >= Math.Abs(right))
-            return ahead > 0 ? DrillSide.Front : DrillSide.Back;
-        if (Math.Abs(above) >= Math.Abs(right)) return above > 0 ? DrillSide.Up : DrillSide.Down;
-        return right > 0 ? DrillSide.Right : DrillSide.Left;
+        if (!(gravityDown.Length() > 0)) return DrillSide.Front;
+        float along = Vector3.Dot(drills, Vector3.Normalize(gravityDown));
+        if (along >= Cone) return DrillSide.Down;
+        return along <= -Cone ? DrillSide.Up : DrillSide.Front;
     }
 
     public static bool Fits(DrillSetting setting, DrillSide side) =>

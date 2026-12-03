@@ -1,0 +1,42 @@
+name: checks
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Runs on every GitHub runner. Needs no game files.
+  hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Source rules (encoding, line ends, no var, versions, docs)
+        run: python3 .github/scripts/check_sources.py
+
+  # The unit tests need three game DLLs (VRage.Core, VRage.Input, VRage.Library) and the game files cannot be
+  # published, so this job runs on the developer's own runner that has Space Engineers 2 installed.
+  # Set it up once: Settings > Actions > Runners > New self-hosted runner, label it "se2".
+  # Optional: repository variable GAME2 = the folder with SpaceEngineers2.exe's Game2 DLLs.
+  tests:
+    runs-on: [self-hosted, se2]
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Build the plugin
+        shell: pwsh
+        run: |
+          $game = "${{ vars.GAME2 }}"
+          if ($game) { dotnet build LwAutoMiner.sln -c Release "-p:Game2=$game" } else { dotnet build LwAutoMiner.sln -c Release }
+      - name: Unit tests
+        shell: pwsh
+        run: |
+          $game = "${{ vars.GAME2 }}"
+          if ($game) { dotnet run --project tests -c Release "-p:Game2=$game" } else { dotnet run --project tests -c Release }

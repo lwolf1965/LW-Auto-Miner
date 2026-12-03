@@ -1,4 +1,5 @@
-﻿using ClientPlugin.Flight;
+﻿using System;
+using ClientPlugin.Flight;
 
 namespace ClientPlugin.Localization;
 
@@ -17,8 +18,19 @@ internal abstract class UiTexts
 
     public static readonly UiTexts English = new EnglishTexts();
 
-    /// <summary>English only so far: which other languages to add is not decided.</summary>
-    public static UiTexts Current => English;
+    public static readonly UiTexts Russian = new RussianTexts();
+
+    /// <summary>Set by the plugin to tell whether the game language is Russian; not set (English) in the tests.</summary>
+    public static Func<bool> RussianSelected { get; set; }
+
+    /// <summary>Follows the game language: Russian for ru-*, English for all others (Lone 3 Dec).</summary>
+    public static UiTexts Current => RussianSelected?.Invoke() == true ? Russian : English;
+
+    // The settings dialog.
+    public abstract string SettingsTitle { get; }
+    public abstract string SettingsMinCells { get; }
+    public abstract string SettingsSpacing { get; }
+    public abstract string SettingsStopKey { get; }
 
     // The dialog. MinerScreen's columns and buttons grow with longer words.
     public abstract string MinerColumn { get; }

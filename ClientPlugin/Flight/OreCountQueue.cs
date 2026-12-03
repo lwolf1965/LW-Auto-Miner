@@ -55,6 +55,9 @@ internal sealed class OreCountQueue
         return entry.Amount;
     }
 
+    /// <summary>What an earlier count says about a marker, without queueing it. Not counted: the default.</summary>
+    public OreAmount Known(in OreTarget target) => Find(target)?.Amount ?? default;
+
     /// <summary>The next marker to count. It must be answered with <see cref="Done"/> or <see cref="Forget"/>.</summary>
     public bool TryTake(out string tag, out OreTarget target)
     {

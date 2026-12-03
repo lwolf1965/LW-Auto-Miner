@@ -92,4 +92,7 @@ internal sealed class DrillSwitch
     }
 
     public string Describe() => string.Join(",", drills.Select(d => d.Drill.CurrentAction.ToString()));
+
+    /// <summary>The drill blocks by name with their number, for the log.</summary>
+    public string Names => string.Join(", ", drills.GroupBy(d => d.Name).Select(g => $"{g.Key} x{g.Count()}"));
 }

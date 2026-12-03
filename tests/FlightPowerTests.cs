@@ -1,4 +1,5 @@
-﻿using ClientPlugin.Flight;
+﻿using System;
+using ClientPlugin.Flight;
 using ClientPlugin.Localization;
 
 namespace LwAutoMiner.Tests;
@@ -86,5 +87,18 @@ public static class FlightPowerTests
         Assert.False(DockDriftRule.Drifts(0));
         Assert.False(DockDriftRule.Drifts(DockDriftRule.MaxSpeed));
         Assert.True(DockDriftRule.Drifts(0.31));
+    }
+
+    public static void SwitchedOffThrustersCountForTheirAxis()
+    {
+        // M1 parked with its thrusters off (3 Dec): no thrust in any direction.
+        ShipThrust none = new(0, 0, 0, 0, 0, 0);
+        Assert.Equal(6, ThrustCover.Missing(none, null, Array.Empty<int>()).Count);
+        Assert.Equal(0, ThrustCover.Missing(none, null, new[] { Forward, Left, Up }).Count);
+        // Only one axis covered: the other four stay missing.
+        Assert.Equal("Left|Right|Up|Down", string.Join("|", ThrustCover.Missing(none, null, new[] { Backward })));
+        // Thrust that is already there needs no cover; a direction gravity makes needless is skipped.
+        ShipThrust half = new(0, 0, 9e6, 9e6, 9e6, 0);
+        Assert.Equal("Forward|Back", string.Join("|", ThrustCover.Missing(half, ShipDirection.Down, Array.Empty<int>())));
     }
 }

@@ -23,14 +23,19 @@ internal sealed class OreCount
     private readonly HashSet<VoxelStorageComponentBase> bodies = new();
     private long next;
 
-    /// <summary>The markers of a dialog row with their amounts, without those that are not worth a line.</summary>
-    public List<OrePoint> Listed(string key, IEnumerable<OrePoint> points, long now) =>
-        points.Select(p => WithAmount(key, p, now))
-            .Where(p => !p.Amount.Hidden(Config.Current.MinLineCells))
-            .ToList();
+    /// <summary>
+    /// The markers of a dialog row with their amounts, without those that are not worth a line, grouped by ore and the
+    /// best trip first (<see cref="OrePoints.ByEfficiency"/>).
+    /// </summary>
+    public List<OrePoint> Listed(string key, IEnumerable<OrePoint> points, long now, double? cargoLimitKg) =>
+        OrePoints.ByEfficiency(points.Select(p => WithAmount(key, p, now))
+            .Where(p => !p.Amount.Hidden(Config.Current.MinLineCells)), cargoLimitKg);
 
     public OrePoint WithAmount(string key, OrePoint point, long now) =>
         point with { Amount = queue.Offer(key, point.Target, TickTime.Seconds(now)) };
+
+    /// <summary>The amount the dialog counts already found for a marker, up to a minute old.</summary>
+    public OreAmount Known(OreTarget target) => queue.Known(target);
 
     /// <summary>Counts one marker at once, for the choice of a next trip. Server update thread only.</summary>
     public OreAmount CountNow(Session session, GridInfo miner, OreTarget target)

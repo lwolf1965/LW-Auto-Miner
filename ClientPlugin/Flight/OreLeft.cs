@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using ClientPlugin.Record;
 using Keen.VRage.Library.Mathematics;
@@ -14,6 +15,11 @@ namespace ClientPlugin.Flight;
 /// </summary>
 internal static class OreLeft
 {
+    /// <summary>What a line looked like at its drill start, to be set against the return: per miner.</summary>
+    private sealed record Start(int Cells, double CargoKg, double Depth, DateTime At);
+
+    private static readonly Dictionary<string, Start> Starts = new();
+
     public static void Log(FlightContext context, DrillRun run, string moment)
     {
         try
@@ -45,6 +51,32 @@ internal static class OreLeft
                        $"cargo={ShipAccess.ReadCargoLoad(context.Miner).CargoMass:0} kg");
         foreach ((string ore, OreLeftTally tally) in tallies)
             FlightLog.Info($"{context.Tag} ORELEFT {moment} {ore}: {tally.Describe()}");
+        Trip(context, run, moment, tallies);
+    }
+
+    /// <summary>
+    /// One line per drilled line with what the ore estimate needs: the cells of the chosen ore in its box before and
+    /// after, and the cargo gained. The drill's cut speed and the voxels counted are in the YIELD RUN END line.
+    /// </summary>
+    private static void Trip(FlightContext context, DrillRun run, string moment, SortedDictionary<string, OreLeftTally> tallies)
+    {
+        string ore = context.Target.Ore;
+        int cells = tallies.TryGetValue(ore, out OreLeftTally chosen) ? chosen.Cells : 0;
+        double cargo = ShipAccess.ReadCargoLoad(context.Miner).CargoMass;
+        if (moment == "at drill start")
+        {
+            Starts[context.Key] = new Start(cells, cargo, run.Depth, DateTime.UtcNow);
+            return;
+        }
+        if (!Starts.Remove(context.Key, out Start start)) return;
+        int gone = start.Cells - cells;
+        double gain = cargo - start.CargoKg;
+        string perCell = gone > 0 ? (gain / gone).ToString("0.0", CultureInfo.InvariantCulture) : "n/a";
+        FlightLog.Info(string.Create(CultureInfo.InvariantCulture,
+            $"{context.Tag} ORETRIP {ore}: cellsAtStart={start.Cells} cellsAtReturn={cells} cellsGone={gone} " +
+            $"cargoAtStartKg={start.CargoKg:0} cargoAtReturnKg={cargo:0} gainKg={gain:0} kgPerCellGone={perCell} " +
+            $"depthFrom={start.Depth:0.0} depthTo={run.Depth:0.0} seconds={(DateTime.UtcNow - start.At).TotalSeconds:0} " +
+            $"drills=[{run.Drills.Names}] (cut speed and voxels counted: YIELD RUN END)"));
     }
 
     private static long Count(VoxelStorageComponentBase body, Vector3D centre, Vector3D half, DrillRun run, Vector3 line,

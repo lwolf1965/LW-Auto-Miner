@@ -14,16 +14,18 @@ public static class LevelTests
     private static readonly Vector3 Top = new(0, 1, 0);
     private static readonly Vector3 Bottom = new(0, -1, 0);
 
-    public static void TheDrillSideIsSeenFromTheCockpit()
+    public static void TheDrillSideIsSeenFromGravity()
     {
-        Assert.Equal(DrillSide.Front, DrillSides.Of(Front, Front, Top));
-        Assert.Equal(DrillSide.Back, DrillSides.Of(-Front, Front, Top));
-        Assert.Equal(DrillSide.Down, DrillSides.Of(Bottom, Front, Top));
-        Assert.Equal(DrillSide.Up, DrillSides.Of(Top, Front, Top));
-        Assert.Equal(DrillSide.Right, DrillSides.Of(new Vector3(1, 0, 0), Front, Top));
-        Assert.Equal(DrillSide.Left, DrillSides.Of(new Vector3(-1, 0, 0), Front, Top));
-        // A cockpit that looks along the grid's X: the grid's front is then at its left.
-        Assert.Equal(DrillSide.Left, DrillSides.Of(Front, new Vector3(1, 0, 0), Top));
+        // Gravity pulls along grid -Y, the cabin looks any way: only the drills against gravity count.
+        Assert.Equal(DrillSide.Front, DrillSides.Of(Front, Bottom));
+        Assert.Equal(DrillSide.Front, DrillSides.Of(-Front, Bottom));
+        Assert.Equal(DrillSide.Front, DrillSides.Of(new Vector3(1, 0, 0), Bottom));
+        Assert.Equal(DrillSide.Down, DrillSides.Of(Bottom, Bottom));
+        Assert.Equal(DrillSide.Up, DrillSides.Of(Top, Bottom));
+        // Gravity along grid Z: the same ship, docked another way.
+        Assert.Equal(DrillSide.Down, DrillSides.Of(Front, new Vector3(0, 0, -9.8f)));
+        // No gravity: always front.
+        Assert.Equal(DrillSide.Front, DrillSides.Of(Bottom, Vector3.Zero));
     }
 
     public static void OnlyTheSettingThatMatchesTheDrillsFits()

@@ -36,8 +36,6 @@ internal static class MinerFactsReader
         double? shipMass = ship.Cargo.HeldEmptyWeight ?? (hasThrust && mass > load.CargoMass ? mass - load.CargoMass : null);
         Resources resources = ReadResources(miner);
         List<BlockInfo> drills = miner.Blocks.Where(b => b.Entity.TryGet<DrillComponent>() != null).ToList();
-        List<OreDetectorBlockServerComponent> detectors = miner.Blocks
-            .Select(b => b.Entity.TryGet<OreDetectorBlockServerComponent>()).Where(d => d != null).ToList();
 
         return new MinerFacts
         {
@@ -47,7 +45,7 @@ internal static class MinerFactsReader
             Storage = CargoStorage.Read(miner).Capacity,
             DrillDirectionClear = noseClear,
             Thrust = thrust,
-            MissingThrust = thrust is { } along ? Missing(along, mayMiss) : new List<ShipDirection>(),
+            MissingThrust = thrust is { } along ? ship.Thrusters.Missing(along) : new List<ShipDirection>(),
             MayMiss = mayMiss,
             MinSpeed = ShipAccess.MinSpeed(miner.Grid),
             Gravity = ShipAccess.Gravity(miner.Grid).Length(),
@@ -56,20 +54,16 @@ internal static class MinerFactsReader
             Battery = ship.Power.Battery().Share,
             Hydrogen = ship.Power.Hydrogen().Share,
             OtherPower = resources.OtherPower,
-            PowerDraw = PowerDraw(miner, resources.ElectricityType),
-            FlightPower = FlightPowerReader.Read(miner).Total,
+            PowerDraw = ship.Power.Draw(),
+            FlightPower = ship.Power.Flight(),
             Drills = Count(drills),
             DrillArea = noseClear ? Area(miner, nose) : null,
-            HasOreDetector = detectors.Count > 0,
-            DetectorRange = detectors.Where(d => d.Detector != null).Select(d => (double?)d.Detector.Range).Max(),
-            HasAntenna = OreSources.HasAntenna(miner),
+            HasOreDetector = ship.Equipment.HasWorkingDetector,
+            DetectorRange = ship.Equipment.DetectorRange,
+            HasAntenna = ship.Equipment.HasWorkingAntenna,
             Mothers = miner.Home != null ? new List<string> { miner.Home.Name } : scan.Mothers.Select(m => m.Grid.Name).ToList(),
         };
     }
-
-    private static List<ShipDirection> Missing(ShipThrust thrust, ShipDirection? mayMiss) =>
-        Enum.GetValues<ShipDirection>()
-            .Where(d => d != mayMiss && ThrustRules.In(thrust, d) < ShipThrust.MinimumThrust).ToList();
 
     private static BlockCount Count(IEnumerable<BlockInfo> blocks)
     {
@@ -146,13 +140,14 @@ internal static class MinerFactsReader
             electricity);
     }
 
-    /// <summary>What the grid draws now, as the game's grid status has it, in kW.</summary>
-    private static double? PowerDraw(GridInfo miner, ResourceTypeDefinition electricity)
+    /// <summary>The game's grid statistics, for the log only: docked, they cover every connected ship.</summary>
+    private static string GridConsumed(GridInfo miner)
     {
         ResourceDistributorComponent distributor = miner.Grid.Entity.TryGet<ResourceDistributorComponent>();
+        ResourceTypeDefinition electricity = ReadResources(miner).ElectricityType;
         ResourceDistributorComponent.ResourceStatistics? statistics =
             electricity == null ? null : distributor?.TryGetResourceStats(electricity.Name);
-        return statistics is { } found ? found.Totals().Consumed : null;
+        return statistics is { } found ? found.Totals().Consumed.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) : "-";
     }
 
     /// <summary>For the log: what the tooltip's numbers were made from.</summary>
@@ -161,7 +156,8 @@ internal static class MinerFactsReader
         bool component = miner.Grid.Entity.Data.Has<GravityEffectData>();
         string grid = ShipAccess.TryAllThrust(miner.Grid, out ShipThrust thrust, out double mass)
             ? FormattableString.Invariant($"mass={mass:0} gridThrust={thrust}") : "thrust not readable";
+        CargoSpace space = CargoStorage.Read(miner);
         return FormattableString.Invariant(
-            $"gravityData={(component ? "present" : "absent")} gravity={facts.Gravity:0.###} m/s2 minSpeed={facts.MinSpeed} {grid} powerDraw={facts.PowerDraw} flightPower={FlightPowerReader.Read(miner).Describe()} storageKg: {CargoStorage.Describe(miner)}");
+            $"cargoKg={space.Stored:0} otherInventoriesKg={space.OtherStored:0} shipMassShown={facts.ShipMass:0} gravityData={(component ? "present" : "absent")} gravity={facts.Gravity:0.###} m/s2 minSpeed={facts.MinSpeed} {grid} powerDraw={facts.PowerDraw} flightPower={Ship.Of(miner).Power.DescribeFlight()} gridConsumed={GridConsumed(miner)} storageKg: {CargoStorage.Describe(miner)}");
     }
 }

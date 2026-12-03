@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using ClientPlugin.Flight;
 using ClientPlugin.Ui;
 using Keen.VRage.Library.Mathematics;
@@ -82,7 +83,7 @@ public static class OreCountTests
 
     public static void TonnageUsesTheMeasuredCellMass()
     {
-        Assert.Equal("1677.5|780.3|188.0",
+        Assert.Equal("1677.5|246.8|357.0",
             FormattableString.Invariant($"{Counted(8923).Tonnes("CopperOre"):0.0}|{Counted(6669).Tonnes("NickelOre"):0.0}|") +
             FormattableString.Invariant($"{Counted(1000).Tonnes("IronOre"):0.0}"));
     }
@@ -96,32 +97,80 @@ public static class OreCountTests
         Assert.False(new OreAmount(OreAmountState.Unread).Hidden(500));
     }
 
-    public static void ANextTripSkipsLeftoversAndCountsOnlyUntilOneWillDo()
+    public static void ANextTripTakesTheBiggestMarkerOfTheOreAndSkipsLeftovers()
     {
         OrePoint[] free =
         {
             new(Marker("IronOre", 90, 40), 0), new(Marker("IronOre", 10, 8), 0), new(Marker("IronOre", 20, 0), 0),
-            new(Marker("IceOre", 1, 40), 0), new(Marker("IronOre", 50, 40), 0),
+            new(Marker("IceOre", 1, 40), 0), new(Marker("IronOre", 50, 30), 0),
         };
         List<double> counted = new();
         OreAmount Count(OreTarget target)
         {
             counted.Add(target.Position.X);
-            return target.BoxSize.X switch { 0 => new OreAmount(OreAmountState.Empty), 8 => Counted(19), _ => Counted(20) };
+            return Size(target);
         }
+        OreAmount Size(OreTarget target) => target.BoxSize.X switch
+        {
+            0 => new OreAmount(OreAmountState.Empty), 8 => Counted(19), 30 => Counted(300), _ => Counted(900),
+        };
 
-        OrePoint next = OrePoints.NextTrip(free, "IronOre", Vector3D.Zero, Count, 20);
+        OrePoint next = OrePoints.NextTrip(free, "IronOre", Vector3D.Zero, Size, Count, 20);
+        Assert.Equal(90.0, next.Target.Position.X, "the biggest, though not the nearest");
+        Assert.Equal(Counted(900), next.Amount);
+        Assert.Equal("90", string.Join("|", counted), "known amounts order them, only the winner is counted again");
+        Assert.Equal(50.0, OrePoints.NextTrip(free, "IronOre", Vector3D.Zero, t => Counted(300), Size, 20).Target.Position.X,
+            "equal amounts: the nearest first, but those the new count shows as leftovers are skipped");
+        Assert.True(OrePoints.NextTrip(free, "IronOre", Vector3D.Zero, Size, Count, 901) == null, "leftovers only");
+        Assert.True(OrePoints.NextTrip(free, "GoldOre", Vector3D.Zero, Size, Count, 20) == null, "no such ore");
+        // The winner has shrunk to a leftover since its count: the next best one is counted.
+        counted.Clear();
+        OrePoint after = OrePoints.NextTrip(free, "IronOre", Vector3D.Zero, Size,
+            t => { counted.Add(t.Position.X); return t.Position.X == 90 ? Counted(5) : Size(t); }, 20);
+        Assert.Equal(50.0, after.Target.Position.X);
+        Assert.Equal("90|50", string.Join("|", counted));
+    }
+
+    public static void ANextTripPrefersACountedMarkerToOneThatCannotBeRead()
+    {
+        OrePoint[] free = { new(Marker("IronOre", 10, 40), 0), new(Marker("IronOre", 50, 30), 0) };
+        OreAmount Read(OreTarget t) => t.Position.X < 20 ? new OreAmount(OreAmountState.Unread) : Counted(30);
+        OrePoint next = OrePoints.NextTrip(free, "IronOre", Vector3D.Zero, Read, Read, 20);
         Assert.Equal(50.0, next.Target.Position.X);
-        Assert.Equal(Counted(20), next.Amount);
-        Assert.Equal("10|20|50", string.Join("|", counted), "nearest first, the same ore, no further than needed");
-        Assert.True(OrePoints.NextTrip(free, "IronOre", Vector3D.Zero, Count, 21) == null, "leftovers only");
-        Assert.True(OrePoints.NextTrip(free, "GoldOre", Vector3D.Zero, Count, 20) == null, "no such ore");
+    }
+
+    public static void TheListIsGroupedByOreAndTheBestTripComesFirst()
+    {
+        OrePoint At(string ore, double distance, OreAmount amount) =>
+            new OrePoint(Marker(ore, distance, 40), distance) { Amount = amount };
+        // Iron 357 kg per cell: 1000 cells = 357 t.
+        OrePoint far = At("IronOre", 4000, Counted(1000)), near = At("IronOre", 500, Counted(200));
+        OrePoint unknown = At("IronOre", 100, new OreAmount(OreAmountState.Waiting)), big = At("IronOre", 900, Counted(2000));
+        OrePoint gold = At("GoldOre", 50, Counted(100));
+        List<OrePoint> sorted = OrePoints.ByEfficiency(new[] { far, unknown, near, gold, big }, null);
+        Assert.True(sorted.SequenceEqual(new[] { gold, big, near, far, unknown }),
+            string.Join("|", sorted.Select(p => $"{p.Target.Ore}{p.Distance}")));
+        // A miner that carries 50 t: a big deposit is no better than a 50 t one, so the nearer wins.
+        List<OrePoint> capped = OrePoints.ByEfficiency(new[] { far, near, big }, 50_000);
+        Assert.True(capped.SequenceEqual(new[] { near, big, far }), "cargo limit caps the tonnes");
+        Assert.True(OrePoints.ByEfficiency(new[] { far, big }, 0).SequenceEqual(new[] { big, far }), "limit 0: unknown");
+    }
+
+    public static void MagnesiumAndGoldHaveTheirOwnKilogramsPerCell()
+    {
+        Assert.Equal(3.9, Counted(100).Tonnes("MagnesiumOre"));
+        Assert.Equal(17.6, Counted(100).Tonnes("GoldOre"));
+        Assert.Equal(3.7, Counted(100).Tonnes("NickelOre"));
+        Assert.Equal(35.7, Counted(100).Tonnes("IronOre"));
+        Assert.Equal(19.4, Counted(100).Tonnes("Silicon"));
+        Assert.Equal(18.8, Counted(100).Tonnes("CopperOre"), "not measured: the default");
     }
 
     public static void ANextTripKeepsAMarkerThatCannotBeRead()
     {
         OrePoint[] free = { new(Marker("IronOre", 10, 40), 0), new(Marker("IronOre", 50, 40), 0) };
-        OrePoint next = OrePoints.NextTrip(free, "IronOre", Vector3D.Zero, _ => new OreAmount(OreAmountState.Unread), 500);
+        OrePoint next = OrePoints.NextTrip(free, "IronOre", Vector3D.Zero, _ => new OreAmount(OreAmountState.Unread),
+            _ => new OreAmount(OreAmountState.Unread), 500);
         Assert.Equal(10.0, next.Target.Position.X);
     }
 
@@ -134,7 +183,7 @@ public static class OreCountTests
             new OrePoint(Marker("NickelOre", 200, 40), 358) { Amount = Counted(6669) },
         };
         (IReadOnlyList<OreItem> items, _) = OreChoice.For(points, null, null);
-        Assert.Equal("IronOre · 10 m · … t|IronOre · 20 m · ? t|NickelOre · 358 m · ~780 t",
+        Assert.Equal("IronOre · 10 m · … t|IronOre · 20 m · ? t|NickelOre · 358 m · ~250 t",
             $"{items[0].Text}|{items[1].Text}|{items[2].Text}");
     }
 }

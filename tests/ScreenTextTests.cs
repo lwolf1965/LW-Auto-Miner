@@ -44,16 +44,44 @@ public static class ScreenTextTests
         Assert.Equal("Stopped: stop button", FlightText.Stopped(StopReason.StopButton));
     }
 
+    public static void RussianFollowsTheGameLanguage()
+    {
+        Assert.Equal("Start", UiTexts.Current.StartButton);
+        UiTexts.RussianSelected = () => true;
+        try
+        {
+            Assert.Equal("Старт", UiTexts.Current.StartButton);
+            Assert.Equal("Не готов: Сначала заполните водородные баки (12% из 30%)",
+                FlightText.Refused(new StartRefusal(StartProblem.LowHydrogen, Hydrogen: 0.12)));
+            Assert.Equal("~250 т", UiTexts.Current.OreTonnes(246.8));
+            Assert.Equal("~2,5 т", UiTexts.Current.OreTonnes(2.46));
+            Assert.Equal("1 677,5 т", UiTexts.Current.TonnesValue(1677.5, 1));
+            // Every refusal and stop has a Russian text of its own.
+            foreach (StartProblem problem in Enum.GetValues<StartProblem>())
+                Assert.True(UiTexts.Russian.Describe(new StartRefusal(problem, Tag: "[M2]", Drills: DrillSide.Down,
+                    Power: new FlightPower(4185, 1600), Hydrogen: 0.12)) != UiTexts.English.Describe(
+                    new StartRefusal(problem, Tag: "[M2]", Drills: DrillSide.Down, Power: new FlightPower(4185, 1600),
+                        Hydrogen: 0.12)) || problem == StartProblem.TwoGridsWithTag, "Russian " + problem);
+        }
+        finally
+        {
+            UiTexts.RussianSelected = null;
+        }
+        Assert.Equal("Start", UiTexts.Current.StartButton);
+    }
+
     public static void EveryStartRefusalText()
     {
         string[] expected = new[]
         {
             "Not ready: two grids tagged [M2]", "Not ready: no mother ship tag",
             "Not ready: more than one connector locked",
-            "Not ready: not docked on mother ship", "Not ready: no antenna link", "Not ready: someone in cockpit",
+            "Not ready: not docked on mother ship", "Not ready: no antenna", "Not ready: no ore detector",
+            "Not ready: no antenna link", "Not ready: someone in cockpit",
             "Not ready: mouse-aim steering active", "Not ready: no flight controls", "Not ready: no working gyroscope",
             "Not ready: connector direction unclear", "Not ready: no thrust along the path", "?",
             "Not ready: drill direction unclear", "Not ready: drills point Down", "Not ready: power 1600/4185 kW",
+            "Not ready: Fill the hydrogen tanks first (12% of 30%)",
             "Not ready: no ore detected",
             "Not ready: ore too steep",
             "Unload waiting"
@@ -63,7 +91,7 @@ public static class ScreenTextTests
         foreach (StartProblem problem in problems.Where(p => p != StartProblem.MissingThrust))
             Assert.Equal(expected[(int)problem],
                 FlightText.Refused(new StartRefusal(problem, Tag: "[M2]", Drills: DrillSide.Down,
-                    Power: new FlightPower(4185, 1600))));
+                    Power: new FlightPower(4185, 1600), Hydrogen: 0.12)));
         IEnumerable<string> missing = Enum.GetValues<ShipDirection>()
             .Select(d => FlightText.Refused(new StartRefusal(StartProblem.MissingThrust, d)));
         Assert.Equal("Not ready: no thrust forward|Not ready: no thrust back|Not ready: no thrust left|" +
@@ -76,7 +104,7 @@ public static class ScreenTextTests
         UiTexts texts = UiTexts.Current;
         Assert.Equal("Drills: Front|Drills: Down",
             string.Join("|", Enum.GetValues<DrillSetting>().Select(texts.DrillsChoice)));
-        Assert.Equal("Front|Down|Up|Left|Right|Back", string.Join("|", Enum.GetValues<DrillSide>().Select(side =>
+        Assert.Equal("Front|Down|Up", string.Join("|", Enum.GetValues<DrillSide>().Select(side =>
             FlightText.Refused(new StartRefusal(StartProblem.DrillsPointOtherWay, Drills: side))
                 .Replace("Not ready: drills point ", ""))));
     }
@@ -125,6 +153,7 @@ public static class ScreenTextTests
         Assert.Equal("Stopped: not moving after undock, not docked", FlightText.Stopped(StopReason.NotMovingNotDocked));
         Assert.Equal("Stopped: cannot hold position, docked", FlightText.Stopped(StopReason.CannotHoldDocked));
         Assert.Equal("Stopped: cannot hold position, not docked", FlightText.Stopped(StopReason.CannotHoldNotDocked));
+        Assert.Equal("Stopped: thrusters did not start, docked", FlightText.Stopped(StopReason.ThrustersDidNotStart));
     }
 
     public static void EveryStopReasonText()
@@ -136,7 +165,7 @@ public static class ScreenTextTests
             "parking brake still on", "mouse-aim steering active", "dampeners off", "no thrust", "no working gyroscope",
             "ship lost", "world is closing", "turn failed", "back out blocked", "docking failed", "stuck",
             "miners wait for each other",
-            "not moving after undock, docked", "not moving after undock, not docked", "home has no power, docked", "home has no power, not docked|cannot hold position, docked|cannot hold position, not docked", "error (see log)"
+            "not moving after undock, docked", "not moving after undock, not docked", "home has no power, docked", "home has no power, not docked|cannot hold position, docked|cannot hold position, not docked|thrusters did not start, docked", "error (see log)"
         };
         string[] actual = Enum.GetValues<StopReason>().Select(FlightText.Describe).ToArray();
         Assert.Equal(string.Join("|", expected), string.Join("|", actual));

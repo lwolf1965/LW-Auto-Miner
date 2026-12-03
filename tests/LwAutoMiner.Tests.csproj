@@ -47,6 +47,7 @@
     <Compile Include="../ClientPlugin/Flight/LevelRoute.cs" Link="Plugin/LevelRoute.cs" />
     <Compile Include="../ClientPlugin/Localization/UiTexts.cs" Link="Plugin/UiTexts.cs" />
     <Compile Include="../ClientPlugin/Localization/EnglishTexts.cs" Link="Plugin/EnglishTexts.cs" />
+    <Compile Include="../ClientPlugin/Localization/RussianTexts.cs" Link="Plugin/RussianTexts.cs" />
     <Compile Include="../ClientPlugin/Flight/LoadLimits.cs" Link="Plugin/LoadLimits.cs" />
     <Compile Include="../ClientPlugin/Flight/MiningScenario.cs" Link="Plugin/MiningScenario.cs" />
     <Compile Include="../ClientPlugin/Flight/OreNames.cs" Link="Plugin/OreNames.cs" />
@@ -60,6 +61,7 @@
     <Compile Include="../ClientPlugin/Flight/OreAmount.cs" Link="Plugin/OreAmount.cs" />
     <Compile Include="../ClientPlugin/Flight/MinerFacts.cs" Link="Plugin/MinerFacts.cs" />
     <Compile Include="../ClientPlugin/Flight/ThrustRules.cs" Link="Plugin/ThrustRules.cs" />
+    <Compile Include="../ClientPlugin/Flight/ThrustCover.cs" Link="Plugin/ThrustCover.cs" />
     <Compile Include="../ClientPlugin/Flight/MinerSheet.cs" Link="Plugin/MinerSheet.cs" />
     <Compile Include="../ClientPlugin/Flight/ProgressWatch.cs" Link="Plugin/ProgressWatch.cs" />
     <Compile Include="../ClientPlugin/Flight/ShipAxes.cs" Link="Plugin/ShipAxes.cs" />

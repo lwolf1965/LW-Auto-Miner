@@ -31,14 +31,18 @@ public static class TooltipTests
     public static void MassRowsOfAnEmptyShip()
     {
         MinerSheet sheet = MinerSheet.Of(M1(0), UiTexts.Current);
-        Assert.Equal("Mass and cargo: Ship mass=20.5 t; Full mass (ship + cargo)=20.5 t; Cargo limit=230 t; Storage=400.0 t",
+        Assert.Equal("Mass and cargo: Ship mass=20.5 t; Full mass (ship + cargo limit)=251.4 t; Cargo limit=230.9 t; Storage=400.0 t",
             Lines(sheet.Mass));
     }
 
-    public static void FullMassHasTheCargo()
+    public static void FullMassIsTheShipAndTheMostCargoItMayCarry()
     {
+        // The cargo on board does not change it; M12 on 2 Dec: ship 12.3 t, limit 34 t, full 46.3 t.
         MinerSheet sheet = MinerSheet.Of(M1(0) with { ShipMass = 14808, Cargo = 84000 }, UiTexts.Current);
-        Assert.Equal("98.8 t", sheet.Mass.Lines[1].Value);
+        Assert.Equal("245.7 t", sheet.Mass.Lines[1].Value);
+        MinerSheet unknown = MinerSheet.Of(M1(0) with { CargoLimit = null }, UiTexts.Current);
+        Assert.Equal("Ship mass", unknown.Mass.Lines[0].Label);
+        Assert.Equal("Storage", unknown.Mass.Lines[1].Label);
     }
 
     public static void RightSideTexts()

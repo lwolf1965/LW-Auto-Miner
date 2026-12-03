@@ -35,7 +35,7 @@ internal sealed class MinerSheets
         {
             MinerFacts facts = MinerFactsReader.Read(scan, miner);
             entry.Sheet = MinerSheet.Of(facts, UiTexts.Current);
-            string state = $"{entry.Sheet.Problems}|{entry.Sheet.Thrust?.MaxHeading}|{facts.Storage:0}";
+            string state = $"{entry.Sheet.Problems}|{entry.Sheet.Thrust?.MaxHeading}|{facts.Storage:0}|{Math.Round(facts.Cargo / 1000)}";
             if (state != entry.Logged)
             {
                 entry.Logged = state;

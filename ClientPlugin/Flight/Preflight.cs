@@ -39,6 +39,11 @@ internal static class Preflight
         if (links.Count != 1 || mother == null)
             return Refuse(links.Count > 1 ? StartProblem.SeveralConnectorsLocked : StartProblem.NotDockedOnMother, out refusal);
 
+        // The miner's own equipment, working (Lone 3 Dec): the antenna for the way home, the detector for the ore.
+        Ship ship = Ship.Of(miner);
+        if (!ship.Equipment.HasWorkingAntenna) return Refuse(StartProblem.NoAntenna, out refusal);
+        if (!ship.Equipment.HasWorkingDetector) return Refuse(StartProblem.NoOreDetector, out refusal);
+
         // Without the link there is no way home. A link here may still be the miner's own power: Undock checks again.
         if (!HomeLink.Linked(session, miner.Grid, mother.Grid))
             return Refuse(StartProblem.NoAntennaLink, out refusal);
@@ -48,29 +53,36 @@ internal static class Preflight
         if (!CanSteer(miner, out refusal)) return null;
         if (!ShipAccess.TryDepartureAxis(grid, connector, out Vector3 axis, out string axisName))
             return Refuse(StartProblem.ConnectorDirectionUnclear, out refusal);
-        if (!CanPush(miner, out refusal)) return null;
+        // Thrusters that are only switched off count: the undock switches them on.
+        if (!CanPush(miner, out refusal, switchedOffCount: true)) return null;
         if (!DrillNose.TryFind(miner, out Vector3 nose, out string noseName))
             return Refuse(StartProblem.DrillDirectionUnclear, out refusal);
         DrillSetting setting = Config.Current.DrillsOf(miner.Name);
-        Cockpit? cockpit = ShipAccess.Cockpit(miner);
-        if (cockpit is { } seat)
+        // Seen from gravity, not from the cockpit: a cabin may look any way. In space every miner is Front.
+        DrillSide side = DrillSides.Of(nose, ShipAccess.GravityInShipAxes(grid));
+        if (!DrillSides.Fits(setting, side))
         {
-            DrillSide side = DrillSides.Of(nose, seat.Front, seat.Up);
-            if (!DrillSides.Fits(setting, side))
-            {
-                refusal = new StartRefusal(StartProblem.DrillsPointOtherWay, Drills: side);
-                return null;
-            }
+            refusal = new StartRefusal(StartProblem.DrillsPointOtherWay, Drills: side);
+            return null;
         }
-        // Without a cockpit the setting cannot be checked: front is as before, down cannot be flown.
-        else if (setting == DrillSetting.Down) return Refuse(StartProblem.DrillDirectionUnclear, out refusal);
+        // Level flight turns the cockpit towards the marker: Down needs one.
+        Cockpit? cockpit = ShipAccess.Cockpit(miner);
+        if (setting == DrillSetting.Down && cockpit == null)
+            return Refuse(StartProblem.DrillDirectionUnclear, out refusal);
         // In space there is no "level": a miner with its drills down flies nose first like any other.
         bool level = setting == DrillSetting.Down && !ThrustRules.InSpace(ShipAccess.Gravity(grid).Length());
         // Docked, the base powers every thruster: only the miner's own power counts after the unlock.
-        FlightPower power = FlightPowerReader.Read(miner).Total;
+        FlightPower power = ship.Power.Flight();
         if (!power.Enough)
         {
             refusal = new StartRefusal(StartProblem.LowPower, Power: power);
+            return null;
+        }
+        // Hydrogen tanks, if the miner has any: Charge.Share is null without tanks.
+        double? hydrogen = ship.Power.Hydrogen().Share;
+        if (!HydrogenRule.Enough(hydrogen))
+        {
+            refusal = new StartRefusal(StartProblem.LowHydrogen, Hydrogen: hydrogen);
             return null;
         }
         if (OreTargets.List(scan, miner, ore).Count == 0) return Refuse(StartProblem.NoOreDetected, out refusal);
@@ -127,7 +139,7 @@ internal static class Preflight
         if (!HasOwnTag(scan, miner)) return Problem($"two grids tagged {miner.MinerTag}", out problem);
         if (miner.Home == null) return Problem("no mother ship", out problem);
         if (scan.Links.Any(l => l.Grid == miner)) return Problem("a connector of the miner is locked", out problem);
-        if (!CanSteer(miner, out StartRefusal refusal) || !CanPush(miner, out refusal))
+        if (!CanSteer(miner, out StartRefusal refusal) || !CanPush(miner, out refusal, switchedOffCount: false))
             return Problem(FlightText.Refused(refusal), out problem);
 
         // The saved point, so that the saved places fit.
@@ -182,12 +194,16 @@ internal static class Preflight
     /// A ship that cannot push itself in all six directions is broken: no flight. In gravity with air it may be without
     /// thrust down (<see cref="ThrustRules.MayMiss"/>).
     /// </summary>
-    private static bool CanPush(GridInfo miner, out StartRefusal refusal)
+    /// <param name="switchedOffCount">A saved flight home is flown with the thrusters as they are: they must be on.</param>
+    private static bool CanPush(GridInfo miner, out StartRefusal refusal, bool switchedOffCount)
     {
         refusal = default;
         if (!ShipAccess.TryAllThrust(miner.Grid, out ShipThrust thrust, out _))
             refusal = new StartRefusal(StartProblem.NoThrustAlongPath);
-        else if (thrust.FirstMissingExcept(ShipAccess.MayMiss(miner.Grid)) is { } missing)
+        else if ((switchedOffCount
+                      ? Ship.Of(miner).Thrusters.Missing(thrust)
+                      : ThrustCover.Missing(thrust, ShipAccess.MayMiss(miner.Grid), System.Array.Empty<int>()))
+                 .Select(d => (ShipDirection?)d).FirstOrDefault() is { } missing)
             refusal = new StartRefusal(StartProblem.MissingThrust, missing);
         else return true;
         return false;

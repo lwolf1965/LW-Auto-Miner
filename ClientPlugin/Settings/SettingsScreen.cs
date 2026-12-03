@@ -7,6 +7,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using ClientPlugin.Flight;
+using ClientPlugin.Localization;
 using ClientPlugin.Tools;
 using Keen.Game2.Client.UI.Library;
 using Keen.VRage.UI.Screens;
@@ -17,7 +18,6 @@ namespace ClientPlugin.Settings;
 /// <summary>The settings dialog. Same look as LW Build Planner's settings. Saved when it closes.</summary>
 internal sealed class SettingsScreen : ScreenView
 {
-    private const string Title = "LW Auto Miner settings";
     private const double DialogWidth = 760, DialogHeight = 360;
 
     public SettingsScreen() => Build();
@@ -48,19 +48,19 @@ internal sealed class SettingsScreen : ScreenView
             Margin = new Thickness(12, 0, 12, 0),
             [TextElement.FontSizeProperty] = 18d
         };
-        rows.Children.Add(SettingsRows.SliderRow("Minimum ore cells (lines and list)",
+        rows.Children.Add(SettingsRows.SliderRow(UiTexts.Current.SettingsMinCells,
             LineSettings.MinCellsLow, LineSettings.MinCellsHigh, config.MinLineCells, value =>
             {
                 config.MinLineCells = value;
                 config.Apply();
             }));
-        rows.Children.Add(SettingsRows.SliderRow("Line spacing, % of drill area",
+        rows.Children.Add(SettingsRows.SliderRow(UiTexts.Current.SettingsSpacing,
             LineSettings.SpacingLow, LineSettings.SpacingHigh, config.LineSpacingPercent, value =>
             {
                 config.LineSpacingPercent = value;
                 config.Apply();
             }));
-        rows.Children.Add(SettingsRows.KeyRow("Stop-all key", () => config.StopKey, binding =>
+        rows.Children.Add(SettingsRows.KeyRow(UiTexts.Current.SettingsStopKey, () => config.StopKey, binding =>
         {
             config.StopKey = binding;
             config.Apply();
@@ -76,7 +76,7 @@ internal sealed class SettingsScreen : ScreenView
             VerticalAlignment = VerticalAlignment.Center,
             FontSize = 25,
             Foreground = Brushes.White,
-            Text = Title
+            Text = UiTexts.Current.SettingsTitle
         };
 
         Button close = new()

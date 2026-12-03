@@ -1,6 +1,7 @@
 using System;
 using System.Reflection;
 using ClientPlugin.Flight;
+using ClientPlugin.Localization;
 using ClientPlugin.Probe;
 using ClientPlugin.Record;
 using ClientPlugin.Settings;
@@ -31,6 +32,7 @@ public class Plugin : IPlugin
         MotherLog.Open(dataDir);
         FlightLog.Info($"{Name} {Version}. {BuildInfo()}");
         Config.Current = ConfigStorage.Load(dataDir);
+        UiTexts.RussianSelected = GameLanguage.IsRussian;
         Config.Current.Apply();
         FlightLog.Info($"SETTINGS loaded: {Config.Current.Describe()}");
         try

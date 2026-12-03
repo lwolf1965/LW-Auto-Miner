@@ -63,11 +63,11 @@ internal sealed record MinerSheet(
         if (facts.ShipMass is { } mass)
         {
             lines.Add(new SheetLine(texts.InfoShipMass, Tonnes(mass, texts)));
-            lines.Add(new SheetLine(texts.InfoFullMass, Tonnes(mass + facts.Cargo, texts)));
+            // The heaviest the ship gets: its own mass and the most cargo the thrust allows (Lone 3 Dec).
+            if (facts.CargoLimit is { } most) lines.Add(new SheetLine(texts.InfoFullMass, Tonnes(mass + most, texts)));
         }
-        // Rounded down, as in the dialog's cargo column.
-        if (facts.CargoLimit is { } limit)
-            lines.Add(new SheetLine(texts.InfoCargoLimit, texts.TonnesValue(Math.Floor(limit / KilogramsPerTonne), 0)));
+        // One decimal like the rows above, so ship + limit adds up to the full mass (Lone 3 Dec).
+        if (facts.CargoLimit is { } limit) lines.Add(new SheetLine(texts.InfoCargoLimit, Tonnes(limit, texts)));
         lines.Add(new SheetLine(texts.InfoStorage, Tonnes(facts.Storage, texts)));
         return new SheetSection(texts.InfoMassSection, lines);
     }

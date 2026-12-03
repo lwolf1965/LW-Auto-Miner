@@ -1,5 +1,8 @@
+using System.Linq;
 using ClientPlugin.Probe;
 using Keen.Game2.Simulation.WorldObjects.CubeBlocks.ResourceDistribution.Resources;
+using Keen.Game2.Simulation.WorldObjects.CubeGrids.ResourceDistribution.Resources;
+using Keen.VRage.Library.Memory;
 
 namespace ClientPlugin.Flight;
 
@@ -24,6 +27,37 @@ internal sealed class ShipPower
     public Charge Battery() => Total("Electricity", battery: true);
 
     public Charge Hydrogen() => Total("Hydrogen", battery: false);
+
+    /// <summary>What the ship needs to fly against what its own blocks can give (<see cref="FlightPowerReader"/>).</summary>
+    public FlightPower Flight() => FlightPowerReader.Read(ship.Info).Total;
+
+    /// <summary>The same with the thrusters by axis, for the log.</summary>
+    public string DescribeFlight() => FlightPowerReader.Read(ship.Info).Describe();
+
+    /// <summary>
+    /// What the ship's own blocks draw now, in kW: batteries charging not counted. Not the grid's total: docked, that
+    /// is the whole connected network, the mother ship too.
+    /// </summary>
+    public double Draw()
+    {
+        double drawn = 0;
+        using Buffer<ResourceNodeData, Inline4<ResourceNodeData>> buffer =
+            Keen.VRage.Library.Memory.Buffer.Inline4<ResourceNodeData>("LwAutoMiner");
+        foreach (BlockInfo block in ship.Info.Blocks)
+        {
+            ResourceContainerComponent store = Store(block);
+            bool charging = store is ResourceContainerInventoryComponent && IsResource(store.ResourceType?.ToString(), "Electricity");
+            foreach (IResourceNode node in block.Entity.Components.OfType<IResourceNode>())
+            {
+                node.GetResources(buffer);
+                foreach (ResourceNodeData data in buffer)
+                    if (data.IsConsumer && !charging && IsResource(data.Resource?.ToString(), "Electricity"))
+                        drawn += data.Flow().Now;
+                buffer.Clear();
+            }
+        }
+        return drawn;
+    }
 
     /// <summary>What the batteries, or the tanks, of one resource hold in all.</summary>
     private Charge Total(string resource, bool battery)

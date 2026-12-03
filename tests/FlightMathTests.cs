@@ -150,6 +150,14 @@ public static class ScenarioAndTextTests
     public static void ApprovedTexts()
     {
         Assert.Equal("Not ready: drill direction unclear", FlightText.Refused(new StartRefusal(StartProblem.DrillDirectionUnclear)));
+        Assert.Equal("Not ready: Fill the hydrogen tanks first (12% of 30%)",
+            FlightText.Refused(new StartRefusal(StartProblem.LowHydrogen, Hydrogen: 0.12)));
+        Assert.True(HydrogenRule.Enough(null));
+        Assert.True(HydrogenRule.Enough(0.30));
+        Assert.True(!HydrogenRule.Enough(0.299));
+        Assert.True(!HydrogenRule.Enough(0.0));
+        Assert.Equal("Not ready: no antenna", FlightText.Refused(new StartRefusal(StartProblem.NoAntenna)));
+        Assert.Equal("Not ready: no ore detector", FlightText.Refused(new StartRefusal(StartProblem.NoOreDetector)));
         Assert.Equal("Stopped: obstacle - Asteroid", FlightText.Stopped(StopReason.Obstacle, "obstacle - Asteroid"));
         Assert.Equal("Stopped: emergency stop (F3)", FlightText.Stopped(StopReason.Emergency));
         Assert.Equal("Unload waiting", FlightText.UnloadWaiting);

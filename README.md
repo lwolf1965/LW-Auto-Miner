@@ -1,5 +1,7 @@
 ﻿# LW Auto Miner (test build 0.1.0.3)
 
+User manual: [English](docs/MANUAL.md), [Русский](docs/MANUAL.ru.md). This README is the detailed test-build description.
+
 Test build only. **It now controls a ship and its drills.** Use a creative test world. It does not search for ore yet,
 and it does not yet mine all the ore in the box (one straight line only).
 
@@ -11,7 +13,11 @@ and it does not yet mine all the ore in the box (one straight line only).
 Any tagged miner (`[M1]`, `[M2]` ...), each tag on one grid only; several can fly at once (see Several miners). A full
 cycle of one; the status shows what the miner is doing:
 
-1. `Undocking`: disconnect, then stay at the connector until the antenna link to home has been on for 5 s (a docked
+1. `Undocking`: first, thrusters that are only switched off (a miner may park with them off) are switched on and
+   left on; the unlock waits until all six directions give thrust (max 5 s, else
+   `Stopped: thrusters did not start, docked`). The Start check counts a switched-off thruster as thrust on its axis
+   (new, not tested in game); a damaged one does not count. A saved flight flown home is not switched on.
+   Then disconnect, then stay at the connector until the antenna link to home has been on for 5 s (a docked
    miner may be what powers its home). If the link is off for 2 s, it shows `Docking`, connects again and the flight
    ends: `Stopped: home has no power, docked`, or after 15 s without a catch `Stopped: home has no power, not docked`.
    The plugin sees only the link, so an antenna that is off or out of reach gives the same text. This runs before
@@ -76,7 +82,7 @@ turned the ship is turned back. In rock the heading is the drill start rotation;
 of the stretch. A stretch that begins turned may turn 3 degrees more than that. The flight home is the exception:
 it turns to the docked rotation while it flies.
 
-**Ore dropdown:** it lists **every ore marker** the detectors see, grouped by ore, the nearest first:
+**Ore dropdown:** it lists **every ore marker** the detectors see, grouped by ore, the best trip first:
 `Copper · 168 m · ~1 700 t` = ore, distance from the miner, predicted ore (below). Which detector found it is not
 shown (the log has it); a deposit both the miner and the mother ship see (the same ore, markers 5 m apart or less) is
 listed once. The dropdown has a fixed width. Start flies to the picked marker; it is refused
@@ -86,8 +92,9 @@ While the list is open it does not update. During a flight it stays readable but
 game yet). It is greyed when no ore is detected. The ore names are the game's own, as
 on the HUD markers (the flight log keeps the definition names). The log has `ORELIST` lines at each Start.
 **The tonnage** is the ore predicted in the marker's box, two digits:
-* It is a rough figure: ore cells (1 m) in the box times a cargo mass per cell. Measured only for iron (188 kg, 4
-  trips) and nickel (117 kg, one short trip); every other ore uses iron's. It is all ore in the box, not what a miner
+* It is a rough figure: ore cells (1 m) in the box times a cargo mass per cell. Measured per ore (3 Dec: iron 357 kg,
+  silicon 194, gold 176, nickel 37, magnesium 39 unchecked); every other ore uses 188 kg. The list is grouped by ore,
+  the best trip (tonnes up to the cargo limit, per distance) first. It is all ore in the box, not what a miner
   can collect, and two boxes of one ore that overlap count the shared cells twice.
 * Markers are counted while the dialog is open, one each 0.5 s, and again after 60 s. `… t`: not counted yet.
   `? t`: not read (nothing found in a box with a size, a body too big to read, or an error). An open list does not
@@ -122,9 +129,10 @@ as wide as its content.
 **Drills down (atmosphere miner)** (new, not tested in game yet). Each miner card has a dropdown `Drills: Front` /
 `Drills: Down`. Set it before Start (greyed during a flight). An unset miner has `Front`. It is kept in the plugin's
 settings file **by grid name**: miners with the same name share it, and a renamed miner is `Front` again.
-* Front, Down and so on are seen from the **cockpit** (the first cockpit block, else the first seat). A setting that
-  does not match the drills: `Not ready: drills point <Front|Down|Up|Left|Right|Back>`. Without a cockpit or seat,
-  `Front` flies as before and `Down` gives `Not ready: drill direction unclear`.
+* Front, Down and Up are seen from **gravity** (Lone 2 Dec): drills within 45 degrees of gravity are Down, within
+  45 degrees of the opposite way Up, anything else Front; in space always Front. Where the cabin looks does not
+  matter. A setting that does not match: `Not ready: drills point <Front|Down|Up>`. `Down` also needs a cockpit or
+  seat (level flight turns it towards the marker), else `Not ready: drill direction unclear`.
 * **Level flight is used only with `Down` and in gravity.** In space a `Down` miner flies as every other one, drills
   first.
 * Out (`Turning`): after leaving the dock it turns to level, cockpit towards the marker; climbs to **100 m over the
@@ -349,6 +357,13 @@ what was read. Not tested in game yet.
   The plugin does not unload (the player or a cargo mod does). A new start is checked before it begins; while drilling, the drills stop at the maximum. If the maximum cannot be worked out, the start is not refused for cargo.
 * **No thrust in any of the six directions** (broken ship): Start is greyed out, status `Not ready: no thrust <direction>`.
   In gravity with air at the ship (not in space, not on a moon without air) thrust down is not needed.
+* **No antenna / no ore detector** (new, not tested in game): the miner needs its own antenna and its own ore detector,
+  both **working** (a switched-off or damaged one counts as missing). Start is greyed out, status
+  `Not ready: no antenna` or `Not ready: no ore detector`. The mother ship's shared detector does not replace the
+  miner's own. Checked after "not docked" and before the antenna link check. The tooltip's `No antenna` /
+  `No ore detector` problems use the same rule. `Power draw` in the tooltip is now what the miner's own blocks draw (it
+  was the whole docked network, the mother ship included); the log's `TOOLTIP` line has `gridConsumed=` for the old
+  number.
 * **Low power** (new, not tested in game): Start is greyed out, status `Not ready: power <supply>/<need> kW`. Docked,
   the base powers the miner, so only the miner's own batteries and other power blocks count. A working thruster draws
   its full rating however little thrust it gives, and in gravity three thrust directions work at once: the need is the

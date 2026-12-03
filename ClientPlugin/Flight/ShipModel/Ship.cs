@@ -7,7 +7,7 @@ using Keen.Game2.Simulation.WorldObjects.CubeGrids;
 namespace ClientPlugin.Flight;
 
 /// <summary>
-/// One miner ship: ask it for its cargo, power and drills. It lives as long as its grid, longer than a flight. Server
+/// One miner ship: ask it for its cargo, power, drills, antennas, ore detectors and thrusters. It lives as long as its grid, longer than a flight. Server
 /// update thread only. Thrust, steering and the pose are still read through <see cref="ShipAccess"/>; the ship keeps
 /// the point of the grid that the pose is read at.
 /// </summary>
@@ -21,6 +21,8 @@ internal sealed class Ship : ICargoSensors
         Cargo = new ShipCargo(this);
         Power = new ShipPower(this);
         Drills = new ShipDrills(this);
+        Equipment = new ShipEquipment(this);
+        Thrusters = new ShipThrusters(this);
     }
 
     /// <summary>The grid and its blocks as the newest scan has them.</summary>
@@ -29,6 +31,8 @@ internal sealed class Ship : ICargoSensors
     public ShipCargo Cargo { get; }
     public ShipPower Power { get; }
     public ShipDrills Drills { get; }
+    public ShipEquipment Equipment { get; }
+    public ShipThrusters Thrusters { get; }
 
     private Vector3? point;
 

@@ -7,6 +7,11 @@ namespace ClientPlugin.Localization;
 /// <summary>ScreenTextTests holds these texts word for word.</summary>
 internal sealed class EnglishTexts : UiTexts
 {
+    public override string SettingsTitle => "LW Auto Miner settings";
+    public override string SettingsMinCells => "Minimum ore cells (lines and list)";
+    public override string SettingsSpacing => "Line spacing, % of drill area";
+    public override string SettingsStopKey => "Stop-all key";
+
     public override string MinerColumn => "Miner";
     public override string ResourcesColumn => "Resources";
     public override string CargoColumn => "Cargo";
@@ -56,7 +61,7 @@ internal sealed class EnglishTexts : UiTexts
     };
     public override string InfoMassSection => "Mass and cargo";
     public override string InfoShipMass => "Ship mass";
-    public override string InfoFullMass => "Full mass (ship + cargo)";
+    public override string InfoFullMass => "Full mass (ship + cargo limit)";
     public override string InfoCargoLimit => "Cargo limit";
     public override string InfoStorage => "Storage";
     public override string InfoThrustSection => "Thrust along drills";
@@ -134,6 +139,8 @@ internal sealed class EnglishTexts : UiTexts
         StartProblem.NoMotherTag => "no mother ship tag",
         StartProblem.SeveralConnectorsLocked => "more than one connector locked",
         StartProblem.NotDockedOnMother => "not docked on mother ship",
+        StartProblem.NoAntenna => "no antenna",
+        StartProblem.NoOreDetector => "no ore detector",
         StartProblem.NoAntennaLink => "no antenna link",
         StartProblem.SomeoneInCockpit => "someone in cockpit",
         StartProblem.SteeringModeActive => "mouse-aim steering active",
@@ -154,6 +161,8 @@ internal sealed class EnglishTexts : UiTexts
         StartProblem.DrillsPointOtherWay => "drills point " + refusal.Drills,
         StartProblem.LowPower => FormattableString.Invariant(
             $"power {refusal.Power?.Supply:0}/{refusal.Power?.Need:0} kW"),
+        StartProblem.LowHydrogen => FormattableString.Invariant(
+            $"Fill the hydrogen tanks first ({refusal.Hydrogen * 100:0}% of {HydrogenRule.Minimum * 100:0}%)"),
         StartProblem.NoOreDetected => "no ore detected",
         StartProblem.OreTooSteep => "ore too steep",
         _ => UnloadWaiting,
@@ -189,6 +198,7 @@ internal sealed class EnglishTexts : UiTexts
         StopReason.HomeNoPowerNotDocked => "home has no power, not docked",
         StopReason.CannotHoldDocked => "cannot hold position, docked",
         StopReason.CannotHoldNotDocked => "cannot hold position, not docked",
+        StopReason.ThrustersDidNotStart => "thrusters did not start, docked",
         // Shown with the other miner's name, see WaitingForOneThatWaits.
         StopReason.MinersWait => "miners wait for each other",
         _ => "error (see log)",
