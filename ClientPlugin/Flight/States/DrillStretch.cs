@@ -42,10 +42,12 @@ internal sealed class DrillStretch
     /// <summary>Running: the stretch has begun. Completed: nothing is left to drill.</summary>
     public StateOutcome Begin()
     {
-        if (context.Drill == null && !TryBeginRun()) return StateOutcome.Fail(StopReason.Error);
+        bool first = context.Drill == null;
+        if (first && !TryBeginRun()) return StateOutcome.Fail(StopReason.Error);
         run = context.Drill;
         startDepth = run.Depth;
         if (context.Recalled) return StateOutcome.Completed;
+        if (first && FirstLineIsMined()) return StateOutcome.Raise(FlightSignal.LineUsedUp);
         (Vector3 direction, double distance) = run.WayTo(run.Plan.Length);
         if (distance < ArrivedDistance || startDepth >= run.Plan.Length) return StateOutcome.Completed;
 
@@ -144,6 +146,16 @@ internal sealed class DrillStretch
         OreReport ahead = forced ? null : Look();
         OreFound = ahead is { Collect: true };
         Why = forced ? $"removing after an escape up to depth {run.RemoveUntil:0.0}" : $"ahead: {ahead.Describe()}";
+    }
+
+    /// <summary>The first line of a new flight is mostly mined out already: the miner goes to a place with more ore.</summary>
+    private bool FirstLineIsMined()
+    {
+        LineBook lines = context.Lines;
+        if (lines?.Array == null || !lines.Array.FirstIsPoor(context.Settings.MinCells, MiningScenario.BetterLineFactor)) return false;
+        FlightLog.Info($"{context.Tag} DRILL the first line holds few ore cells, another place holds more: starting there");
+        lines.FinishCurrent();
+        return true;
     }
 
     private bool TryBeginRun()

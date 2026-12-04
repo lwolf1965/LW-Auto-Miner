@@ -25,7 +25,7 @@ internal sealed class FlightRoutes
             Outbound(departing: false),
         FlightState.DrillRemove or FlightState.DrillCollect or FlightState.GapTravel or FlightState.Stuck or
             FlightState.BackOff or FlightState.NoseCircle or FlightState.ReturnToStart or FlightState.Align or
-            FlightState.NewLine => Make(new[] { Centre, context.Target.Position }, DepositBox),
+            FlightState.NewLine => Make(new[] { Centre }, WorkArea),
         FlightState.FindWayHome => Make(new[] { Centre }),
         FlightState.FlyHome or FlightState.HomeAlign => Home(),
         FlightState.LineUp or FlightState.Dock or FlightState.Redock => Make(new[] { Centre, DockCentre }),
@@ -76,6 +76,9 @@ internal sealed class FlightRoutes
         ? context.HomePoint()
         : Centre + Vector3.Transform(context.Plan.Axis, ShipAccess.GridTransform(context.Grid).Orientation)
             .Times(MiningScenario.Departure.Length);
+
+    /// <summary>At work the miner holds the ship and the rock around it, not the whole deposit box.</summary>
+    private WorldBox? WorkArea => TrafficRules.Near(DepositBox, Centre, TrafficRules.WorkReach);
 
     private WorldBox DepositBox => new(context.Target.Position, context.Target.BoxSize);
 

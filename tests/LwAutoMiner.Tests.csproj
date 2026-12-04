@@ -20,6 +20,10 @@
     <Compile Include="../ClientPlugin/Flight/ClearanceRules.cs" Link="Plugin/ClearanceRules.cs" />
     <Compile Include="../ClientPlugin/Flight/ReturnRules.cs" Link="Plugin/ReturnRules.cs" />
     <Compile Include="../ClientPlugin/Flight/WayHomeWatch.cs" Link="Plugin/WayHomeWatch.cs" />
+    <Compile Include="../ClientPlugin/Flight/OreSlabs.cs" Link="Plugin/OreSlabs.cs" />
+    <Compile Include="../ClientPlugin/Flight/OreFactors.cs" Link="Plugin/OreFactors.cs" />
+    <Compile Include="../ClientPlugin/Flight/WayBack.cs" Link="Plugin/WayBack.cs" />
+    <Compile Include="../ClientPlugin/Flight/CargoStall.cs" Link="Plugin/CargoStall.cs" />
     <Compile Include="../ClientPlugin/Flight/MotherMotion.cs" Link="Plugin/MotherMotion.cs" />
     <Compile Include="../ClientPlugin/Flight/CollectSweep.cs" Link="Plugin/CollectSweep.cs" />
     <Compile Include="../ClientPlugin/Flight/LineOreRule.cs" Link="Plugin/LineOreRule.cs" />

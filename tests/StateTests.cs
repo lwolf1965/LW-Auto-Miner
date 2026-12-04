@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using ClientPlugin.Flight;
 using Keen.VRage.Library.Mathematics;
@@ -147,6 +147,18 @@ public static class StateTests
         }
     }
 
+    public static void AMinerDockedByHandOnTheWayHomeIsDocked()
+    {
+        // 4 Dec: M1 waited in Find way home, a pilot flew it into the dock, and the flight stayed until Stop.
+        foreach (FlightState state in new[] { FlightState.FindWayHome, FlightState.FlyHome, FlightState.HomeAlign, FlightState.LineUp })
+        {
+            Assert.True(Transitions.IsWayHome(state), state.ToString());
+            Assert.Equal(FlightState.Dock, Transitions.Next(state, FlightSignal.DockedByHand), state.ToString());
+        }
+        Assert.False(Transitions.IsWayHome(FlightState.Dock));
+        Assert.False(Transitions.IsWayHome(FlightState.DrillRemove));
+    }
+
     public static void AFlightThatEndsUndoesOnlyTheCurrentState()
     {
         List<FlightState> abandoned = new();
@@ -242,5 +254,17 @@ public static class StateTests
         Assert.False(OreSweep.Contains(new Vector3D(2.6, 0, 1), from, to, 2.5));
         Assert.True(OreSweep.Contains(new Vector3D(0, 0, -2.4), from, to, 2.5), "the back of the cut as it is now");
         Assert.True(OreSweep.Contains(new Vector3D(1, 1, 0), from, from, 2.5), "no movement is a ball");
+    }
+
+    public static void TheWayBackTakesTheFirstFreeCorner()
+    {
+        int[] back = { 5, 4, 3, 2, 1 };
+        Assert.Equal(2, WayBack.FirstClear(back, c => c <= 3), "newest corners are blocked");
+        Assert.Equal(0, WayBack.FirstClear(back, _ => true), "the newest is free");
+        Assert.Equal(-1, WayBack.FirstClear(back, _ => false), "none is free");
+        int[] route = WayBack.Route(back, 2);
+        Assert.Equal(3, route.Length);
+        Assert.Equal(3, route[0], "first corner of the route");
+        Assert.Equal(1, route[2], "the corner nearest the dock is last");
     }
 }

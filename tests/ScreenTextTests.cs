@@ -56,6 +56,7 @@ public static class ScreenTextTests
                 FlightText.Refused(new StartRefusal(StartProblem.LowHydrogen, Hydrogen: 0.12)));
             Assert.Equal("~250 т", UiTexts.Current.OreTonnes(246.8));
             Assert.Equal("~2,5 т", UiTexts.Current.OreTonnes(2.46));
+            Assert.Equal("~8,4 Мт", UiTexts.Current.OreTonnes(8_400_000));
             Assert.Equal("1 677,5 т", UiTexts.Current.TonnesValue(1677.5, 1));
             // Every refusal and stop has a Russian text of its own.
             foreach (StartProblem problem in Enum.GetValues<StartProblem>())
@@ -127,16 +128,16 @@ public static class ScreenTextTests
 
     public static void TheOreDropdownRow()
     {
-        Assert.Equal("Copper · 168 m · ~1 700 t",
+        Assert.Equal("Copper · 168 m · ~1.7 kt",
             UiTexts.Current.OreRow("Copper", 168.2, UiTexts.Current.OreTonnes(1677.5)), "counted");
-        Assert.Equal("Iron · 5 m · ? t",
+        Assert.Equal("Iron · 5 m · too far to count",
             UiTexts.Current.OreRow("Iron", 5, UiTexts.Current.OreUnreadable), "cannot be counted");
     }
 
     public static void OreTonnageHasTwoDigits()
     {
         double[] tonnes = { 3873.4, 780.3, 99.6, 17.2, 3.196, 1.128, 0.35, 0, 125000 };
-        Assert.Equal("~3 900 t|~780 t|~100 t|~17 t|~3.2 t|~1.1 t|~0.35 t|~0 t|~130 000 t",
+        Assert.Equal("~3.9 kt|~780 t|~100 t|~17 t|~3.2 t|~1.1 t|~0.35 t|~0 t|~130 kt",
             string.Join("|", tonnes.Select(UiTexts.Current.OreTonnes)));
         Assert.Equal("… t", UiTexts.Current.OreNotCounted);
     }

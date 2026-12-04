@@ -61,4 +61,23 @@ public static class TurningTests
         Assert.True(leg.AbortSpeed > leg.SpeedCap && leg.MaxSeconds >= 300, "abort and time");
         Assert.Near(0.5, MiningScenario.BackOut(30).SpeedCap, "backing out is as before");
     }
+
+    public static void ALightShipKeepsTheCapAndAHeavyOneGetsMore()
+    {
+        Vector3 thrust = new(1_895_631, 1_895_631, 3_791_262);
+        Vector3 force = new(0, 600 * 3_263_268f / 1000, 0);
+        Assert.True(ThrustMath.TryDrive(thrust, thrust, force, Vector3.Zero, out Vector3 light, 1000), "light");
+        Assert.Near(0.3, light.Y, "light ship, capped");
+        Assert.True(ThrustMath.TryDrive(thrust, thrust, new Vector3(0, 1_900_000, 0), Vector3.Zero, out Vector3 heavy, 3_263_268), "heavy");
+        Assert.True(heavy.Y > 0.5 && heavy.Y <= 0.9f, $"heavy {heavy.Y}");
+        Assert.Near(0.3, FlightLimits.InputCap(0, thrust.Y), "unknown mass");
+    }
+
+    public static void AHeavyShipGetsMoreThanTheCapOnAStraightLeg()
+    {
+        Assert.True(FlightMath.TryInput(0.6, 3_225_401, 1_895_631, 1_895_631, out float heavy), "heavy");
+        Assert.True(heavy > 0.5f && heavy <= 0.9f, $"heavy {heavy}");
+        Assert.True(FlightMath.TryInput(500, 1000, 100_000, 100_000, out float light), "light");
+        Assert.Near(0.3, light, "light ship keeps the cap");
+    }
 }

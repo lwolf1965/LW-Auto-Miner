@@ -24,7 +24,7 @@ internal sealed class BackOffState : IFlightState
     {
         DrillRun run = context.Drill;
         run.Drills.Stop();
-        way = new BackWay(context, Math.Max(0, run.BlockedDepth - MiningScenario.BackOffDistance), centreFirst: true);
+        way = new BackWay(context, Math.Max(0, run.BlockedDepth - MiningScenario.BackOff(run.Escapes.StallsHere)), centreFirst: true);
         return Follow(way.Begin());
     }
 

@@ -15,8 +15,7 @@ public static class DrillStepTests
         Assert.Equal(2.0, MiningScenario.BackOffDistance, "back off");
         Assert.Equal(3.0, MiningScenario.PastStuck, "escape past the stuck spot");
         Assert.Equal(10.0, MiningScenario.CircleDegrees, "nose circle");
-        Assert.Equal(1, MiningScenario.CircleTries, "circle once per spot");
-        Assert.Equal(3, MiningScenario.BackOffTries, "tries at one spot");
+        Assert.Equal(6, MiningScenario.EscapeOrder.Length, "circle and remove take turns, three rounds");
         Assert.Equal(1.0, MiningScenario.SameSpot, "same spot");
         Assert.Equal(3.0, FlightLimits.NoProgressSeconds, "no progress");
     }

@@ -18,6 +18,7 @@ internal sealed class NoseCircleState : IFlightState
     private ProgressWatch progress;
     private GapWatch gap;
     private double startDepth, startCargo, cargoAge;
+    private readonly CargoStall stall = new();
 
     public NoseCircleState(FlightContext context) => this.context = context;
 
@@ -68,8 +69,10 @@ internal sealed class NoseCircleState : IFlightState
         else if (circle.CircleSeconds > MiningScenario.CircleTimeLimit) end = "circle time is up";
         if (end == null && cargoAge >= CargoInterval)
         {
+            double elapsed = cargoAge;
             cargoAge = 0;
-            if (ShipAccess.ReadCargoLoad(context.Miner).Full)
+            CargoLoad load = ShipAccess.ReadCargoLoad(context.Miner);
+            if (load.Full || stall.Full(load, elapsed))
             {
                 context.CargoFull = true;
                 end = "cargo limit reached";

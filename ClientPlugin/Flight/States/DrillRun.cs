@@ -34,7 +34,7 @@ internal sealed class DrillRun
     public WorldTransform Start { get; }
     public DrillSwitch Drills { get; }
     public VoxelBodies Bodies { get; }
-    public EscapePolicy Escapes { get; } = new(MiningScenario.SameSpot, MiningScenario.CircleTries, MiningScenario.BackOffTries);
+    public EscapePolicy Escapes { get; } = new(MiningScenario.SameSpot, MiningScenario.EscapeOrder);
 
     public EscapeMethod Escape { get; set; }
 

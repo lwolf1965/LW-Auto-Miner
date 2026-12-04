@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using ClientPlugin.Probe;
@@ -91,10 +91,20 @@ internal sealed class HomeBook
         if (loaded.Count == 0) return null;
         Pose now = FlightContext.GridPoseOf(miner.Grid);
         Vector3D from = ShipAccess.BoxCentre(miner.Grid);
-        return scan.Mothers.Select(m => m.Grid)
+        GridInfo fitting = scan.Mothers.Select(m => m.Grid)
             .Where(m => ResumeRules.Best(loaded, miner.MinerTag, miner.Name, m.Name, now) is { Fits: true })
             .OrderBy(m => Vector3D.Distance(from, ShipAccess.BoxCentre(m.Grid)))
             .FirstOrDefault();
+        if (fitting != null) return fitting;
+        // No record is near the miner (a world loaded from an older save, or the pilot moved it): its mother ship is
+        // still the one named in its records, when that is only one grid (Lone 4 Dec 21:34, M5 loaded 29 m from the dock).
+        var own = loaded.Where(f => f.MinerTag == miner.MinerTag && f.MinerName == miner.Name).ToList();
+        string[] ids = own.Where(f => f.MotherId != null).Select(f => f.MotherId).Distinct().ToArray();
+        GridInfo byId = scan.Mothers.Select(m => m.Grid).FirstOrDefault(m => ids.Contains(HomeRegistry.IdOf(m.Grid)));
+        if (byId != null) return byId;
+        string[] named = own.Select(f => f.MotherName).Distinct().ToArray();
+        GridInfo[] same = scan.Mothers.Select(m => m.Grid).Where(m => named.Contains(m.Name)).ToArray();
+        return same.Length == 1 ? same[0] : null;
     }
 
     private static GridInfo Nearest(ShipScan scan, Vector3D from) => scan.Mothers.Select(m => m.Grid)

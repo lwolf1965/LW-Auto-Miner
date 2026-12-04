@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -40,7 +40,10 @@ internal static class FlightControl
     private static WeakReference<Session> current;
     private static readonly Fleet fleet = new();
     private static readonly MutualWait mutualWait = new();
-    private static long lastStep, nextRows, nextPilotCheck;
+    private static long lastStep, nextRows, nextPilotCheck, nextWarm;
+    /// <summary>The ore markers were offered to the count without the dialog (after a load), and all are counted.</summary>
+    private static bool oreOffered, oreWarmed;
+    private const double WarmSeconds = 0.1;
     private static readonly PilotWatch pilots = new();
     private static readonly CostMeter scanCost = new(), rowCost = new();
     private static readonly OreCount oreCount = new();
@@ -164,7 +167,10 @@ internal static class FlightControl
         bool rowsDue = viewed && now >= nextRows;
         bool pilotsDue = !paused && !world.IsSaving && now >= nextPilotCheck;
         if (pilotsDue) nextPilotCheck = now + TickTime.Ticks(PilotSeconds);
-        if (Commands.IsEmpty && !fleet.AnyActive && !rowsDue)
+        // After a load the dialog should show tonnages at once: the markers are counted once without it (4 Dec).
+        bool warming = !viewed && !oreWarmed && !paused && !world.IsSaving && now >= nextWarm;
+        if (warming) nextWarm = now + TickTime.Ticks(WarmSeconds);
+        if (Commands.IsEmpty && !fleet.AnyActive && !rowsDue && !warming && AutoHome.Count == 0)
         {
             // No new scan just for this: only the seats of the probe's last one are read.
             if (pilotsDue) WatchPilots(ProbeEngine.ScanOf(session));
@@ -175,6 +181,7 @@ internal static class FlightControl
         ShipScan scan = ShipScan.Build(session);
         if (fleet.AnyActive) scanCost.Add(Stopwatch.GetElapsedTime(scanStart));
         homes.Assign(scan, fleet, loaded);
+        HomeRegistry.Update(scan);
         DockWhenHomeIsBack(session, scan, paused || world.IsSaving);
         RunCommands(session, scan, paused || world.IsSaving);
         if (!paused && !world.IsSaving)
@@ -190,7 +197,21 @@ internal static class FlightControl
         if (pilotsDue) WatchPilots(scan);
         // While the dialog is open the flights update it on every step; else twice a second is enough.
         if (rowsDue || viewed && fleet.Count > 0) RefreshRows(session, scan, now);
-        if (viewed) oreCount.Step(session, scan, now);
+        if (warming) WarmOreCounts(scan, now);
+        if (viewed || warming) oreCount.Step(session, scan, now);
+    }
+
+    /// <summary>Offers every miner's markers once, then waits until all are counted.</summary>
+    private static void WarmOreCounts(ShipScan scan, long now)
+    {
+        if (!oreOffered)
+        {
+            if (!scan.Miners.Any()) return;
+            foreach (GridInfo miner in scan.Miners) oreCount.Listed(miner.Key, Listed(scan, miner), now, null);
+            oreOffered = true;
+            return;
+        }
+        if (oreCount.Idle) oreWarmed = true;
     }
 
     /// <summary>All of them stop where they are: the player has to sort it out.</summary>
@@ -368,6 +389,7 @@ internal static class FlightControl
     private static void DockWhenHomeIsBack(Session session, ShipScan scan, bool cannotStart)
     {
         WaitingForHome.RemoveWhere(g => scan.Miners.All(m => m.Grid != g));
+        GoHomeByItself(session, scan, cannotStart);
         foreach (GridInfo miner in scan.Miners)
         {
             if (homes.Lost.Contains(miner.Grid))
@@ -387,6 +409,59 @@ internal static class FlightControl
             TryingToDock.Remove(miner.Grid);
         }
     }
+
+    /// <summary>Miners that go home by themselves: left outside by a world load, a pilot who left, a flight that failed.</summary>
+    private static readonly HashSet<CubeGridComponent> AutoHome = new();
+
+    private static readonly Dictionary<CubeGridComponent, int> AutoHomeTries = new();
+    private const int AutoHomeMaxTries = 3;
+    private static bool autoHomeChecked;
+
+    /// <summary>
+    /// A miner with problems always goes home while it has its base in the antenna link (Lone 4 Dec 21:41), unless a rock or
+    /// another grid blocks it: those flights stay stopped for the pilot, who leaves the seat and the miner goes home.
+    /// The same as the Dock button.
+    /// </summary>
+    private static void GoHomeByItself(Session session, ShipScan scan, bool cannotStart)
+    {
+        if (!autoHomeChecked && !cannotStart)
+        {
+            autoHomeChecked = true;
+            foreach (GridInfo miner in scan.Miners)
+            {
+                if (miner.Home == null || fleet.ActiveOn(miner.Grid) != null || scan.Links.Any(l => l.Grid == miner) ||
+                    ShipAccess.HasPilot(miner)) continue;
+                AutoHome.Add(miner.Grid);
+                FlightLog.Info($"{miner.MinerTag} HOME after the load the miner is outside: it goes home by itself");
+            }
+        }
+        foreach (CubeGridComponent grid in AutoHome.ToList())
+        {
+            GridInfo miner = scan.Miners.FirstOrDefault(m => m.Grid == grid);
+            if (miner == null || scan.Links.Any(l => l.Grid == miner))
+            {
+                AutoHome.Remove(grid);
+                if (miner != null) AutoHomeTries.Remove(grid);
+                continue;
+            }
+            if (cannotStart || miner.Home == null || fleet.ActiveOn(grid) != null || ShipAccess.HasPilot(miner)) continue;
+            AutoHome.Remove(grid);
+            int tries = AutoHomeTries.GetValueOrDefault(grid) + 1;
+            AutoHomeTries[grid] = tries;
+            if (tries > AutoHomeMaxTries)
+            {
+                FlightLog.Info($"{miner.MinerTag} HOME by itself: {AutoHomeMaxTries} tries did not dock it, it waits for the pilot");
+                continue;
+            }
+            FlightLog.Info($"{miner.MinerTag} HOME going home by itself, try {tries}");
+            TryResume(session, scan, miner);
+        }
+    }
+
+    /// <summary>A flight that ended for a reason the miner can fly home from; not a rock, a grid, a stop or a lost ship.</summary>
+    private static bool GoesHomeAfter(StopReason reason) => reason is StopReason.OffLine or StopReason.Rotated or
+        StopReason.TooFast or StopReason.WrongWay or StopReason.TimeLimit or StopReason.TurnFailed or
+        StopReason.MotherMoved or StopReason.DockingFailed;
 
     private static bool TryResume(Session session, ShipScan scan, GridInfo miner)
     {
@@ -421,6 +496,9 @@ internal static class FlightControl
         {
             FlightLog.Info($"{flight.Tag} COST on the game thread during the flights: ship scan {scanCost.Describe()}; " +
                            $"dialog rows {rowCost.Describe()}");
+            if (GoesHomeAfter(flight.EndReason) && scan.Miners.FirstOrDefault(m => m.Key == flight.Key) is { } failed)
+                AutoHome.Add(failed.Grid);
+            if (flight.FoundNoRock) oreCount.MarkEmpty(flight.Key, flight.Target, Stopwatch.GetTimestamp());
             if (flight.KeepResult) Results[flight.Key] = (flight.Status, flight.Tone, false);
             fleet.Remove(flight);
             nextRows = 0;
@@ -450,6 +528,7 @@ internal static class FlightControl
                 PilotChange change = pilots.Update(miner.Key, ShipAccess.HasPilot(miner), flying);
                 if (change == PilotChange.None) continue;
                 if (change == PilotChange.Entered) Results.Remove(miner.Key);
+                if (change == PilotChange.Left && miner.Home != null && fleet.ActiveOn(miner.Grid) == null) AutoHome.Add(miner.Grid);
                 FlightLog.Info($"PILOT {miner.MinerTag} {change}");
                 StatusLightBlocks.Show(miner.MinerTag, miner,
                     change == PilotChange.Entered ? StatusLights.Pilot : StatusLights.Off);
@@ -471,7 +550,8 @@ internal static class FlightControl
             .Select(h => (Home: h, Metres: Vector3D.Distance(player, ShipAccess.BoxCentre(h.Grid))))
             .OrderBy(h => h.Metres)
             .First();
-        List<GridInfo> listed = all.Where(m => m.Home == home).ToList();
+        // A miner that waits without a home is listed when there is one base only (4 Dec: it was hidden until docked).
+        List<GridInfo> listed = all.Where(m => m.Home == home || m.Home == null && homes.Lost.Contains(m.Grid) && scan.Mothers.Count == 1).ToList();
         string shown = $"'{home.Name}' miners={string.Join(",", listed.Select(m => m.Key))} of {all.Count}, homes={used.Count}";
         if (shown != shownHome)
             FlightLog.Info(FormattableString.Invariant($"ROWS nearest home {shown}, {metres:0} m from the player"));
@@ -484,6 +564,16 @@ internal static class FlightControl
         List<MinerRow> list = new();
         foreach (GridInfo miner in miners)
         {
+            if (miner.Home == null)
+            {
+                CargoLoad lostLoad = ShipAccess.ReadCargoLoad(miner);
+                list.Add(new MinerRow(miner.Key, miner.MinerTag, miner.Name, FlightText.MinerLost, StatusTone.Problem,
+                    MinerRows.Battery(miner), MinerRows.Hydrogen(miner), MinerRows.Cargo(lostLoad), lostLoad.OverMax,
+                    oreCount.Listed(miner.Key, new List<OrePoint>(), now, lostLoad.MaxMass),
+                    CanStart: false, CanDock: false, CanStop: false, Mining: null,
+                    Info: sheets.For(scan, miner, now), Drills: Config.Current.DrillsOf(miner.Name)));
+                continue;
+            }
             FlightPlan plan = Preflight.Check(session, scan, miner, ProbeEngine.Ore, out StartRefusal refusal);
             MinerFlight flight = fleet.ActiveOn(miner.Grid);
             bool flying = flight != null;
@@ -525,12 +615,14 @@ internal static class FlightControl
         fleet.Clear();
         mutualWait.Forget();
         oreCount.Clear();
+        oreOffered = oreWarmed = autoHomeChecked = false;
         sheets.Clear();
         current = null;
         Results.Clear();
         loaded = new List<SavedFlight>();
         notedSaves.Clear();
         homes.Forget();
+        HomeRegistry.Forget();
         shownHome = null;
         pilots.Forget();
         canDockAny = canStopAny = false;

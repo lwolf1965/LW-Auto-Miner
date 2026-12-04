@@ -96,6 +96,9 @@ internal static class MiningScenario
     public const double SearchSliceMilliseconds = 3;
     /// <summary>The log-only count at the first drill start stands still at most this long.</summary>
     public const double FirstCountMilliseconds = 500;
+
+    /// <summary>A new flight starts on another line when that holds this many times the ore cells of the first one.</summary>
+    public const double BetterLineFactor = 2;
     /// <summary>The check of a sideways move takes the ship box this much bigger on every side.</summary>
     public const double PathMargin = 0.3;             // m
     /// <summary>The moves to a new line, sideways and forward, may end this far short.</summary>
@@ -127,6 +130,17 @@ internal static class MiningScenario
 
     // The escapes. Both start by backing off.
     public const double BackOffDistance = 2;
+
+    /// <summary>
+    /// Each further stall at the same spot backs off this much more, so the drills (5 m ahead of the hull middle) come
+    /// back over the narrow place where the hull middle sits against rock, and the circle or remove widens it.
+    /// </summary>
+    public const double BackOffGrow = 4;
+
+    public const double BackOffMax = 14;
+
+    public static double BackOff(int stallsHere) =>
+        Math.Min(BackOffMax, BackOffDistance + BackOffGrow * Math.Max(0, stallsHere - 1));
     /// <summary>An escape is meant to get this far past the stuck spot.</summary>
     public const double PastStuck = 3;
     /// <summary>A stall less than this beyond the first stall of a spot is at the same spot.</summary>
@@ -220,10 +234,12 @@ internal static class MiningScenario
     public const double CircleMaxTurned = 25;        // degrees from the drill start rotation
     public const double StraightenDegrees = 1.5;     // straight enough to drill on
     public const double StraightenSeconds = 6;       // then drill on anyway
-    public const int CircleTries = 1;
-
-    // Last resort: back off and remove.
-    public const int BackOffTries = 3;
+    /// <summary>
+    /// Escapes at one spot, in order, each once: circle, back off and remove, circle, back off and remove, circle, back off
+    /// and remove (EscapeMethod by position, even places the circle). A rock stall that is only the hull against rock
+    /// needs the circle to widen the tunnel again (4 Dec: M5 stalled 4 times at one spot with remove alone).
+    /// </summary>
+    public static readonly int[] EscapeOrder = { 1, 1, 1, 1, 1, 1 };
 
     /// <summary>The time limit grows for a long way: twice the time at full speed plus 60 s, at least 300 s.</summary>
     public static LegProfile Drilling(double length) => InRock(length, DrillSpeedCap);

@@ -77,6 +77,9 @@ internal static class OreLeft
             $"cargoAtStartKg={start.CargoKg:0} cargoAtReturnKg={cargo:0} gainKg={gain:0} kgPerCellGone={perCell} " +
             $"depthFrom={start.Depth:0.0} depthTo={run.Depth:0.0} seconds={(DateTime.UtcNow - start.At).TotalSeconds:0} " +
             $"drills=[{run.Drills.Names}] (cut speed and voxels counted: YIELD RUN END)"));
+        if (OreFactors.Learn(ore, run.Drills.Names, gone, gain))
+            FlightLog.Info($"{context.Tag} OREFACTOR learned {ore} with [{OreFactors.Key(run.Drills.Names)}]: " +
+                           $"{OreFactors.Per(ore, run.Drills.Names)?.ToString("0.0", CultureInfo.InvariantCulture) ?? "not enough cells yet"} kg/cell");
         FlightLog.Info(string.Create(CultureInfo.InvariantCulture,
             $"{context.Tag} ORETRIP items gained (units): {TripItems.GainedItems(start.Items, CargoItems(context))}"));
     }

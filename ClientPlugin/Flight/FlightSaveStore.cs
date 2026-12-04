@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace ClientPlugin.Flight;
 
@@ -10,15 +11,69 @@ namespace ClientPlugin.Flight;
 /// </summary>
 internal static class FlightSaveStore
 {
-    private static string path;
+    private static string path, livePath;
+
+    /// <summary>The newest live records kept per miner: about two minutes.</summary>
+    private const int LiveKept = 40;
+    private static List<SavedFlight> live = new();
 
     public static void Open(string dataDir)
     {
-        if (!string.IsNullOrEmpty(dataDir)) path = Path.Combine(dataDir, "LwAutoMiner-saved-flights.json");
+        if (string.IsNullOrEmpty(dataDir)) return;
+        path = Path.Combine(dataDir, "LwAutoMiner-saved-flights.json");
+        livePath = Path.Combine(dataDir, "LwAutoMiner-live-flights.json");
+        live = ReadLive();
+    }
+
+    /// <summary>
+    /// A record every few seconds while a miner flies (4 Dec: a save made when the game closed had no record, and the
+    /// miner was 43 m from the nearest one). Kept apart from the world-save records; a flight that ends clears its own.
+    /// </summary>
+    public static void AddLive(SavedFlight flight)
+    {
+        if (livePath == null) return;
+        live = SaveFormat.AddLive(live, flight, LiveKept);
+        WriteLive();
+    }
+
+    public static void ClearLive(string minerTag, string motherName)
+    {
+        if (livePath == null || !live.Any(f => f.MinerTag == minerTag && f.MotherName == motherName)) return;
+        live = live.Where(f => f.MinerTag != minerTag || f.MotherName != motherName).ToList();
+        WriteLive();
+    }
+
+    private static void WriteLive()
+    {
+        try
+        {
+            string temporary = livePath + ".tmp";
+            File.WriteAllText(temporary, SaveFormat.Write(live));
+            File.Move(temporary, livePath, overwrite: true);
+        }
+        catch (Exception e)
+        {
+            FlightLog.Warn($"SAVE live records could not be written: {e.Message}");
+        }
+    }
+
+    private static List<SavedFlight> ReadLive()
+    {
+        try
+        {
+            if (File.Exists(livePath) && SaveFormat.TryRead(File.ReadAllText(livePath), out List<SavedFlight> flights, out _))
+                return flights;
+        }
+        catch (Exception e)
+        {
+            FlightLog.Warn($"SAVE live records could not be read: {e.Message}");
+        }
+        return new List<SavedFlight>();
     }
 
     /// <summary>All records; empty when there are none or the file cannot be read.</summary>
-    public static IReadOnlyList<SavedFlight> Read() => TryRead(out List<SavedFlight> flights) ? flights : new List<SavedFlight>();
+    public static IReadOnlyList<SavedFlight> Read() =>
+        (TryRead(out List<SavedFlight> flights) ? flights : new List<SavedFlight>()).Concat(live).ToList();
 
     public static void Add(SavedFlight flight)
     {

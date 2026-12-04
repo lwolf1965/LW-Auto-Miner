@@ -12,6 +12,7 @@ internal static class FlightText
     private static UiTexts Texts => UiTexts.Current;
 
     public static string Ready => Texts.Ready;
+    public static string MinerLost => Texts.MinerLost;
     public static string PilotInControl => Texts.PilotInControl;
     public static string UnloadWaiting => Texts.UnloadWaiting;
     public static string Undocking => Texts.Undocking;
@@ -30,6 +31,7 @@ internal static class FlightText
     public static string FindWayHome => Texts.FindWayHome;
     public static string FindWayHomeNoSignal => Texts.FindWayHomeNoSignal;
     public static string FindWayHomeMotherMoving => Texts.FindWayHomeMotherMoving;
+    public static string FindWayHomeBlocked => Texts.FindWayHomeBlocked;
 
     public static string WaitingFor(string minerName) => Texts.WaitingFor(minerName);
 

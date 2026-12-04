@@ -31,7 +31,7 @@ internal sealed class StuckState : IFlightState
             FlightLog.Info($"{context.Tag} STUCK {spot}: no escape left, going back");
             return StateOutcome.Raise(FlightSignal.GiveUp);
         }
-        run.Escape = (EscapeMethod)pick;
+        run.Escape = (EscapeMethod)(pick % 2); // the circle and the remove take turns
         FlightLog.Info($"{context.Tag} STUCK {spot}: trying {run.Escape}");
         return StateOutcome.Raise(FlightSignal.Escape);
     }

@@ -25,9 +25,11 @@ internal sealed class EnglishTexts : UiTexts
     public override string NoMiners => "No tagged miners found";
     public override string OreRow(string ore, double distance, string amount) =>
         $"{ore} · {distance:0} m · {amount}";
-    public override string OreTonnes(double tonnes) => $"~{TwoDigits(tonnes)} t";
+    /// <summary>Thousands of tonnes as kt and millions as Mt, so a big deposit stays short.</summary>
+    public override string OreTonnes(double tonnes) => tonnes >= 1_000_000 ? $"~{TwoDigits(tonnes / 1_000_000)} Mt"
+        : tonnes >= 1000 ? $"~{TwoDigits(tonnes / 1000)} kt" : $"~{TwoDigits(tonnes)} t";
     public override string OreNotCounted => "… t";
-    public override string OreUnreadable => "? t";
+    public override string OreUnreadable => "too far to count";
     /// <summary>Two significant digits, with a space between thousands.</summary>
     private static string TwoDigits(double value)
     {
@@ -103,6 +105,7 @@ internal sealed class EnglishTexts : UiTexts
         FormattableString.Invariant($"{width:0.0} × {height:0.0} m");
 
     public override string Ready => "Ready";
+    public override string MinerLost => "Lost: no saved flight, fly it to the dock";
     public override string PilotInControl => "Pilot in control";
     public override string UnloadWaiting => "Unload waiting";
     public override string Undocking => "Undocking";
@@ -121,6 +124,7 @@ internal sealed class EnglishTexts : UiTexts
     public override string FindWayHome => "Find way home";
     public override string FindWayHomeNoSignal => "Find way home: no signal";
     public override string FindWayHomeMotherMoving => "Find way home: mother moving";
+    public override string FindWayHomeBlocked => "Find way home: way blocked, waiting";
     public override string Moving(double along, double length) => $"Moving {along:0} / {length:0} m";
     public override string Returning(double along, double length) => $"Returning {along:0} / {length:0} m";
     public override string WaitingFor(string minerName) => "Waiting for " + minerName;

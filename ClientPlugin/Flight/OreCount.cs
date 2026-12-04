@@ -17,6 +17,22 @@ namespace ClientPlugin.Flight;
 internal sealed class OreCount
 {
     private const double PauseSeconds = 0.5;
+    /// <summary>A big box is read in slabs of about this many cells, one slab per pause, so the game does not stall.</summary>
+    private const long SliceCells = 50_000;
+    private const double SlicePauseSeconds = 0.05;
+
+    private sealed class Job
+    {
+        public string Tag;
+        public OreTarget Target;
+        public List<(Vector3D Centre, Vector3D Half)> Slabs;
+        public int Next, Cast, RayBodies, WithData, TooBig;
+        public long Cells;
+        public double Distance, RayMs, ReadMs;
+        public readonly SortedDictionary<string, int> Ores = new(StringComparer.Ordinal);
+    }
+
+    private Job job;
 
     private readonly OreCountQueue queue = new();
     /// <summary>Every asteroid body found for any marker of this world.</summary>
@@ -33,6 +49,9 @@ internal sealed class OreCount
 
     public OrePoint WithAmount(string key, OrePoint point, long now) =>
         point with { Amount = queue.Offer(key, point.Target, TickTime.Seconds(now)) };
+
+    /// <summary>A flight found no rock at the marker: it is not offered again until the world is loaded again.</summary>
+    public void MarkEmpty(string key, OreTarget target, long now) => queue.MarkEmpty(key, target, TickTime.Seconds(now));
 
     /// <summary>The amount the dialog counts already found for a marker, up to a minute old.</summary>
     public OreAmount Known(OreTarget target) => queue.Known(target);
@@ -51,24 +70,117 @@ internal sealed class OreCount
         }
     }
 
-    /// <summary>Counts the next waiting marker, if the pause is over. Server update thread only.</summary>
+    /// <summary>Nothing is being counted and nothing waits.</summary>
+    public bool Idle => job == null && queue.Waiting == 0;
+
+    /// <summary>
+    /// Counts the next waiting marker, a slab of it per call, if the pause is over. A big box takes many calls and shows
+    /// "… t" meanwhile. Server update thread only.
+    /// </summary>
     public void Step(Session session, ShipScan scan, long now)
     {
-        if (now < next || !queue.TryTake(out string tag, out OreTarget target)) return;
-        next = now + TickTime.Ticks(PauseSeconds);
-        GridInfo miner = scan.Miners.FirstOrDefault(m => m.Key == tag);
-        if (miner == null)
+        if (now < next) return;
+        if (job == null)
         {
-            queue.Forget(target);
+            if (!queue.TryTake(out string tag, out OreTarget target)) return;
+            GridInfo miner = scan.Miners.FirstOrDefault(m => m.Key == tag);
+            if (miner == null)
+            {
+                queue.Forget(target);
+                return;
+            }
+            try
+            {
+                job = Begin(session, miner, tag, target);
+            }
+            catch (Exception e)
+            {
+                FlightLog.Warn($"{miner.MinerTag} ORECOUNT {target.Ore} failed: {e}");
+                queue.Done(target, new OreAmount(OreAmountState.Unread), TickTime.Seconds(now));
+                next = now + TickTime.Ticks(PauseSeconds);
+                return;
+            }
+        }
+        Job current = job;
+        try
+        {
+            ReadSlab(current);
+        }
+        catch (Exception e)
+        {
+            FlightLog.Warn($"{current.Tag} ORECOUNT {current.Target.Ore} failed: {e}");
+            current.TooBig++;
+            current.Next = current.Slabs.Count;
+        }
+        if (current.Next < current.Slabs.Count)
+        {
+            next = now + TickTime.Ticks(SlicePauseSeconds);
             return;
         }
-        queue.Done(target, CountNow(session, miner, target), TickTime.Seconds(now));
+        job = null;
+        next = now + TickTime.Ticks(PauseSeconds);
+        queue.Done(current.Target, Finish(current), TickTime.Seconds(now));
+    }
+
+    private Job Begin(Session session, GridInfo miner, string tag, OreTarget target)
+    {
+        Vector3D from = ShipAccess.BoxCentre(miner.Grid);
+        Vector3D half = target.BoxSize * 0.5;
+        Stopwatch watch = Stopwatch.StartNew();
+        VoxelBodies rays = new(session, miner.Grid);
+        Job made = new()
+        {
+            Tag = miner.MinerTag, Target = target, Distance = (target.Position - from).Length(),
+            Cast = CastAt(rays, from, target.Position, half), RayBodies = rays.Found.Count,
+        };
+        bodies.UnionWith(rays.Found);
+        made.RayMs = watch.Elapsed.TotalMilliseconds;
+        bodies.RemoveWhere(b => !VoxelAccess.IsOpen(b));
+        double volume = target.BoxSize.X * target.BoxSize.Y * target.BoxSize.Z;
+        made.Slabs = OreSlabs.Slabs(target.Position, half, (int)Math.Max(1, Math.Ceiling(volume / SliceCells)));
+        return made;
+    }
+
+    private void ReadSlab(Job current)
+    {
+        Stopwatch watch = Stopwatch.StartNew();
+        (Vector3D centre, Vector3D half) = current.Slabs[current.Next++];
+        int withData = 0;
+        foreach (VoxelStorageComponentBase body in bodies)
+        {
+            long read = OreBox.Visit(body, centre, half, OreBox.MaxCells,
+                (name, _) => current.Ores[name] = current.Ores.GetValueOrDefault(name) + 1, out bool hasData);
+            if (read < 0) current.TooBig++;
+            if (!hasData) continue;
+            withData++;
+            current.Cells += read;
+        }
+        current.WithData = Math.Max(current.WithData, withData);
+        current.ReadMs += watch.Elapsed.TotalMilliseconds;
+    }
+
+    private OreAmount Finish(Job done)
+    {
+        OreTarget target = done.Target;
+        int ore = done.Ores.GetValueOrDefault(target.Ore);
+        OreAmount amount = OreAmount.Of(target, ore, done.TooBig, done.WithData > 0);
+        string others = string.Join(", ", done.Ores.Where(o => o.Key != target.Ore).Select(o => $"{o.Key}:{o.Value}"));
+        FlightLog.Info($"{done.Tag} ORECOUNT {target.Ore} at=({target.Position.X:0.0}, {target.Position.Y:0.0}, {target.Position.Z:0.0}) " +
+                       $"distance={done.Distance:0.0} mother={target.FromMother} " +
+                       $"box=({target.BoxSize.X:0.0}, {target.BoxSize.Y:0.0}, {target.BoxSize.Z:0.0}) " +
+                       $"rays={done.Cast} rayBodies={done.RayBodies} knownBodies={bodies.Count} bodiesWithData={done.WithData} " +
+                       $"slices={done.Slabs.Count} tooBig={done.TooBig} oreCells={ore} otherOre=[{others}] " +
+                       $"cellsRead={done.Cells} (rays {done.RayMs:0.0} ms, read {done.ReadMs:0.0} ms) " +
+                       $"result={amount.State} tonnes={amount.Tonnes(target.Ore):0.0} " +
+                       $"hidden={amount.Hidden(Config.Current.MinLineCells)} waiting={queue.Waiting}");
+        return amount;
     }
 
     public void Clear()
     {
         queue.Clear();
         bodies.Clear();
+        job = null;
         next = 0;
     }
 
@@ -99,7 +211,7 @@ internal sealed class OreCount
             cells += read;
         }
 
-        OreAmount amount = OreAmount.Of(target, ores.GetValueOrDefault(target.Ore), tooBig);
+        OreAmount amount = OreAmount.Of(target, ores.GetValueOrDefault(target.Ore), tooBig, withData > 0);
         string others = string.Join(", ", ores.Where(o => o.Key != target.Ore).Select(o => $"{o.Key}:{o.Value}"));
         FlightLog.Info($"{miner.MinerTag} ORECOUNT {target.Ore} at=({centre.X:0.0}, {centre.Y:0.0}, {centre.Z:0.0}) " +
                        $"distance={(centre - from).Length():0.0} mother={target.FromMother} " +

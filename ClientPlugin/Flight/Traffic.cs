@@ -43,6 +43,21 @@ internal static class TrafficRules
     /// <summary>How finely a line is stepped along to find its distance to a box, in metres.</summary>
     private const double BoxStep = 0.5;
 
+    /// <summary>
+    /// How far around a miner at work its room reaches, in metres (4 Dec: M5 in a 199 m ice asteroid held the whole box
+    /// and M1, 700 m away, had to wait for it).
+    /// </summary>
+    public const double WorkReach = 40;
+
+    /// <summary>The part of a deposit box within <paramref name="reach"/> of a point; null when it is not near.</summary>
+    public static WorldBox? Near(in WorldBox box, Vector3D point, double reach)
+    {
+        Vector3D low = Vector3D.Max(box.Centre - box.Size * 0.5, point - new Vector3D(reach)),
+            high = Vector3D.Min(box.Centre + box.Size * 0.5, point + new Vector3D(reach));
+        if (high.X < low.X || high.Y < low.Y || high.Z < low.Z) return null;
+        return new WorldBox((low + high) * 0.5, high - low);
+    }
+
     /// <summary>The miners whose room the wanted one would cross, the nearest first.</summary>
     public static List<Blocker> Blockers(Claim wanted, IEnumerable<Claim> others) => others
         .Select(o => new Blocker(o.Tag, o.Name, Distance(wanted, o), wanted.Radius + o.Radius + Margin) { Key = o.Key })

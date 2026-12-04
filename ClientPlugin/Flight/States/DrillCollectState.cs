@@ -23,6 +23,7 @@ internal sealed class DrillCollectState : IFlightState
     private Part part = Part.Circle;
     private FlightSignal? next; // null: the flight goes on to the end of drilling
     private double startDepth, startCargo, noOreSeconds, oreAge, cargoAge;
+    private readonly CargoStall stall = new();
     private bool reaching, ballLogFailed;
     private readonly CostMeter ballCost = new();
     private Clear clear;
@@ -116,6 +117,7 @@ internal sealed class DrillCollectState : IFlightState
     /// <summary>Logs the cargo; true when it is full.</summary>
     private bool CheckCargo(double depth)
     {
+        double elapsed = cargoAge;
         cargoAge = 0;
         CargoLoad load = ShipAccess.ReadCargoLoad(context.Miner);
         if (!reaching) LookClear(); // for the log only
@@ -123,8 +125,9 @@ internal sealed class DrillCollectState : IFlightState
         FlightLog.Info($"{context.Tag} CARGO depth={depth:0.000} noProgress={progress.Seconds:0.0} s noOre={noOreSeconds:0.0} s " +
                        $"part={(reaching ? "reach" : "circle")} {clear.Describe()} {lineOre.Describe()} " +
                        $"drills={Run.Drills.Describe()}: {load.CargoMass:0} kg, max {load.MaxMass?.ToString("0") ?? "unknown"} kg");
-        if (load.Full) context.CargoFull = true;
-        return load.Full;
+        bool full = load.Full || stall.Full(load, elapsed);
+        if (full) context.CargoFull = true;
+        return full;
     }
 
     /// <summary>Log only, see <see cref="CollectBallLog"/>. The first set also goes to the game log.</summary>

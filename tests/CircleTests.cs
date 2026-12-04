@@ -119,13 +119,20 @@ public static class CircleTests
         Assert.Near(0.30, CircleMath.ForwardSpeed(12.5, 0.15, 2, 12, 1), "after a full turn");
     }
 
-    public static void CircleThenRemoveThenBack()
+    public static void EachStallAtOneSpotBacksOffFurther()
     {
-        EscapePolicy policy = new(MiningScenario.SameSpot, MiningScenario.CircleTries, MiningScenario.BackOffTries);
-        Assert.Equal(0, policy.Next(18.3), "nose circle first");
-        Assert.Equal(1, policy.Next(18.4));
-        Assert.Equal(1, policy.Next(18.0));
-        Assert.Equal(1, policy.Next(18.9));
+        Assert.Equal(2.0, MiningScenario.BackOff(1), "first stall");
+        Assert.Equal(6.0, MiningScenario.BackOff(2), "second");
+        Assert.Equal(10.0, MiningScenario.BackOff(3), "third");
+        Assert.Equal(14.0, MiningScenario.BackOff(4), "fourth");
+        Assert.Equal(14.0, MiningScenario.BackOff(9), "capped");
+    }
+
+    public static void CircleAndRemoveTakeTurnsThenBack()
+    {
+        EscapePolicy policy = new(MiningScenario.SameSpot, MiningScenario.EscapeOrder);
+        int[] turns = { 0, 1, 2, 3, 4, 5 };
+        foreach (int expected in turns) Assert.Equal(expected, policy.Next(18.3 + expected * 0.1), $"stall {expected + 1} at one spot");
         Assert.Equal(EscapePolicy.GoBack, policy.Next(18.5));
         Assert.Equal(0, policy.Next(23.2), "new spot: circle first again");
     }

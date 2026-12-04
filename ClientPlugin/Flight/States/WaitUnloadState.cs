@@ -98,7 +98,8 @@ internal sealed class WaitUnloadState : IFlightState
             .MarkUsed(OreTargets.List(context.Scan, context.Miner, ProbeEngine.Ore), context.Traffic.TargetsExcept(context.Key))
             .Where(p => p.UsedBy == null);
         OrePoint point = OrePoints.NextTrip(free, last.Ore, last.Position, context.Ores.Known,
-            target => context.Ores.CountNow(context.Session, context.Miner, target), context.Settings.MinCells);
+            target => context.Ores.CountNow(context.Session, context.Miner, target), context.Settings.MinCells,
+            context.Drill?.Drills.Names);
         if (point == null)
             return NoOre($"no free marker for ore '{last.Ore}' with {context.Settings.MinCells} ore cells or more");
         FlightLog.Info($"{context.Tag} WAIT next marker is {(point.Target.Position - last.Position).Length():0.0} m " +

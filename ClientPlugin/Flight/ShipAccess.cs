@@ -99,7 +99,7 @@ internal static class ShipAccess
         movement = Vector3.Zero;
         if (!TrySteering(grid, out Steering steering) ||
             !ThrustMath.TryDrive(steering.Thrust.Positive, steering.Thrust.Negative,
-                acceleration * (float)steering.Mass, moving, out Vector3 even))
+                acceleration * (float)steering.Mass, moving, out Vector3 even, steering.Mass))
             return false;
         movement = GravitySteering.GameInput(even, steering.Raw, steering.Hold);
         return true;

@@ -1,4 +1,4 @@
-using Keen.VRage.Library.Mathematics;
+﻿using Keen.VRage.Library.Mathematics;
 
 namespace ClientPlugin.Flight;
 
@@ -31,6 +31,12 @@ internal sealed class FlyHomeState : IFlightState
 
     public StateOutcome Enter()
     {
+        if (context.WayRoute is { Length: > 0 } route)
+        {
+            context.WayRoute = null;
+            detour = new DetourFlight(context, route, context.HomePoint());
+            return StateOutcome.Running;
+        }
         if (!context.Plan.Level)
         {
             detour = MotherDetour.Plan(context, context.HomePoint(), "home");

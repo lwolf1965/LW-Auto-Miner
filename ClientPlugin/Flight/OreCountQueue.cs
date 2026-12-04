@@ -18,6 +18,9 @@ internal sealed class OreCountQueue
 
     public const double RecountSeconds = 60;
 
+    /// <summary>A marker whose data was not there (far or not loaded yet) is tried again sooner.</summary>
+    public const double RetrySeconds = 10;
+
     private sealed class Entry
     {
         public string Tag;
@@ -25,10 +28,12 @@ internal sealed class OreCountQueue
         public OreAmount Amount;
         public double CountedAt;
         public bool Queued;
+        /// <summary>A flight found nothing at the marker: it stays empty until the world is loaded again.</summary>
+        public bool Pinned;
     }
 
     private readonly List<Entry> entries = new();
-    private readonly Queue<Entry> fresh = new(), old = new();
+    private readonly List<Entry> fresh = new(), old = new();
 
     public int Waiting => fresh.Count + old.Count;
 
@@ -41,15 +46,16 @@ internal sealed class OreCountQueue
         {
             entry = new Entry { Tag = tag, Target = target, Queued = true };
             entries.Add(entry);
-            fresh.Enqueue(entry);
+            fresh.Add(entry);
         }
         else
         {
             entry.Tag = tag;
-            if (!entry.Queued && now - entry.CountedAt >= RecountSeconds)
+            if (!entry.Queued && !entry.Pinned &&
+                now - entry.CountedAt >= (entry.Amount.State == OreAmountState.Unread ? RetrySeconds : RecountSeconds))
             {
                 entry.Queued = true;
-                old.Enqueue(entry);
+                old.Add(entry);
             }
         }
         return entry.Amount;
@@ -61,15 +67,48 @@ internal sealed class OreCountQueue
     /// <summary>The next marker to count. It must be answered with <see cref="Done"/> or <see cref="Forget"/>.</summary>
     public bool TryTake(out string tag, out OreTarget target)
     {
-        bool taken = fresh.TryDequeue(out Entry next) || old.TryDequeue(out next);
+        bool taken = TakeSmallest(fresh, out Entry next) || TakeSmallest(old, out next);
         tag = next?.Tag;
         target = next?.Target ?? default;
         return taken;
     }
 
+    /// <summary>The smallest box first: its count is quick, so the dialog fills fast and a huge one comes last.</summary>
+    private static bool TakeSmallest(List<Entry> list, out Entry smallest)
+    {
+        smallest = null;
+        double least = double.MaxValue;
+        foreach (Entry entry in list)
+        {
+            double volume = (double)entry.Target.BoxSize.X * entry.Target.BoxSize.Y * entry.Target.BoxSize.Z;
+            if (volume >= least) continue;
+            least = volume;
+            smallest = entry;
+        }
+        return smallest != null && list.Remove(smallest);
+    }
+
+    /// <summary>
+    /// A flight found no rock at the marker (empty space or no rock on the way): it is listed as empty and not counted
+    /// again, so no other trip goes there.
+    /// </summary>
+    public void MarkEmpty(string tag, in OreTarget target, double now)
+    {
+        Entry entry = Find(target);
+        if (entry == null)
+        {
+            entry = new Entry { Tag = tag, Target = target };
+            entries.Add(entry);
+        }
+        entry.Amount = new OreAmount(OreAmountState.Empty);
+        entry.CountedAt = now;
+        entry.Queued = false;
+        entry.Pinned = true;
+    }
+
     public void Done(in OreTarget target, OreAmount amount, double now)
     {
-        if (Find(target) is not { } entry) return;
+        if (Find(target) is not { } entry || entry.Pinned) return;
         entry.Amount = amount;
         entry.CountedAt = now;
         entry.Queued = false;

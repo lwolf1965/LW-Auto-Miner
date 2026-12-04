@@ -12,14 +12,17 @@ internal sealed class FindWayHomeState : IFlightState
 {
     private readonly FlightContext context;
     private const double TrafficInterval = 0.5;
+    private const double BlockedLogSeconds = 30;
 
     private readonly WayHomeWatch watch = new();
     private double trafficAge = TrafficInterval;
     private WayHomeWait? shown;
+    private bool blocked;
+    private double blockedSeconds, blockedLogAge;
 
     public FindWayHomeState(FlightContext context) => this.context = context;
 
-    public string Status => shown switch
+    public string Status => blocked ? FlightText.FindWayHomeBlocked : shown switch
     {
         WayHomeWait.NoSignal => FlightText.FindWayHomeNoSignal,
         WayHomeWait.MotherMoving => FlightText.FindWayHomeMotherMoving,
@@ -54,11 +57,35 @@ internal sealed class FindWayHomeState : IFlightState
         }
         // The other miners first: the rays would take a flying one for an obstacle.
         trafficAge += dt;
+        if (blocked) { blockedSeconds += dt; blockedLogAge += dt; }
         if (trafficAge < TrafficInterval) return StateOutcome.Running;
         trafficAge = 0;
         if (!context.WayIsClear(context.Routes.Home())) return StateOutcome.Running;
         context.StopWaiting();
         return CheckWay();
+    }
+
+    /// <summary>The straight way is blocked: through the saved corners of the way out, from the first one that is free.</summary>
+    private bool TryWayBack(Obstacle hit)
+    {
+        Vector3D[] back = context.WayBack();
+        int first = WayBack.FirstClear(back, IsClear);
+        if (first < 0) return false;
+        context.WayRoute = WayBack.Route(back, first);
+        FlightLog.Info($"{context.Tag} WAYHOME blocked by '{hit.Name}' at {hit.Distance:0.0} m: back through " +
+                       $"{context.WayRoute.Length} saved waypoint(s), from the {first + 1}. newest");
+        return true;
+    }
+
+    private bool IsClear(Vector3D to)
+    {
+        Vector3 way = WorldMath.Offset(ShipAccess.BoxCentre(context.Grid), to);
+        float length = way.Length();
+        if (length < MiningScenario.HomeSkipDistance) return true;
+        Vector3 direction = way / length;
+        Vector3 local = Vector3.Transform(direction, Quaternion.Inverse(ShipAccess.GridTransform(context.Grid).Orientation));
+        Vector3 face = ShipAxes.NearestAxis(local).Axis;
+        return new ObstacleCheck(context.Session, context.Grid, new[] { context.Grid }).Find(face, direction, length).InTheWay == null;
     }
 
     private StateOutcome CheckWay()
@@ -77,11 +104,23 @@ internal sealed class FindWayHomeState : IFlightState
         Vector3 local = Vector3.Transform(direction, Quaternion.Inverse(ShipAccess.GridTransform(context.Grid).Orientation));
         Vector3 face = ShipAxes.NearestAxis(local).Axis;
         Sighting seen = new ObstacleCheck(context.Session, context.Grid, new[] { context.Grid }).Find(face, direction, length);
+        if (seen.InTheWay is { } blockedBy && TryWayBack(blockedBy))
+            return StateOutcome.Completed;
         if (seen.InTheWay is { } hit)
         {
-            FlightLog.Info($"{context.Tag} WAYHOME blocked: '{hit.Name}' at {hit.Distance:0.0} of {length:0.0} m, parts: {hit.Parts}");
-            return StateOutcome.Fail(StopReason.Obstacle, FlightText.Obstacle(hit.Name));
+            // The flight does not end and the home stays: the miner waits and looks again until the way is free, for
+            // instance when a pilot has flown it clear of the rock (Lone 4 Dec, M1 lost its home this way).
+            if (!blocked || blockedLogAge >= BlockedLogSeconds)
+            {
+                FlightLog.Info($"{context.Tag} WAYHOME blocked: '{hit.Name}' at {hit.Distance:0.0} of {length:0.0} m, " +
+                               $"waiting for a free way ({blockedSeconds:0} s), parts: {hit.Parts}");
+                blockedLogAge = 0;
+            }
+            blocked = true;
+            return StateOutcome.Running;
         }
+        if (blocked) FlightLog.Info($"{context.Tag} WAYHOME the way is free again after {blockedSeconds:0} s");
+        blocked = false;
         FlightLog.Info($"{context.Tag} WAYHOME clear: {length:0.0} m, {context.DescribeHomeMove()}");
         return StateOutcome.Completed;
     }

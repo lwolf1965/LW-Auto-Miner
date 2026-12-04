@@ -77,6 +77,17 @@ internal sealed class LineArray
         return Math.Sqrt(right * right + up * up);
     }
 
+    /// <summary>
+    /// At the first count: another place holds clearly more ore than the first line (an earlier trip has mined it), and
+    /// at least the minimum. Places that were not counted in time do not count.
+    /// </summary>
+    public bool FirstIsPoor(int minimum, double factor)
+    {
+        int own = places[LinePlace.First].FirstCount ?? 0;
+        int best = places.Values.Where(s => s.Status == PlaceStatus.Waiting).Select(s => s.FirstCount ?? 0).DefaultIfEmpty(0).Max();
+        return best >= minimum && best > own * factor;
+    }
+
     /// <summary>A count that is only remembered; it decides nothing.</summary>
     public void Remember(LinePlace place, int cells) => places[place].FirstCount ??= cells;
 

@@ -67,6 +67,23 @@ public static class NewLineTests
 
     private static readonly LinePlace Right = new(1, 0), Left = new(-1, 0), Down = new(0, -1), Corner = new(1, -1);
 
+    public static void AMinedFirstLineIsLeftForABetterPlace()
+    {
+        LineArray array = Places();
+        array.Remember(LinePlace.First, 213);
+        array.Remember(Right, 160);
+        array.Remember(Left, 482);
+        Assert.True(array.FirstIsPoor(20, 2), "482 against 213");
+        array = Places();
+        array.Remember(LinePlace.First, 300);
+        array.Remember(Left, 482);
+        Assert.False(array.FirstIsPoor(20, 2), "not twice as many");
+        array = Places();
+        array.Remember(LinePlace.First, 0);
+        array.Remember(Left, 10);
+        Assert.False(array.FirstIsPoor(20, 2), "below the minimum");
+    }
+
     private static LineArray Places() => new(6.9, 4.68, new[] { Right, Left, Down, Corner, new LinePlace(2, 0) });
 
     public static void APlaceIsNamedByItsStepsFromTheFirstLine()

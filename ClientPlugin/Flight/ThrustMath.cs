@@ -51,7 +51,7 @@ internal static class ThrustMath
     /// less is braked by the dampeners, which a turning ship cannot use. An axis without force takes its sign from
     /// <paramref name="moving"/>. False when a needed direction has no thrust.
     /// </summary>
-    public static bool TryDrive(Vector3 positive, Vector3 negative, Vector3 force, Vector3 moving, out Vector3 input)
+    public static bool TryDrive(Vector3 positive, Vector3 negative, Vector3 force, Vector3 moving, out Vector3 input, double mass = 0)
     {
         bool possible = true;
         input = new Vector3(InputOf(0), InputOf(1), InputOf(2));
@@ -68,7 +68,7 @@ internal static class ThrustMath
                 possible = false;
                 return 0;
             }
-            double share = Math.Min(FlightLimits.MaxInput, Math.Abs(wanted) / thrust);
+            double share = Math.Min(FlightLimits.InputCap(mass, thrust), Math.Abs(wanted) / thrust);
             return (float)Math.CopySign(Math.Max(share, FlightLimits.MinInput), sign);
         }
     }

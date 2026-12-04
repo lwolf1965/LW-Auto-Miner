@@ -48,6 +48,8 @@ internal enum FlightSignal
     NextTrip,
     /// <summary>The mother ship moves on the way home: wait for her again.</summary>
     MotherMoved,
+    /// <summary>On the way home the miner is connected to the mother ship: a pilot docked it (4 Dec).</summary>
+    DockedByHand,
     /// <summary>Approach of a later trip: the save point is reached.</summary>
     AtSavePoint,
     /// <summary>At the save point, the line is used up: pick another one.</summary>
@@ -119,6 +121,8 @@ internal static class Transitions
         // Completed: the end of the box, or cargo full.
         (FlightState.DrillRemove or FlightState.DrillCollect, FlightSignal.Completed) => FlightState.ReturnToStart,
         (FlightState.DrillRemove or FlightState.DrillCollect, FlightSignal.Blocked) => FlightState.Stuck,
+        // The first line of a new flight is mostly mined already: a better place first.
+        (FlightState.DrillRemove, FlightSignal.LineUsedUp) => FlightState.NewLine,
         (FlightState.Stuck, FlightSignal.Escape) => FlightState.BackOff,
         (FlightState.Stuck, FlightSignal.GiveUp) => FlightState.ReturnToStart,
         (FlightState.BackOff, FlightSignal.Circle) => FlightState.NoseCircle,
@@ -136,10 +140,17 @@ internal static class Transitions
         // Her dock is somewhere else now: the way home starts again.
         (FlightState.FlyHome or FlightState.HomeAlign or FlightState.LineUp or FlightState.Dock,
             FlightSignal.MotherMoved) => FlightState.FindWayHome,
+        // A pilot docked it while it waited or flew home: the flight ends in the dock as after its own docking.
+        (FlightState.FindWayHome or FlightState.FlyHome or FlightState.HomeAlign or FlightState.LineUp,
+            FlightSignal.DockedByHand) => FlightState.Dock,
         (FlightState.WaitUnload, FlightSignal.NextTrip) => FlightState.Undock,
         (FlightState.WaitUnload, FlightSignal.Completed) => FlightState.Done,
         _ => throw new InvalidOperationException($"no transition from {state} on {signal}")
     };
+
+    /// <summary>The way back to the dock, before the docking itself.</summary>
+    public static bool IsWayHome(FlightState state) =>
+        state is FlightState.FindWayHome or FlightState.FlyHome or FlightState.HomeAlign or FlightState.LineUp;
 
     public static bool IsAtRock(FlightState state) =>
         state is FlightState.TunnelEntry or FlightState.DrillRemove or FlightState.DrillCollect or

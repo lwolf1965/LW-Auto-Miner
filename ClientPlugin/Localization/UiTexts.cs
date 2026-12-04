@@ -111,6 +111,8 @@ internal abstract class UiTexts
 
     // What a miner is doing.
     public abstract string Ready { get; }
+    /// <summary>A miner outside its base with no saved flight that fits: it waits where it is.</summary>
+    public abstract string MinerLost { get; }
     public abstract string PilotInControl { get; }
     public abstract string UnloadWaiting { get; }
     public abstract string Undocking { get; }
@@ -124,6 +126,7 @@ internal abstract class UiTexts
     public abstract string FindWayHome { get; }
     public abstract string FindWayHomeNoSignal { get; }
     public abstract string FindWayHomeMotherMoving { get; }
+    public abstract string FindWayHomeBlocked { get; }
     public abstract string Moving(double along, double length);
     public abstract string Returning(double along, double length);
     /// <summary>The miner stands until another one is out of its way.</summary>

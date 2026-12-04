@@ -16,6 +16,22 @@ public static class TrafficTests
 
     private static Claim Stands(string tag, Vector3D at) => new(tag, "Miner " + tag, 8, new[] { at });
 
+    public static void AMinerAtWorkHoldsOnlyTheRockAroundIt()
+    {
+        // 4 Dec: M5 digging in a 199 m ice box made M1 wait with its way home 700 m from the tunnel.
+        WorldBox ice = new(P(0), P(199, 152, 168));
+        WorldBox? near = TrafficRules.Near(ice, P(0, 0, 0), TrafficRules.WorkReach);
+        Assert.Near(80, near.Value.Size.X, "40 m each way");
+        Assert.Near(80, near.Value.Size.Z);
+        Claim busy = new("[M5]", "Miner M5", 8, new[] { P(0) }, near);
+        Claim home = Line("[M1]", P(-300, 90), P(300, 90));
+        Assert.Equal(0, TrafficRules.Blockers(home, new[] { busy }).Count, "a way 90 m beside the tunnel");
+        Assert.Equal(1, TrafficRules.Blockers(Line("[M1]", P(-300, 30), P(300, 30)), new[] { busy }).Count, "through the work area");
+        Assert.True(TrafficRules.Near(ice, P(500, 0, 0), 40) == null, "far from the box");
+        // At the edge of the box only the part inside it is held.
+        Assert.Near(44, TrafficRules.Near(ice, P(0, 0, 80), 40).Value.Size.Z, "cut by the box");
+    }
+
     public static void SegmentsThatCrossOrPassEachOther()
     {
         Assert.Near(0, TrafficRules.SegmentDistance(P(-10), P(10), P(0, -10), P(0, 10)), "crossing");

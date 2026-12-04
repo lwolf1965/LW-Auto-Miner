@@ -18,6 +18,83 @@ public static class OreCountTests
     private static string Take(OreCountQueue queue) =>
         queue.TryTake(out string tag, out OreTarget target) ? $"{tag} {target.Ore}" : "nothing";
 
+    public static void TheSmallestBoxIsCountedFirst()
+    {
+        OreCountQueue queue = new();
+        queue.Offer("M1", Marker("Ice", 0, 150), 0);
+        queue.Offer("M1", Marker("Nickel", 100, 20), 0);
+        queue.Offer("M1", Marker("Chromium", 200, 6), 0);
+        Assert.Equal("M1 Chromium", Take(queue), "smallest");
+        Assert.Equal("M1 Nickel", Take(queue), "then");
+        Assert.Equal("M1 Ice", Take(queue), "the huge one last");
+    }
+
+    public static void PlatinumHasItsMeasuredFactor()
+    {
+        Assert.Near(7.29, Counted(100).Tonnes("PlatinumOre"), "M1 4 Dec, 2 x 3.5 m drills: 72.9 kg per cell");
+    }
+
+    public static void LearnedFactorBelongsToTheDrillSetNotTheMiner()
+    {
+        OreFactors.Reset();
+        string big = "Drill 5.25 m x4, Drill 3.5 m x1", same = "Drill 3.5 m x1, Drill 5.25 m x4", small = "Drill 3.5 m x2";
+        Assert.True(!OreFactors.Learn("PlatinumOre", big, 50, 1000), "too few cells");
+        Assert.True(OreFactors.Learn("PlatinumOre", big, 3555, 128_064), "learned");
+        Assert.Near(36.0, Math.Round(OreFactors.Per("PlatinumOre", same) ?? 0, 0), "block order does not matter");
+        Assert.Near(3.6, Math.Round(Counted(100).Tonnes("PlatinumOre", big), 1), "learned figure used");
+        Assert.Near(7.29, Counted(100).Tonnes("PlatinumOre", small), "other set: vanilla");
+        Assert.Near(7.29, Counted(100).Tonnes("PlatinumOre"), "no set: vanilla");
+        OreFactors.Reset();
+    }
+
+    public static void ABigBoxIsReadInSlabsAlongItsLongestSide()
+    {
+        Vector3D centre = new(10, 20, 30), half = new(50, 10, 20);
+        var one = OreSlabs.Slabs(centre, half, 1);
+        Assert.Equal(1, one.Count);
+        Assert.Equal(half.X, one[0].Half.X, "the whole box");
+
+        var slabs = OreSlabs.Slabs(centre, half, 4);
+        Assert.Equal(4, slabs.Count);
+        Assert.Near(-27.5, slabs[0].Centre.X, "first slab centre");
+        Assert.Near(47.5, slabs[3].Centre.X, "last slab centre");
+        foreach (var slab in slabs)
+        {
+            Assert.Near(12.5, slab.Half.X, "a quarter of the length");
+            Assert.True(slab.Half.X < 12.5, "ends a hair short of the next");
+            Assert.Equal(half.Y, slab.Half.Y);
+            Assert.Equal(centre.Y, slab.Centre.Y);
+        }
+    }
+
+    public static void AnUnreadMarkerIsTriedAgainSooner()
+    {
+        OreCountQueue queue = new();
+        OreTarget marker = Marker("IronOre", 0, 40);
+        queue.Offer("M5", marker, 0);
+        Take(queue);
+        queue.Done(marker, new OreAmount(OreAmountState.Unread), 0);
+        queue.Offer("M5", marker, OreCountQueue.RetrySeconds - 1);
+        Assert.Equal(0, queue.Waiting, "too early");
+        queue.Offer("M5", marker, OreCountQueue.RetrySeconds);
+        Assert.Equal(1, queue.Waiting, "far data may be there by now");
+    }
+
+    public static void AMarkerWithNoRockStaysEmpty()
+    {
+        OreCountQueue queue = new();
+        OreTarget marker = Marker("IceOre", 0, 40);
+        queue.Offer("M5", marker, 0);
+        Take(queue);
+        queue.MarkEmpty("M5", marker, 10);
+        Assert.Equal(OreAmountState.Empty, queue.Known(marker).State);
+        Assert.True(queue.Known(marker).Hidden(20), "not listed");
+        queue.Offer("M5", marker, 10 + OreCountQueue.RecountSeconds * 5);
+        Assert.Equal(0, queue.Waiting, "not counted again");
+        queue.Done(marker, Counted(500), 1000);
+        Assert.Equal(OreAmountState.Empty, queue.Known(marker).State, "a late count does not undo it");
+    }
+
     public static void AMarkerIsQueuedOnceAndKeepsItsAmount()
     {
         OreCountQueue queue = new();
@@ -86,12 +163,14 @@ public static class OreCountTests
         Assert.Equal(Counted(9), OreAmount.Of(marker, 9, 0));
         Assert.Equal(OreAmountState.Unread, OreAmount.Of(marker, 0, 0).State, "a box with a size and no ore found");
         Assert.Equal(OreAmountState.Unread, OreAmount.Of(marker, 900, 1).State, "a body left out");
+        Assert.Equal(Counted(0), OreAmount.Of(marker, 0, 0, dataRead: true), "data read, no ore in the box: none, hidden");
+        Assert.True(OreAmount.Of(marker, 0, 0, dataRead: true).Hidden(20), "not listed");
         Assert.Equal(OreAmountState.Empty, OreAmount.Of(Marker("IronOre", 0, 0), 0, 0).State);
     }
 
     public static void TonnageUsesTheMeasuredCellMass()
     {
-        Assert.Equal("580.0|382.8|94.0",
+        Assert.Equal("315.0|382.8|94.0",
             FormattableString.Invariant($"{Counted(8923).Tonnes("CopperOre"):0.0}|{Counted(6669).Tonnes("NickelOre"):0.0}|") +
             FormattableString.Invariant($"{Counted(1000).Tonnes("IronOre"):0.0}"));
     }
@@ -168,14 +247,16 @@ public static class OreCountTests
     {
         Assert.Near(6.62, Counted(100).Tonnes("MagnesiumOre"));
         Assert.Near(19.89, Counted(100).Tonnes("GoldOre"));
-        Assert.Equal(5.6, Counted(100).Tonnes("CobaltOre"));
+        Assert.Near(10.34, Counted(100).Tonnes("CobaltOre"));
         Assert.Near(10.45, Counted(100).Tonnes("IceOre"));
         Assert.Near(5.74, Counted(100).Tonnes("NickelOre"));
         Assert.Equal(9.4, Counted(100).Tonnes("IronOre"));
         Assert.Near(6.52, Counted(100).Tonnes("Silicon"));
         Assert.Equal(71.9, Counted(100).Tonnes("LeadOre"));
         Assert.Equal(3.7, Counted(100).Tonnes("ChromiumOre"));
-        Assert.Equal(6.5, Counted(100).Tonnes("CopperOre"), "not measured: the default");
+        Assert.Near(3.53, Counted(100).Tonnes("CopperOre"));
+        Assert.Near(7.63, Counted(100).Tonnes("TitaniumOre"));
+        Assert.Equal(6.5, Counted(100).Tonnes("UnknownOre"), "not measured: the default");
     }
 
     public static void ANextTripKeepsAMarkerThatCannotBeRead()
@@ -195,7 +276,7 @@ public static class OreCountTests
             new OrePoint(Marker("NickelOre", 200, 40), 358) { Amount = Counted(6669) },
         };
         (IReadOnlyList<OreItem> items, _) = OreChoice.For(points, null, null);
-        Assert.Equal("IronOre · 10 m · … t|IronOre · 20 m · ? t|NickelOre · 358 m · ~380 t",
+        Assert.Equal("IronOre · 10 m · … t|IronOre · 20 m · too far to count|NickelOre · 358 m · ~380 t",
             $"{items[0].Text}|{items[1].Text}|{items[2].Text}");
     }
 }

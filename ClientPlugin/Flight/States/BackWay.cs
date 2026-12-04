@@ -59,7 +59,8 @@ internal sealed class BackWay
     {
         (leg, centre, wiggle, forward, roll, ended) = (null, null, null, null, null, null);
         (Vector3 direction, double distance) = Run.WayTo(target);
-        if (distance < ShortestWay) return StateOutcome.Completed;
+        // Already at the target or past it (a wiggle can slide the ship back too far): a back leg would run the wrong way.
+        if (distance < ShortestWay || Run.Depth <= target + ShortestWay) return StateOutcome.Completed;
         leg = context.InRockLeg(-context.Plan.Nose, direction, Profile(distance), contactEndsLeg: true, heading);
         if (!leg.TryBegin()) return StateOutcome.Fail(StopReason.NoThrust);
         progress = new ProgressWatch(FlightLimits.ProgressDistance, FlightLimits.NoProgressSeconds);

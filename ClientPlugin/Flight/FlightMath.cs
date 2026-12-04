@@ -1,4 +1,4 @@
-using Keen.VRage.Library.Mathematics;
+﻿using Keen.VRage.Library.Mathematics;
 using System;
 
 namespace ClientPlugin.Flight;
@@ -37,7 +37,18 @@ internal static class FlightLimits
     public const double SpeedGain = 2.0;             // 1/s
     public const double ArriveDistance = 0.05;       // m
     public const double CreepSpeed = 0.1;            // m/s, so the last centimetres do not take for ever
-    public const double MaxInput = 0.3;              // hard ceiling on thrust share
+    public const double MaxInput = 0.3;              // thrust share ceiling for ships that are not heavy
+    public const double MaxHeavyInput = 0.9;         // ceiling for a heavy ship, see InputCap
+    /// <summary>
+    /// The thrust share ceiling of one axis. A heavy ship needs a larger share than <see cref="MaxInput"/> to change
+    /// its speed by more than the game's minimum speed per step (0.3 m/s2); without it no correction works.
+    /// </summary>
+    public static double InputCap(double mass, double thrust)
+    {
+        if (!(mass > 0) || !(thrust > 0)) return MaxInput;
+        double needed = 1.1 * 0.3 * mass / thrust;
+        return Math.Clamp(needed, MaxInput, MaxHeavyInput);
+    }
     /// <summary>Dampeners take over an axis when its input is 0.001 or less, so a moving ship never gets less than this.</summary>
     public const float MinInput = 0.0011f;
     public const double StoppedSpeed = 0.02;         // m/s
@@ -181,7 +192,8 @@ internal static class FlightMath
         input = 0;
         double thrust = acceleration >= 0 ? thrustForward : thrustBack;
         if (!(thrust > 0) || !(mass > 0)) return false;
-        double share = Math.Clamp(acceleration * mass / thrust, -FlightLimits.MaxInput, FlightLimits.MaxInput);
+        double cap = FlightLimits.InputCap(mass, thrust);
+        double share = Math.Clamp(acceleration * mass / thrust, -cap, cap);
         if (Math.Abs(share) < FlightLimits.MinInput) share = acceleration >= 0 ? FlightLimits.MinInput : -FlightLimits.MinInput;
         input = (float)share;
         return true;

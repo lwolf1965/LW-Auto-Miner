@@ -28,9 +28,11 @@ internal sealed class RussianTexts : UiTexts
     public override string NoMiners => "Шахтёры с тегом не найдены";
     public override string OreRow(string ore, double distance, string amount) =>
         $"{ore} · {distance:0} м · {amount}";
-    public override string OreTonnes(double tonnes) => $"~{TwoDigits(tonnes)} т";
+    /// <summary>Thousands of tonnes as кт and millions as Мт, so a big deposit stays short.</summary>
+    public override string OreTonnes(double tonnes) => tonnes >= 1_000_000 ? $"~{TwoDigits(tonnes / 1_000_000)} Мт"
+        : tonnes >= 1000 ? $"~{TwoDigits(tonnes / 1000)} кт" : $"~{TwoDigits(tonnes)} т";
     public override string OreNotCounted => "… т";
-    public override string OreUnreadable => "? т";
+    public override string OreUnreadable => "слишком далеко";
 
     /// <summary>Two significant digits, a space between thousands, a comma for decimals.</summary>
     private static string TwoDigits(double value)
@@ -111,6 +113,7 @@ internal sealed class RussianTexts : UiTexts
         Decimal(width, "0.0") + " × " + Decimal(height, "0.0") + " м";
 
     public override string Ready => "Готов";
+    public override string MinerLost => "Потерян: нет сохранённого полёта, верните его к доку";
     public override string PilotInControl => "Пилот управляет";
     public override string UnloadWaiting => "Ждёт разгрузки";
     public override string Undocking => "Расстыковка";
@@ -129,6 +132,7 @@ internal sealed class RussianTexts : UiTexts
     public override string FindWayHome => "Поиск пути домой";
     public override string FindWayHomeNoSignal => "Поиск пути домой: нет сигнала";
     public override string FindWayHomeMotherMoving => "Поиск пути домой: материнский корабль движется";
+    public override string FindWayHomeBlocked => "Поиск пути домой: путь закрыт, ожидание";
     public override string Moving(double along, double length) => $"Движение {along:0} / {length:0} м";
     public override string Returning(double along, double length) => $"Возврат {along:0} / {length:0} м";
     public override string WaitingFor(string minerName) => "Ждёт " + minerName;

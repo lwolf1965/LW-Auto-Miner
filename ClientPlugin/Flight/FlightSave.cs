@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
@@ -63,6 +63,10 @@ internal sealed record SavedFlight
     public string MinerTag { get; init; }
     public string MinerName { get; init; }
     public string MotherName { get; init; }
+    /// <summary>The mother ship's grid id (4 Dec): the name may be used twice; null in older records.</summary>
+    public string MotherId { get; init; }
+    /// <summary>The way out, as points in the mother ship's axes (4 Dec): the way back when the straight way is blocked.</summary>
+    public List<SavedVector> Way { get; init; }
     public DateTime SavedAt { get; init; }
     /// <summary>For the log: what made the record.</summary>
     public string Why { get; init; }
@@ -132,6 +136,12 @@ internal static class SaveFormat
     /// The list with the record added and each miner (its tag at one mother ship) cut to the newest
     /// <see cref="KeptPerMiner"/>.
     /// </summary>
+    public static List<SavedFlight> AddLive(IEnumerable<SavedFlight> flights, SavedFlight added, int kept) =>
+        flights.Append(added)
+            .GroupBy(f => (f.MinerTag, f.MotherName))
+            .SelectMany(g => g.TakeLast(kept))
+            .ToList();
+
     public static List<SavedFlight> Add(IEnumerable<SavedFlight> flights, SavedFlight added) =>
         flights.Append(added)
             .GroupBy(f => (f.MinerTag, f.MotherName))

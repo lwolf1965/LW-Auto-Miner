@@ -86,6 +86,15 @@ public static class SaveTests
         Assert.Equal(SaveFormat.KeptPerMiner + 1, list.Count);
     }
 
+    public static void LiveRecordsKeepOnlyTheNewestOfEachMiner()
+    {
+        List<SavedFlight> list = new() { Make(FlightState.Turn, tag: "[M2]") };
+        for (int i = 0; i < 50; i++) list = SaveFormat.AddLive(list, Make(FlightState.Turn, x: i), 40);
+        Assert.Equal(40, list.Count(f => f.MinerTag == "[M1]"));
+        Assert.Equal(1, list.Count(f => f.MinerTag == "[M2]"), "another miner keeps its own");
+        Assert.True(list.Last(f => f.MinerTag == "[M1]") == Make(FlightState.Turn, x: 49), "newest stays");
+    }
+
     public static void OnlyTheNewestRecordsOfAMinerAreKept()
     {
         List<SavedFlight> list = new() { Make(FlightState.Turn, tag: "[M2]") };

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using ClientPlugin.Probe;
@@ -23,6 +23,8 @@ internal sealed class MinerFlight
     private string endStatus;
     private StatusTone endTone;
     private bool held;
+    private double liveSeconds;
+    private const double LiveSeconds = 3;
     private bool pilotPause;
     private double pilotSeconds;
 
@@ -47,6 +49,11 @@ internal sealed class MinerFlight
     public CubeGridComponent Grid => context.Grid;
     public bool Active => endStatus == null;
     public OreTarget Target => context.Target;
+    /// <summary>The flight ended because the rays saw no rock on the way to the marker.</summary>
+    /// <summary>Why the flight ended; None while it runs or when it ended well.</summary>
+    public StopReason EndReason { get; private set; }
+
+    public bool FoundNoRock => context.DoneReason == DoneReason.NoRockAtMarker;
     public string Name => context.Plan.Miner.Name;
     public string HomeName => context.Plan.Mother.Name;
 
@@ -159,17 +166,22 @@ internal sealed class MinerFlight
     /// Keeps the flight for a load of the world as it is now. Nothing is kept for a docked miner: it can start. A
     /// failure only warns.
     /// </summary>
-    private void Remember(string why)
+    private void Remember(string why, bool live = false)
     {
         try
         {
             if (machine.State is FlightState.WaitUnload or FlightState.Done || context.Home == null ||
                 context.Plan.Connector.IsConnected)
             {
-                FlightLog.Info($"{Tag} SAVE nothing to keep ({why}): docked, state {machine.State}");
+                if (!live) FlightLog.Info($"{Tag} SAVE nothing to keep ({why}): docked, state {machine.State}");
                 return;
             }
             SavedFlight record = context.Capture(machine.State, why);
+            if (live)
+            {
+                FlightSaveStore.AddLive(record);
+                return;
+            }
             FlightSaveStore.Add(record);
             FlightLog.Info($"{Tag} SAVE record ({why}): state={record.State} trip={record.Trip} " +
                            $"ship={context.Grid.Entity.DEntity} position=({record.Ship.Position.X:0.000}, " +
@@ -200,6 +212,11 @@ internal sealed class MinerFlight
             StopReason lost = ControlLost(miner);
             if (lost != StopReason.None) { Finish(lost); return; }
             if (machine.State != FlightState.Undock) flightSeconds += dt;
+            if (!held && (liveSeconds += dt) >= LiveSeconds)
+            {
+                liveSeconds = 0;
+                Remember("live", live: true);
+            }
         }
 
         double countedSpeed = motherMotion.Counted(motherSpeed, dt, out IgnoredBurst? ignored);
@@ -221,7 +238,24 @@ internal sealed class MinerFlight
             return;
         }
         if (Transitions.IsAtRock(machine.State)) room.Tick(context, machine.State.ToString(), dt);
+        if (Transitions.IsWayHome(machine.State) && context.DockedOnMother)
+        {
+            FlightLog.Info($"{Tag} DOCK connected to the mother ship by hand in state {machine.State}: docking is done");
+            Follow(machine.Interrupt(FlightSignal.DockedByHand));
+            return;
+        }
+        FlightState before = machine.State;
         Follow(machine.Tick(dt));
+        NoteWay(before);
+    }
+
+    /// <summary>The corners of the way out are kept for the way back: where a turn or a drilling starts.</summary>
+    private void NoteWay(FlightState before)
+    {
+        if (!Active || machine.State == before) return;
+        if (machine.State is FlightState.Turn or FlightState.Approach or FlightState.NewLine ||
+            machine.State == FlightState.DrillRemove && before == FlightState.Approach)
+            context.NoteWayPoint($"{before} -> {machine.State}");
     }
 
     /// <summary>
@@ -403,9 +437,11 @@ internal sealed class MinerFlight
     public void Finish(StopReason reason, string detail = null)
     {
         if (!Active) return;
+        EndReason = reason;
         if (reason == StopReason.WorldClosing && !held) Remember("world closing");
         // A miner that stops outside the dock keeps its dock registration, so that Dock works after a load.
         else if (reason != StopReason.WorldClosing) Remember($"flight ended: {reason}");
+        FlightSaveStore.ClearLive(Tag, context.Plan.Mother.Name);
         bool released = ReleaseControls(Grid, Tag);
         context.Drill?.Drills.Stop();
         Ship.Of(context.Miner).Cargo.ReleaseEmptyWeight();

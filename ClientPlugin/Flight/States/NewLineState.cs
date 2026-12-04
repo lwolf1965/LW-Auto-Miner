@@ -100,7 +100,7 @@ internal sealed class NewLineState : IFlightState
         if (!rock.Clear || seen.InTheWay != null)
         {
             context.Lines.Block(chosen.Place);
-            return GiveUp($"the way to {chosen.Place.Name} is blocked");
+            return NextPlace($"the way to {chosen.Place.Name} is blocked");
         }
         return Fly(Move(way, $"to {chosen.Place.Name}"), Part.Sideways);
     }
@@ -130,7 +130,9 @@ internal sealed class NewLineState : IFlightState
         if (balls == null) return NoRoom("the drill cuts cannot be read");
         forwardStart = ShipAccess.ShipTransform(context.Grid).Position;
         double step = balls[0].Radius;
-        FlightLog.Info($"{context.Tag} NEWLINE forward {step:0.00} m to check the room, drills off");
+        // The drills remove on the way: rock at the start of the line is cut, not a reason to give up at once.
+        if (!Run.Drills.TryStart(DrillMode.Remove)) return NoRoom("the drills did not start");
+        FlightLog.Info($"{context.Tag} NEWLINE forward {step:0.00} m to check the room, drills on Remove");
         return Fly(Move(chosen.Point.Line.Times(step), "forward"), Part.Forward);
     }
 
@@ -146,6 +148,7 @@ internal sealed class NewLineState : IFlightState
     /// <summary>The new line becomes the drill line; its drilling counts from beside the first save point.</summary>
     private StateOutcome Begin()
     {
+        Run.Drills.Stop(); // DrillRemove starts them again
         context.UseLine(chosen);
         FlightLog.Info($"{context.Tag} NEWLINE line {context.Lines.Count} ({chosen.Place.Name}) begins at " +
                        $"depth={Run.Depth:0.000}, {Run.DescribeDrift()}");
@@ -170,6 +173,7 @@ internal sealed class NewLineState : IFlightState
     {
         FlightLog.Info($"{context.Tag} NEWLINE {chosen.Place.Name} given up: {why}; going back");
         context.Input.Write(Vector3.Zero);
+        Run.Drills.Stop();
         if (part != Part.Forward) return StartSidewaysBack();
 
         Vector3 way = WayTo(forwardStart);
@@ -209,7 +213,17 @@ internal sealed class NewLineState : IFlightState
         if (off > MiningScenario.NewLineShort) return StateOutcome.Fail(StopReason.BackOutBlocked);
         return recalledInMove || context.Recalled
             ? GoHome(FlightSignal.Recall, "dock button")
-            : GiveUp($"no room on the way to {chosen.Place.Name}");
+            : NextPlace($"no room on the way to {chosen.Place.Name}");
+    }
+
+    /// <summary>The place cannot be reached (it is blocked now): skip it and look for the next one.</summary>
+    private StateOutcome NextPlace(string why)
+    {
+        FlightLog.Info($"{context.Tag} NEWLINE skipping {chosen.Place.Name}: {why}; looking for the next place");
+        search = LineSearch.Begin(context);
+        if (search == null) return GiveUp("the search cannot run");
+        part = Part.Search;
+        return StateOutcome.Running;
     }
 
     private StateOutcome GiveUp(string why)

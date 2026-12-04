@@ -91,11 +91,12 @@ internal static class OrePoints
     /// that order, only until one will do: a count is of now, because mining changes the ore. Null: there is none.
     /// </summary>
     public static OrePoint NextTrip(IEnumerable<OrePoint> free, string ore, Vector3D last,
-        System.Func<OreTarget, OreAmount> known, System.Func<OreTarget, OreAmount> count, int minimumCells) =>
+        System.Func<OreTarget, OreAmount> known, System.Func<OreTarget, OreAmount> count, int minimumCells,
+        string drillSet = null) =>
         free.Where(p => p.Target.Ore == ore)
             .Select(p => (Point: p, Known: known(p.Target)))
             .Where(p => !p.Known.Hidden(minimumCells))
-            .OrderByDescending(p => p.Known.State == OreAmountState.Counted ? p.Known.Tonnes(ore) : -1)
+            .OrderByDescending(p => p.Known.State == OreAmountState.Counted ? p.Known.Tonnes(ore, drillSet) : -1)
             .ThenBy(p => (p.Point.Target.Position - last).Length())
             .Select(p => p.Point with { Amount = count(p.Point.Target) })
             .FirstOrDefault(p => !p.Amount.Hidden(minimumCells));

@@ -1,4 +1,4 @@
-using System.Linq;
+﻿using System.Linq;
 using System.Collections.Generic;
 using Keen.VRage.DCS.Accessors;
 using System;
@@ -226,6 +226,7 @@ internal sealed class FlightContext
         MinerTag = Tag,
         MinerName = Miner.Name,
         MotherName = Plan.Mother.Name,
+        MotherId = HomeRegistry.IdOf(Plan.Mother.Grid),
         SavedAt = DateTime.Now,
         Why = why,
         State = state,
@@ -237,6 +238,7 @@ internal sealed class FlightContext
         Target = new SavedTarget(Target.Ore, Target.Name.Label, SavedVector.From(Target.Position),
             SavedVector.From(Target.BoxSize), Target.Source, Target.FromMother),
         Level = Plan.Level,
+        Way = Way.Select(SavedVector.From).ToList(),
         Drill = Drill?.Capture()
     };
 
@@ -251,6 +253,7 @@ internal sealed class FlightContext
         CargoFull = saved.CargoFull;
         DoneReason = saved.DoneReason;
         Home = saved.Dock.ToDockPose();
+        Way = saved.Way?.Select(v => v.ToVector3()).ToList() ?? new List<Vector3>();
         dockedAtStart = Home.Place(MotherPose);
         if (saved.Drill is not { } drill) return;
         Line = drill.Line.ToVector3();
@@ -266,6 +269,34 @@ internal sealed class FlightContext
     }
 
     private DockedPlace dockedAtStart;
+
+    /// <summary>The corners of the way out, the middle of the ship box in the mother ship's axes, oldest first.</summary>
+    public List<Vector3> Way { get; private set; } = new();
+
+    /// <summary>The way home through saved corners, set by Find way home when the straight way is blocked.</summary>
+    public Vector3D[] WayRoute { get; set; }
+
+    private const double WayPointSpacing = 8;
+    private const int WayPointsKept = 30;
+
+    /// <summary>Keeps the place where the ship is now as a corner of the way out; not twice at one place.</summary>
+    public void NoteWayPoint(string why)
+    {
+        Vector3 local = MotherPose.ToLocal(ShipAccess.BoxCentre(Grid));
+        if (Way.Count > 0 && (Way[^1] - local).Length() < WayPointSpacing) return;
+        Way.Add(local);
+        if (Way.Count > WayPointsKept) Way.RemoveAt(0);
+        FlightLog.Info($"{Tag} WAYPOINT {Way.Count} ({why}) in the mother ship's axes ({local.X:0.0}, {local.Y:0.0}, {local.Z:0.0})");
+    }
+
+    /// <summary>The saved corners as world places, newest first: the order of the way back.</summary>
+    public Vector3D[] WayBack()
+    {
+        Pose mother = MotherPose;
+        Vector3D[] back = new Vector3D[Way.Count];
+        for (int i = 0; i < back.Length; i++) back[i] = mother.ToWorld(Way[Way.Count - 1 - i]);
+        return back;
+    }
 
     private Pose MotherPose => GridPoseOf(Plan.Mother.Grid);
 
