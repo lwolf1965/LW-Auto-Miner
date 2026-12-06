@@ -27,7 +27,7 @@ internal static class OreFactors
     private static string path;
 
     /// <summary>Where a file problem is reported (the plugin sets the log).</summary>
-    public static Action<string> OnProblem;
+    public static Action<string> OnProblem = null;
 
     /// <summary>The drills as "Drill 3.5 m x1 + Drill 5.25 m x4": sorted, so the order of the blocks does not matter.</summary>
     public static string Key(string drillNames) => string.Join(" + ",
