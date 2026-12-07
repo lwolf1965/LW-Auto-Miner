@@ -10,8 +10,8 @@ namespace ClientPlugin.Flight;
 /// </summary>
 internal static class FlightLog
 {
-    /// <summary>About 30 MB of text.</summary>
-    private const long MaxCharacters = 30_000_000;
+    /// <summary>About 30 MB of text. Settable for the tests only.</summary>
+    internal static long MaxCharacters { get; set; } = 30_000_000;
 
     private static StreamWriter writer;
     private static string folder;
@@ -23,6 +23,16 @@ internal static class FlightLog
         folder = dataDir;
         written = 0;
         writer = LogFiles.StartNew(dataDir, "LwAutoMiner-flight", "flight log file");
+    }
+
+    /// <summary>Closes the file; later lines are dropped until the next <see cref="Open"/>. For the tests.</summary>
+    internal static void Close()
+    {
+        lock (Gate)
+        {
+            writer?.Dispose();
+            writer = null;
+        }
     }
 
     public static void Info(string message) { ProbeLog.Info("FLIGHT " + message); Line("INFO ", message); }

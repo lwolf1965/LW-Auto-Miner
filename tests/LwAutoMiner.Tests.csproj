@@ -110,6 +110,11 @@
     <Compile Include="../ClientPlugin/Flight/LineSettings.cs" Link="Plugin/LineSettings.cs" />
     <Compile Include="../ClientPlugin/Settings/Binding.cs" Link="Plugin/Binding.cs" />
     <Compile Include="../ClientPlugin/Config.cs" Link="Plugin/Config.cs" />
+    <Compile Include="../ClientPlugin/Settings/ConfigStorage.cs" Link="Plugin/ConfigStorage.cs" />
+    <Compile Include="../ClientPlugin/Flight/FlightLog.cs" Link="Plugin/FlightLog.cs" />
+    <Compile Include="../ClientPlugin/Flight/FlightSaveStore.cs" Link="Plugin/FlightSaveStore.cs" />
+    <Compile Include="../ClientPlugin/Probe/ProbeLog.cs" Link="Plugin/ProbeLog.cs" />
+    <Compile Include="../ClientPlugin/Probe/LogFiles.cs" Link="Plugin/LogFiles.cs" />
     <Compile Include="../ClientPlugin/Probe/NameTags.cs" Link="Plugin/NameTags.cs" />
   </ItemGroup>
 

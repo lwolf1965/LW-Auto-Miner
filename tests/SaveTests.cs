@@ -8,7 +8,7 @@ namespace LwAutoMiner.Tests;
 
 public static class SaveTests
 {
-    private static SavedFlight Make(FlightState state, double x = 0, string tag = "[M1]", bool drill = false) => new()
+    internal static SavedFlight Make(FlightState state, double x = 0, string tag = "[M1]", bool drill = false) => new()
     {
         MinerTag = tag, MinerName = "Miner [M1]", MotherName = "[I a Mama]", SavedAt = new DateTime(2026, 11, 28, 19, 0, 0),
         Why = "world save", State = state, Trip = 2, CargoFull = true,

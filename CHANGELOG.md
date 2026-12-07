@@ -1,6 +1,6 @@
 ﻿# Changelog
 
-## 0.1.0.3 - first alpha release
+## 0.1.1.0 - first alpha release
 * Flight: undock, fly to an ore marker, drill, come home, dock, wait for unloading, next trip.
 * New parallel lines after a line is used up; return by waypoints only where the way bends.
 * Drills `Front` or `Down` (level flight for atmosphere miners).
