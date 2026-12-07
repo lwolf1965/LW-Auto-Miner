@@ -267,4 +267,23 @@ public static class StateTests
         Assert.Equal(3, route[0], "first corner of the route");
         Assert.Equal(1, route[2], "the corner nearest the dock is last");
     }
+
+    public static void AStraightWayKeepsNoCornerButADetourDoes()
+    {
+        Vector3 start = new(0, 0, 0);
+        List<Vector3> straight = new() { new(0.5f, 0, 10), new(-0.8f, 0, 20), new(0.3f, 0, 30) };
+        Assert.Equal(-1, WayTrack.Bend(start, straight, new Vector3(0, 0, 40), 2), "drift under 2 m is no bend");
+        List<Vector3> detour = new() { new(0, 0, 10), new(6, 0, 20), new(1, 0, 30) };
+        Assert.Equal(1, WayTrack.Bend(start, detour, new Vector3(0, 0, 40), 2), "the far side of the rock is the corner");
+    }
+
+    public static void TooManyCornersLoseTheMostStraightOnesAndKeepBothEnds()
+    {
+        List<Vector3> way = new() { new(0, 0, 0), new(0, 0, 10), new(0, 0, 20), new(20, 0, 20), new(20, 0, 40) };
+        WayTrack.Thin(way, 4);
+        Assert.Equal(4, way.Count);
+        Assert.True(way[0] == new Vector3(0, 0, 0), "the first stays");
+        Assert.True(way[^1] == new Vector3(20, 0, 40), "the newest stays");
+        Assert.True(way.Contains(new Vector3(0, 0, 20)) && way.Contains(new Vector3(20, 0, 20)), "the two real corners stay");
+    }
 }

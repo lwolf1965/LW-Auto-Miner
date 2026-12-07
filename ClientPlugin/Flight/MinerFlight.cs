@@ -247,6 +247,8 @@ internal sealed class MinerFlight
         FlightState before = machine.State;
         Follow(machine.Tick(dt));
         NoteWay(before);
+        if (Active && machine.State is FlightState.Depart or FlightState.Turn or FlightState.Approach or
+            FlightState.GapTravel or FlightState.NewLine) context.TrackWay();
     }
 
     /// <summary>The corners of the way out are kept for the way back: where a turn or a drilling starts.</summary>

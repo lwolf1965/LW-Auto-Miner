@@ -98,7 +98,7 @@ internal sealed class HomeBook
         if (fitting != null) return fitting;
         // No record is near the miner (a world loaded from an older save, or the pilot moved it): its mother ship is
         // still the one named in its records, when that is only one grid (Lone 4 Dec 21:34, M5 loaded 29 m from the dock).
-        var own = loaded.Where(f => f.MinerTag == miner.MinerTag && f.MinerName == miner.Name).ToList();
+        List<SavedFlight> own = loaded.Where(f => f.MinerTag == miner.MinerTag && f.MinerName == miner.Name).ToList();
         string[] ids = own.Where(f => f.MotherId != null).Select(f => f.MotherId).Distinct().ToArray();
         GridInfo byId = scan.Mothers.Select(m => m.Grid).FirstOrDefault(m => ids.Contains(HomeRegistry.IdOf(m.Grid)));
         if (byId != null) return byId;

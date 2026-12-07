@@ -47,18 +47,26 @@ public static class OreCountTests
         OreFactors.Reset();
     }
 
+    public static void WideShipsGetMoreRaysButNeverMoreThanSeven()
+    {
+        Assert.Equal(3, RayCount.Across(1.5f, true), "small ship");
+        Assert.Equal(3, RayCount.Across(8f, false), "quick look is always 3");
+        Assert.Equal(6, RayCount.Across(5f, true), "10 m side: 4.75 m of rays per 2 m, 6 rays");
+        Assert.Equal(7, RayCount.Across(30f, true), "very wide: the cap");
+    }
+
     public static void ABigBoxIsReadInSlabsAlongItsLongestSide()
     {
         Vector3D centre = new(10, 20, 30), half = new(50, 10, 20);
-        var one = OreSlabs.Slabs(centre, half, 1);
+        List<(Vector3D Centre, Vector3D Half)> one = OreSlabs.Slabs(centre, half, 1);
         Assert.Equal(1, one.Count);
         Assert.Equal(half.X, one[0].Half.X, "the whole box");
 
-        var slabs = OreSlabs.Slabs(centre, half, 4);
+        List<(Vector3D Centre, Vector3D Half)> slabs = OreSlabs.Slabs(centre, half, 4);
         Assert.Equal(4, slabs.Count);
         Assert.Near(-27.5, slabs[0].Centre.X, "first slab centre");
         Assert.Near(47.5, slabs[3].Centre.X, "last slab centre");
-        foreach (var slab in slabs)
+        foreach ((Vector3D Centre, Vector3D Half) slab in slabs)
         {
             Assert.Near(12.5, slab.Half.X, "a quarter of the length");
             Assert.True(slab.Half.X < 12.5, "ends a hair short of the next");

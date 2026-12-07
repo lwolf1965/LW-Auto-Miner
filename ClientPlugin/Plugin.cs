@@ -28,6 +28,8 @@ public class Plugin : IPlugin
         ProbeLog.Info($"Loaded {Name} {Version} (probe and flight test 1). {BuildInfo()}");
         FlightLog.Open(dataDir);
         FlightSaveStore.Open(dataDir);
+        FlightSaveStore.Written -= FlightControl.TakeWritten;
+        FlightSaveStore.Written += FlightControl.TakeWritten;
         OreFactors.OnProblem = FlightLog.Warn;
         OreFactors.Open(dataDir);
         ManualRecorder.Open(dataDir);

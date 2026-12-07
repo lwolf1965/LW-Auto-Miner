@@ -40,6 +40,9 @@ internal sealed class ObstacleCheck
     private readonly CubeGridComponent miner;
     private readonly HashSet<CubeGridComponent> ignored;
 
+    private const int FullLookEvery = 6;
+    private int looks;
+
     public ObstacleCheck(Session session, CubeGridComponent miner, IEnumerable<CubeGridComponent> ignoredGrids)
     {
         this.session = session;
@@ -55,10 +58,14 @@ internal sealed class ObstacleCheck
     public Sighting Find(Vector3 localAxis, Vector3 worldDirection, double range)
     {
         Sighting seen = new();
+        // The dense look costs up to 49 rays: every few looks; the 3 x 3 rays in between.
+        dense = looks++ % FullLookEvery == 0;
         // A slanted move leads with more than one face of the box.
         foreach (Vector3 face in ShipAxes.PartsOf(localAxis)) LookFrom(face, worldDirection, range, ref seen);
         return seen;
     }
+
+    private bool dense;
 
     private void LookFrom(Vector3 localAxis, Vector3 worldDirection, double range, ref Sighting seen)
     {
@@ -72,10 +79,13 @@ internal sealed class ObstacleCheck
         Vector3 face = bounds.Center + localAxis * MathF.Abs(Vector3.Dot(half, localAxis));
         Vector3 path = worldDirection * (float)range;
 
-        for (int a = -1; a <= 1; a++)
-        for (int b = -1; b <= 1; b++)
+        float halfA = MathF.Abs(Vector3.Dot(half, sideA)), halfB = MathF.Abs(Vector3.Dot(half, sideB));
+        int countA = RayCount.Across(halfA, dense), countB = RayCount.Across(halfB, dense);
+        for (int a = 0; a < countA; a++)
+        for (int b = 0; b < countB; b++)
         {
-            Vector3 offset = sideA * (Vector3.Dot(half, sideA) * a * 0.95f) + sideB * (Vector3.Dot(half, sideB) * b * 0.95f);
+            float fa = -1 + 2f * a / (countA - 1), fb = -1 + 2f * b / (countB - 1);
+            Vector3 offset = sideA * (halfA * fa * 0.95f) + sideB * (halfB * fb * 0.95f);
             Vector3D start = transform.ToWorld(face + offset);
             Cast(start, path, range, ref seen);
         }

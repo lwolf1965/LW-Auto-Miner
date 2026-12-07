@@ -75,6 +75,10 @@ internal static class FlightSaveStore
     public static IReadOnlyList<SavedFlight> Read() =>
         (TryRead(out List<SavedFlight> flights) ? flights : new List<SavedFlight>()).Concat(live).ToList();
 
+    /// <summary>A record was written to the file: the world's loaded records take it too (4 Dec: after a miner's first
+    /// flight of the session no record was left, so going home by itself and the Dock button found nothing).</summary>
+    public static event Action<SavedFlight> Written;
+
     public static void Add(SavedFlight flight)
     {
         if (path == null)
@@ -88,6 +92,7 @@ internal static class FlightSaveStore
             string temporary = path + ".tmp";
             File.WriteAllText(temporary, SaveFormat.Write(SaveFormat.Add(flights, flight)));
             File.Move(temporary, path, overwrite: true); // the old file stays whole if the writing fails
+            Written?.Invoke(flight);
         }
         catch (Exception e)
         {

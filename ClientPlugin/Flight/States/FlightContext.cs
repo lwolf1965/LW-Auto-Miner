@@ -278,6 +278,12 @@ internal sealed class FlightContext
 
     private const double WayPointSpacing = 8;
     private const int WayPointsKept = 30;
+    /// <summary>A way that leaves the straight line by more than this gets a corner (a detour, a drift).</summary>
+    private const double WayBendMetres = 2;
+    private const double TrailStepMetres = 1;
+    private const int TrailKept = 400;
+    private const double BendMinFromLast = 4;
+    private readonly List<Vector3> trail = new();
 
     /// <summary>Keeps the place where the ship is now as a corner of the way out; not twice at one place.</summary>
     public void NoteWayPoint(string why)
@@ -285,8 +291,30 @@ internal sealed class FlightContext
         Vector3 local = MotherPose.ToLocal(ShipAccess.BoxCentre(Grid));
         if (Way.Count > 0 && (Way[^1] - local).Length() < WayPointSpacing) return;
         Way.Add(local);
-        if (Way.Count > WayPointsKept) Way.RemoveAt(0);
+        trail.Clear();
+        WayTrack.Thin(Way, WayPointsKept);
         FlightLog.Info($"{Tag} WAYPOINT {Way.Count} ({why}) in the mother ship's axes ({local.X:0.0}, {local.Y:0.0}, {local.Z:0.0})");
+    }
+
+    /// <summary>
+    /// Follows the way between two corners and keeps a corner where it bends away from the straight line, so the way back
+    /// does not fly straight through what the miner went around. Straight flying adds nothing.
+    /// </summary>
+    public void TrackWay()
+    {
+        if (Way.Count == 0) return;
+        Vector3 local = MotherPose.ToLocal(ShipAccess.BoxCentre(Grid));
+        if (trail.Count > 0 && (trail[^1] - local).Length() < TrailStepMetres) return;
+        trail.Add(local);
+        if (trail.Count > TrailKept) trail.RemoveAt(0);
+        int bend = WayTrack.Bend(Way[^1], trail, local, WayBendMetres);
+        if (bend < 0) return;
+        Vector3 corner = trail[bend];
+        trail.RemoveRange(0, bend + 1);
+        if ((Way[^1] - corner).Length() < BendMinFromLast) return;
+        Way.Add(corner);
+        WayTrack.Thin(Way, WayPointsKept);
+        FlightLog.Info($"{Tag} WAYPOINT {Way.Count} (bend) in the mother ship's axes ({corner.X:0.0}, {corner.Y:0.0}, {corner.Z:0.0})");
     }
 
     /// <summary>The saved corners as world places, newest first: the order of the way back.</summary>

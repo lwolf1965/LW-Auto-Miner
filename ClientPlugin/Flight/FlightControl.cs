@@ -41,9 +41,18 @@ internal static class FlightControl
     private static readonly Fleet fleet = new();
     private static readonly MutualWait mutualWait = new();
     private static long lastStep, nextRows, nextPilotCheck, nextWarm;
+    private static ShipScan cachedScan;
+    private static int reusedScans;
+    private static long lastWholeWorld;
     /// <summary>The ore markers were offered to the count without the dialog (after a load), and all are counted.</summary>
     private static bool oreOffered, oreWarmed;
     private const double WarmSeconds = 0.1;
+    /// <summary>A big world costs a lot to scan: the full scan runs at 4 Hz, the steps between use its grids (positions are live).</summary>
+    private const double FullScanSeconds = 0.25;
+    /// <summary>Grids farther than this from every miner and mother ship are skipped by the scan (2 km and some margin).</summary>
+    private const double NearMetres = 2500;
+    /// <summary>The scan that reads every grid of the world runs this often; between them only the near ones are read.</summary>
+    private const double WholeWorldSeconds = 2;
     private static readonly PilotWatch pilots = new();
     private static readonly CostMeter scanCost = new(), rowCost = new();
     private static readonly OreCount oreCount = new();
@@ -56,6 +65,9 @@ internal static class FlightControl
     /// flight of that miner begins.
     /// </summary>
     private static List<SavedFlight> loaded = new();
+
+    /// <summary>Records written during this world join the loaded ones: Dock and going home by itself use them.</summary>
+    public static void TakeWritten(SavedFlight flight) => loaded = SaveFormat.Add(loaded, flight);
     private static readonly HashSet<string> notedSaves = new();
     private static readonly HomeBook homes = new();
     private static string shownHome;
@@ -177,9 +189,28 @@ internal static class FlightControl
             return;
         }
 
+        // A command, an open dialog, a warm-up or a new flight needs the newest grids; flights alone can use the last scan.
+        bool fullNow = cachedScan == null || !Commands.IsEmpty || rowsDue || warming ||
+                       now - cachedScan.BuiltAt >= TickTime.Ticks(FullScanSeconds);
         long scanStart = Stopwatch.GetTimestamp();
-        ShipScan scan = ShipScan.Build(session);
-        if (fleet.AnyActive) scanCost.Add(Stopwatch.GetElapsedTime(scanStart));
+        ShipScan scan;
+        if (fullNow)
+        {
+            // Everything is read for commands, the dialog, a new flight and every 2 s (new ships); else only what is near ours.
+            bool wholeWorld = cachedScan == null || !Commands.IsEmpty || rowsDue || warming ||
+                              now - lastWholeWorld >= TickTime.Ticks(WholeWorldSeconds);
+            List<Vector3D> anchors = wholeWorld ? null : Anchors(cachedScan);
+            if (anchors is { Count: 0 }) anchors = null; // no ship of ours known: nothing to measure from
+            if (anchors == null) lastWholeWorld = now;
+            scan = cachedScan = ShipScan.Build(session, anchors, NearMetres);
+            if (fleet.AnyActive) scanCost.Add(Stopwatch.GetElapsedTime(scanStart));
+        }
+        else
+        {
+            scan = cachedScan;
+            scan.RefreshLinks();
+            if (fleet.AnyActive) reusedScans++;
+        }
         homes.Assign(scan, fleet, loaded);
         HomeRegistry.Update(scan);
         DockWhenHomeIsBack(session, scan, paused || world.IsSaving);
@@ -200,6 +231,11 @@ internal static class FlightControl
         if (warming) WarmOreCounts(scan, now);
         if (viewed || warming) oreCount.Step(session, scan, now);
     }
+
+    /// <summary>Where the miners and the mother ships of the last scan are.</summary>
+    private static List<Vector3D> Anchors(ShipScan last) =>
+        last.Grids.Where(g => g.MinerTag != null).Concat(last.Mothers.Select(m => m.Grid))
+            .Select(g => ShipAccess.GridTransform(g.Grid).Position).ToList();
 
     /// <summary>Offers every miner's markers once, then waits until all are counted.</summary>
     private static void WarmOreCounts(ShipScan scan, long now)
@@ -351,7 +387,9 @@ internal static class FlightControl
         {
             scanCost.Reset();
             rowCost.Reset();
+            reusedScans = 0;
         }
+        cachedScan = null;
         fleet.Add(next);
         FlightLog.Info($"{next.Tag} SETTINGS {Config.Current.Describe()}");
         return next;
@@ -494,7 +532,8 @@ internal static class FlightControl
     {
         foreach (MinerFlight flight in fleet.All.Where(f => !f.Active))
         {
-            FlightLog.Info($"{flight.Tag} COST on the game thread during the flights: ship scan {scanCost.Describe()}; " +
+            FlightLog.Info($"{flight.Tag} COST on the game thread during the flights: ship scan {scanCost.Describe()}, reused {reusedScans}x, " +
+                           $"world blocks {cachedScan?.WorldBlocks} ({cachedScan?.FarBlocks} too far) in {cachedScan?.Grids.Count} grids; " +
                            $"dialog rows {rowCost.Describe()}");
             if (GoesHomeAfter(flight.EndReason) && scan.Miners.FirstOrDefault(m => m.Key == flight.Key) is { } failed)
                 AutoHome.Add(failed.Grid);
@@ -613,6 +652,8 @@ internal static class FlightControl
     private static void Forget()
     {
         fleet.Clear();
+        cachedScan = null;
+        lastWholeWorld = 0;
         mutualWait.Forget();
         oreCount.Clear();
         oreOffered = oreWarmed = autoHomeChecked = false;

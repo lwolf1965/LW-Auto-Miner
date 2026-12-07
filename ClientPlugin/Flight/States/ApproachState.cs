@@ -12,6 +12,17 @@ internal sealed class ApproachState : IFlightState
     private DetourFlight detour;
     private double length;
 
+    /// <summary>
+    /// A push on the way (a stone the rays did not see, 6 Dec: M5 hit one on top at 167 m and the flight ended): back off along
+    /// the line, then try again on a line moved away from the push.
+    /// </summary>
+    private const int MaxRecoveries = 2;
+    private const float BackOffMetres = 6, ShiftMetres = 3;
+    private PlaceMove recovery;
+    private int recoveries;
+    private Vector3 shift;
+    private Vector3D legStart;
+
     public ApproachState(FlightContext context) => this.context = context;
 
     public string Status => detour != null ? FlightText.Travelling(detour.Along, detour.Length)
@@ -21,6 +32,7 @@ internal sealed class ApproachState : IFlightState
 
     public void Resumed()
     {
+        recovery?.Resumed();
         detour?.Resumed();
         leg?.Resumed();
     }
@@ -36,8 +48,9 @@ internal sealed class ApproachState : IFlightState
     private StateOutcome BeginLeg()
     {
         Vector3 path = context.SavePoint == null
-            ? WorldMath.Offset(ShipAccess.BoxCentre(context.Grid), context.Target.Position)
+            ? WorldMath.Offset(ShipAccess.BoxCentre(context.Grid), context.Target.Position) + shift
             : context.WayToSavePoint();
+        legStart = ShipAccess.BoxCentre(context.Grid);
         length = path.Length();
         context.Line = Vector3.Normalize(path);
         if (context.Plan.Level)
@@ -70,8 +83,12 @@ internal sealed class ApproachState : IFlightState
             if (context.Recalled) return StateOutcome.Raise(FlightSignal.Recall);
             return BeginLeg();
         }
+        if (recovery != null) return BackOff(dt);
         if (context.Recalled) leg.EndHere("dock button");
         StepState step = leg.Tick(dt, context.MotherSpeed);
+        if (step.Failure != StopReason.None && FlightMath.IsContactLimit(step.Failure) && recoveries < MaxRecoveries &&
+            !context.Recalled && !context.Plan.Level)
+            return Recover(step.Failure);
         if (!step.Arrived) return StateOutcome.From(step);
         if (context.Recalled) return StateOutcome.Raise(FlightSignal.Recall);
         if (context.SavePoint != null) return StateOutcome.Raise(FlightSignal.AtSavePoint);
@@ -80,5 +97,33 @@ internal sealed class ApproachState : IFlightState
         FlightLog.Info($"{context.Tag} DRILL not started: the rays saw no rock on the way to the marker");
         context.DoneReason = DoneReason.NoRockAtMarker;
         return StateOutcome.Raise(FlightSignal.NoRock);
+    }
+
+    private StateOutcome Recover(StopReason why)
+    {
+        recoveries++;
+        Quaternion heading = ShipAccess.GridTransform(context.Grid).Orientation;
+        Vector3 moved = WorldMath.Offset(legStart, ShipAccess.BoxCentre(context.Grid));
+        Vector3 side = moved - context.Line * Vector3.Dot(moved, context.Line);
+        // The push moved the ship away from what it hit; the next line goes further that way.
+        Vector3 away = side.Length() > 0.1f ? Vector3.Normalize(side) : Vector3.Transform(Vector3.UnitY, heading);
+        shift += away * ShiftMetres;
+        FlightLog.Info($"{context.Tag} APPROACH push ({why}) after {leg.Along:0.0} m, pushed {side.Length():0.00} m off the line: " +
+                       $"back {BackOffMetres:0} m, then a line {shift.Length():0.0} m to the side (try {recoveries} of {MaxRecoveries})");
+        recovery = new PlaceMove(context, -context.Line * BackOffMetres, heading, "approach back off");
+        return recovery.TryBegin() ? StateOutcome.Running : AfterBackOff();
+    }
+
+    private StateOutcome BackOff(double dt)
+    {
+        StepState step = recovery.Tick(dt);
+        if (!step.Arrived && step.Failure == StopReason.None) return StateOutcome.Running;
+        return AfterBackOff();
+    }
+
+    private StateOutcome AfterBackOff()
+    {
+        recovery = null;
+        return BeginLeg();
     }
 }

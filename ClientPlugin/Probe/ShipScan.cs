@@ -1,13 +1,16 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
+using ClientPlugin.Flight;
 using Keen.Game2.Simulation.WorldObjects.CubeBlocks;
 using Keen.Game2.Simulation.WorldObjects.CubeBlocks.MechanicalBlocks;
 using Keen.Game2.Simulation.WorldObjects.CubeGrids;
 using Keen.VRage.Core.Game.Systems;
 using Keen.VRage.DCS.Components;
+using Keen.VRage.Library.Mathematics;
 
 namespace ClientPlugin.Probe;
 
@@ -40,22 +43,48 @@ internal sealed class ShipScan
     public readonly List<GridInfo> Grids = new();
     public readonly List<DockLink> Links = new();
     public readonly List<(GridInfo Grid, string TaggedBy)> Mothers = new();
+    private readonly Dictionary<CubeGridComponent, GridInfo> byGrid = new();
+
+    /// <summary>When the full scan ran (<see cref="Stopwatch.GetTimestamp"/>).</summary>
+    public long BuiltAt;
+    /// <summary>Functional blocks the game listed at that time, and how many of them were left out as too far: for the log.</summary>
+    public int WorldBlocks, FarBlocks;
 
     public IEnumerable<GridInfo> Miners => Grids.Where(g => g.MinerTag != null).OrderBy(g => g.MinerTag, StringComparer.Ordinal);
 
     private static readonly ConditionalWeakTable<CubeGridComponent, StrongBox<int>> Numbers = new();
     private static int lastNumber;
 
-    public static ShipScan Build(Session session)
+    /// <summary>
+    /// <paramref name="anchors"/> given: only grids within <paramref name="radius"/> metres of one of them are read.
+    /// The far ones cost one dictionary lookup per block, no name, no object.
+    /// </summary>
+    public static ShipScan Build(Session session, IReadOnlyList<Vector3D> anchors = null, double radius = 0)
     {
-        ShipScan scan = new();
-        Dictionary<CubeGridComponent, GridInfo> byGrid = new();
+        Dictionary<CubeGridComponent, bool> near = anchors == null ? null : new();
+        ShipScan scan = new() { BuiltAt = Stopwatch.GetTimestamp() };
+        Dictionary<CubeGridComponent, GridInfo> byGrid = scan.byGrid;
 
         foreach (Entity entity in session.GetEntitiesOfType<FunctionalBlockComponent>())
         {
             FunctionalBlockComponent block = entity.TryGet<FunctionalBlockComponent>();
             CubeGridComponent grid = block?.Grid;
             if (grid == null) continue;
+            scan.WorldBlocks++;
+            if (near != null)
+            {
+                if (!near.TryGetValue(grid, out bool isNear))
+                {
+                    Vector3D position = ShipAccess.GridTransform(grid).Position;
+                    isNear = anchors.Any(a => Vector3D.Distance(a, position) <= radius);
+                    near.Add(grid, isNear);
+                }
+                if (!isNear)
+                {
+                    scan.FarBlocks++;
+                    continue;
+                }
+            }
             if (!byGrid.TryGetValue(grid, out GridInfo info))
             {
                 info = new GridInfo { Grid = grid, Name = grid.DisplayName.EvaluateText() ?? "" };
@@ -73,19 +102,39 @@ internal sealed class ShipScan
             if (grid.MinerTag != null)
                 grid.Key = $"{grid.MinerTag}#{Numbers.GetValue(grid.Grid, _ => new StrongBox<int>(++lastNumber)).Value}";
 
-            foreach (BlockInfo block in grid.Blocks)
-            {
-                ConnectorComponent connector = block.Entity.TryGet<ConnectorComponent>();
-                if (connector == null || !connector.IsConnected) continue;
-                Entity root = connector.GetConnectedRoot();
-                CubeGridComponent other = root?.TryGet<CubeGridComponent>();
-                GridInfo otherInfo = null;
-                if (other != null) byGrid.TryGetValue(other, out otherInfo);
-                scan.Links.Add(new DockLink(grid, block, otherInfo, root));
-            }
+            scan.AddLinks(grid);
         }
 
         return scan;
+    }
+
+    private void AddLinks(GridInfo grid)
+    {
+        foreach (BlockInfo block in grid.Blocks)
+        {
+            ConnectorComponent connector = block.Entity.TryGet<ConnectorComponent>();
+            if (connector == null || !connector.IsConnected) continue;
+            Entity root = connector.GetConnectedRoot();
+            CubeGridComponent other = root?.TryGet<CubeGridComponent>();
+            GridInfo otherInfo = null;
+            if (other != null) byGrid.TryGetValue(other, out otherInfo);
+            Links.Add(new DockLink(grid, block, otherInfo, root));
+        }
+    }
+
+    /// <summary>
+    /// Reads the connector locks again, only on the miners, the mother ships and the grids that were linked:
+    /// cheap, and docking never waits for the next full scan. A grid that just got linked and is none of those
+    /// shows at the next full scan.
+    /// </summary>
+    public void RefreshLinks()
+    {
+        HashSet<GridInfo> grids = Links.Select(l => l.Grid).ToHashSet();
+        foreach (GridInfo miner in Grids) if (miner.MinerTag != null) grids.Add(miner);
+        foreach ((GridInfo mother, _) in Mothers) grids.Add(mother);
+        Links.Clear();
+        foreach (GridInfo grid in Grids)
+            if (grids.Contains(grid)) AddLinks(grid);
     }
 
     private static string FindTag(GridInfo grid)
