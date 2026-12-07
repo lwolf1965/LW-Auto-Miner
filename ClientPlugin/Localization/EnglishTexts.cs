@@ -1,5 +1,4 @@
-﻿using System.Globalization;
-using System;
+﻿using System;
 using ClientPlugin.Flight;
 
 namespace ClientPlugin.Localization;
@@ -7,6 +6,9 @@ namespace ClientPlugin.Localization;
 /// <summary>ScreenTextTests holds these texts word for word.</summary>
 internal sealed class EnglishTexts : UiTexts
 {
+    public override string Code => "en";
+    protected override NumberStyle Numbers => NumberStyle.English;
+
     public override string SettingsTitle => "LW Auto Miner settings";
     public override string SettingsMinCells => "Minimum ore cells (lines and list)";
     public override string SettingsSpacing => "Line spacing, % of drill area";
@@ -23,29 +25,9 @@ internal sealed class EnglishTexts : UiTexts
     public override string StopAllButton => "Stop all";
     public override string CloseButton => "Close";
     public override string NoMiners => "No tagged miners found";
-    public override string OreRow(string ore, double distance, string amount) =>
-        $"{ore} · {distance:0} m · {amount}";
-    /// <summary>Thousands of tonnes as kt and millions as Mt, so a big deposit stays short.</summary>
-    public override string OreTonnes(double tonnes) => tonnes >= 1_000_000 ? $"~{TwoDigits(tonnes / 1_000_000)} Mt"
-        : tonnes >= 1000 ? $"~{TwoDigits(tonnes / 1000)} kt" : $"~{TwoDigits(tonnes)} t";
-    public override string OreNotCounted => "… t";
     public override string OreUnreadable => "too far to count";
-    /// <summary>Two significant digits, with a space between thousands.</summary>
-    private static string TwoDigits(double value)
-    {
-        if (value <= 0) return "0";
-        double step = Math.Pow(10, Math.Floor(Math.Log10(value)) - 1);
-        double rounded = Math.Round(value / step, MidpointRounding.AwayFromZero) * step;
-        return rounded >= 10
-            ? rounded.ToString("#,0", CultureInfo.InvariantCulture).Replace(',', ' ')
-            : rounded.ToString("0.##", CultureInfo.InvariantCulture);
-    }
-
     public override string Battery(string charge) => "Battery " + charge;
     public override string Hydrogen(string level) => "Hydrogen " + level;
-    public override string Percent(double percent) => $"{percent:0}%";
-    public override string Cargo(double tonnes, double? max) => $"{tonnes:0} / {max?.ToString("0") ?? NoValue} t";
-
     public override string InfoProblems => "Problems";
     public override string InfoNoAntenna => "No antenna";
     public override string InfoNoOreDetector => "No ore detector";
@@ -91,18 +73,7 @@ internal sealed class EnglishTexts : UiTexts
     public override string InfoPresent => "present";
     public override string InfoNotFound => "not found";
     public override string InfoMotherShip => "Mother ship";
-    public override string Number(double value, int decimals) =>
-        Math.Round(value, decimals, MidpointRounding.AwayFromZero)
-            .ToString("N" + decimals, CultureInfo.InvariantCulture).Replace(',', ' ');
-    public override string TonnesValue(double tonnes, int decimals) => Number(tonnes, decimals) + " t";
-    public override string GravityValue(double g) => g.ToString("0.00", CultureInfo.InvariantCulture) + " g";
-    public override string WorkingOf(int working, int total) => $"{working} / {total}";
-    public override string CountOf(string name, int count) => $"{name} × {count}";
-    public override string Kilowatts(double kilowatts) => Number(kilowatts, 0) + " kW";
     public override string NeedOfSupply(double need, double supply) => $"{Number(need, 0)} of {Kilowatts(supply)}";
-    public override string Metres(double metres) => Number(metres, 0) + " m";
-    public override string AreaValue(double width, double height) =>
-        FormattableString.Invariant($"{width:0.0} × {height:0.0} m");
 
     public override string Ready => "Ready";
     public override string MinerLost => "Lost: no saved flight, fly it to the dock";
@@ -125,14 +96,14 @@ internal sealed class EnglishTexts : UiTexts
     public override string FindWayHomeNoSignal => "Find way home: no signal";
     public override string FindWayHomeMotherMoving => "Find way home: mother moving";
     public override string FindWayHomeBlocked => "Find way home: way blocked, waiting";
-    public override string Moving(double along, double length) => $"Moving {along:0} / {length:0} m";
-    public override string Returning(double along, double length) => $"Returning {along:0} / {length:0} m";
+    public override string Moving(double along, double length) => $"Moving {Whole(along)} / {Whole(length)} m";
+    public override string Returning(double along, double length) => $"Returning {Whole(along)} / {Whole(length)} m";
     public override string WaitingFor(string minerName) => "Waiting for " + minerName;
     public override string WaitingForOneThatWaits(string minerName) => $"waiting for {minerName}, which waits too";
-    public override string Drilling(double depth, double length) => $"Drilling {depth:0}/{length:0} m";
-    public override string BackingOut(double depth, double length) => $"Backing out {depth:0}/{length:0} m";
+    public override string Drilling(double depth, double length) => $"Drilling {Whole(depth)}/{Whole(length)} m";
+    public override string BackingOut(double depth, double length) => $"Backing out {Whole(depth)}/{Whole(length)} m";
     public override string Stuck(bool inOre, double depth, double length) =>
-        inOre ? $"stuck in ore {depth:0}/{length:0} m" : $"stuck in rock {depth:0}/{length:0} m";
+        inOre ? $"stuck in ore {Whole(depth)}/{Whole(length)} m" : $"stuck in rock {Whole(depth)}/{Whole(length)} m";
 
     public override string NotReady(string why) => "Not ready: " + why;
     public override string Stopped(string why) => "Stopped: " + why;

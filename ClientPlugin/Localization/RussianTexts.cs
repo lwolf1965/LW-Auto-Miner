@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Globalization;
 using ClientPlugin.Flight;
 
 namespace ClientPlugin.Localization;
@@ -10,6 +9,14 @@ namespace ClientPlugin.Localization;
 /// </summary>
 internal sealed class RussianTexts : UiTexts
 {
+    public override string Code => "ru";
+    protected override NumberStyle Numbers => NumberStyle.Spaced;
+    protected override string TonneUnit => "т";
+    protected override string KilotonneUnit => "кт";
+    protected override string MegatonneUnit => "Мт";
+    protected override string KilowattUnit => "кВт";
+    protected override string MetreUnit => "м";
+
     public override string SettingsTitle => "Настройки LW Auto Miner";
     public override string SettingsMinCells => "Минимум ячеек руды (линии и список)";
     public override string SettingsSpacing => "Шаг линий, % от площади бура";
@@ -26,33 +33,9 @@ internal sealed class RussianTexts : UiTexts
     public override string StopAllButton => "Стоп всех";
     public override string CloseButton => "Закрыть";
     public override string NoMiners => "Шахтёры с тегом не найдены";
-    public override string OreRow(string ore, double distance, string amount) =>
-        $"{ore} · {distance:0} м · {amount}";
-    /// <summary>Thousands of tonnes as кт and millions as Мт, so a big deposit stays short.</summary>
-    public override string OreTonnes(double tonnes) => tonnes >= 1_000_000 ? $"~{TwoDigits(tonnes / 1_000_000)} Мт"
-        : tonnes >= 1000 ? $"~{TwoDigits(tonnes / 1000)} кт" : $"~{TwoDigits(tonnes)} т";
-    public override string OreNotCounted => "… т";
     public override string OreUnreadable => "слишком далеко";
-
-    /// <summary>Two significant digits, a space between thousands, a comma for decimals.</summary>
-    private static string TwoDigits(double value)
-    {
-        if (value <= 0) return "0";
-        double step = Math.Pow(10, Math.Floor(Math.Log10(value)) - 1);
-        double rounded = Math.Round(value / step, MidpointRounding.AwayFromZero) * step;
-        return rounded >= 10
-            ? rounded.ToString("#,0", CultureInfo.InvariantCulture).Replace(',', ' ')
-            : rounded.ToString("0.##", CultureInfo.InvariantCulture).Replace('.', ',');
-    }
-
-    private static string Decimal(double value, string format) =>
-        value.ToString(format, CultureInfo.InvariantCulture).Replace('.', ',');
-
     public override string Battery(string charge) => "Батарея " + charge;
     public override string Hydrogen(string level) => "Водород " + level;
-    public override string Percent(double percent) => $"{percent:0}%";
-    public override string Cargo(double tonnes, double? max) => $"{tonnes:0} / {max?.ToString("0") ?? NoValue} т";
-
     public override string InfoProblems => "Проблемы";
     public override string InfoNoAntenna => "Нет антенны";
     public override string InfoNoOreDetector => "Нет детектора руды";
@@ -99,18 +82,7 @@ internal sealed class RussianTexts : UiTexts
     public override string InfoPresent => "есть";
     public override string InfoNotFound => "не найдена";
     public override string InfoMotherShip => "Материнский корабль";
-    public override string Number(double value, int decimals) =>
-        Math.Round(value, decimals, MidpointRounding.AwayFromZero)
-            .ToString("N" + decimals, CultureInfo.InvariantCulture).Replace(',', ' ').Replace('.', ',');
-    public override string TonnesValue(double tonnes, int decimals) => Number(tonnes, decimals) + " т";
-    public override string GravityValue(double g) => Decimal(g, "0.00") + " g";
-    public override string WorkingOf(int working, int total) => $"{working} / {total}";
-    public override string CountOf(string name, int count) => $"{name} × {count}";
-    public override string Kilowatts(double kilowatts) => Number(kilowatts, 0) + " кВт";
     public override string NeedOfSupply(double need, double supply) => $"{Number(need, 0)} из {Kilowatts(supply)}";
-    public override string Metres(double metres) => Number(metres, 0) + " м";
-    public override string AreaValue(double width, double height) =>
-        Decimal(width, "0.0") + " × " + Decimal(height, "0.0") + " м";
 
     public override string Ready => "Готов";
     public override string MinerLost => "Потерян: нет сохранённого полёта, верните его к доку";
@@ -133,14 +105,14 @@ internal sealed class RussianTexts : UiTexts
     public override string FindWayHomeNoSignal => "Поиск пути домой: нет сигнала";
     public override string FindWayHomeMotherMoving => "Поиск пути домой: материнский корабль движется";
     public override string FindWayHomeBlocked => "Поиск пути домой: путь закрыт, ожидание";
-    public override string Moving(double along, double length) => $"Движение {along:0} / {length:0} м";
-    public override string Returning(double along, double length) => $"Возврат {along:0} / {length:0} м";
+    public override string Moving(double along, double length) => $"Движение {Whole(along)} / {Whole(length)} м";
+    public override string Returning(double along, double length) => $"Возврат {Whole(along)} / {Whole(length)} м";
     public override string WaitingFor(string minerName) => "Ждёт " + minerName;
     public override string WaitingForOneThatWaits(string minerName) => $"ждёт {minerName}, который тоже ждёт";
-    public override string Drilling(double depth, double length) => $"Бурение {depth:0}/{length:0} м";
-    public override string BackingOut(double depth, double length) => $"Выход назад {depth:0}/{length:0} м";
+    public override string Drilling(double depth, double length) => $"Бурение {Whole(depth)}/{Whole(length)} м";
+    public override string BackingOut(double depth, double length) => $"Выход назад {Whole(depth)}/{Whole(length)} м";
     public override string Stuck(bool inOre, double depth, double length) =>
-        inOre ? $"застрял в руде {depth:0}/{length:0} м" : $"застрял в породе {depth:0}/{length:0} м";
+        inOre ? $"застрял в руде {Whole(depth)}/{Whole(length)} м" : $"застрял в породе {Whole(depth)}/{Whole(length)} м";
 
     public override string NotReady(string why) => "Не готов: " + why;
     public override string Stopped(string why) => "Остановлен: " + why;

@@ -4,16 +4,16 @@
     <!-- The ID of your plugin, never change this -->
     <Id>7C1D4E52-9B3A-4F0E-8A61-2D5C9E7B4A18</Id>
 
-    <!-- GitHub repository ID (repository not created yet) -->
+    <!-- GitHub repository ID -->
     <RepoId>lwolf1965/LW-Auto-Miner</RepoId>
 
-    <FriendlyName>LW Auto Miner (probe)</FriendlyName>
+    <FriendlyName>LW Auto Miner</FriendlyName>
 
     <Author>LoneWolf2K</Author>
 
-    <Tooltip>Test build: flies miner [M1] a short straight line out of its dock.</Tooltip>
+    <Tooltip>Automatic miner ships: fly to ore, drill, come home, dock.</Tooltip>
 
-    <Description>Test build, not for release. Flies miner [M1] towards an ore marker. F3 stops it. Use a test world.</Description>
+    <Description>Alpha. Flies a tagged miner ship from your base or mother ship to an ore marker, drills, returns, docks and waits to be unloaded, then flies the next trip. Works in space and on planets, in 14 languages. The miner does not stop for players. Use a test world first.</Description>
 
     <SourceDirectories>
         <Directory>ClientPlugin</Directory>

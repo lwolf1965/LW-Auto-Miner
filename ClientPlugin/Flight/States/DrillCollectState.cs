@@ -133,7 +133,7 @@ internal sealed class DrillCollectState : IFlightState
     /// <summary>Log only, see <see cref="CollectBallLog"/>. The first set also goes to the game log.</summary>
     private void LogBalls(bool toGameLog)
     {
-        if (ballLogFailed) return;
+        if (ballLogFailed || !Config.Current.Diagnostics) return;
         try
         {
             Stopwatch watch = Stopwatch.StartNew();

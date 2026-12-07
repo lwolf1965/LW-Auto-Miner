@@ -10,7 +10,11 @@ namespace ClientPlugin.Probe;
 /// </summary>
 internal static class ProbeLog
 {
+    /// <summary>About 30 MB of text: then the file is moved to the previous one and a new one starts.</summary>
+    private const long MaxCharacters = 30_000_000;
+
     private static string path;
+    private static long written;
     private static readonly object Gate = new(); // the dialog logs its errors from the UI thread
     private static readonly HashSet<string> Failures = new();
 
@@ -21,6 +25,7 @@ internal static class ProbeLog
         {
             Directory.CreateDirectory(dataDir);
             path = Path.Combine(dataDir, "LwAutoMiner-probe.log");
+            written = 0;
             File.WriteAllText(path, "");
             Info("Probe log file: " + path);
         }
@@ -68,7 +73,18 @@ internal static class ProbeLog
         if (path == null) return;
         try
         {
-            lock (Gate) File.AppendAllText(path, $"{DateTime.Now:HH:mm:ss.fff} {level} {message}{Environment.NewLine}");
+            lock (Gate)
+            {
+                if (written > MaxCharacters)
+                {
+                    File.Copy(path, Path.ChangeExtension(path, ".previous.log"), overwrite: true);
+                    File.WriteAllText(path, "");
+                    written = 0;
+                }
+                string line = $"{DateTime.Now:HH:mm:ss.fff} {level} {message}{Environment.NewLine}";
+                File.AppendAllText(path, line);
+                written += line.Length;
+            }
         }
         catch (Exception e)
         {

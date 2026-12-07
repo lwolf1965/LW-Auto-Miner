@@ -62,6 +62,7 @@ internal static class YieldProbe
     private static readonly HashSet<DrillDefinition> DescribedDrills = new();
     private static WeakReference<VoxelMaterialGameDefinitionPostProcessor> describedMaterials;
     private static bool failed;
+    private static bool installed;
 
     private static AccessTools.FieldRef<DrillComponent, VoxelMaterialGameDefinitionPostProcessor> materialsField;
     private static Func<DrillComponent, VoxelStorageComponentBase> storageOf;
@@ -78,6 +79,7 @@ internal static class YieldProbe
                 prefix: new HarmonyMethod(typeof(YieldProbe), nameof(DrillPrefix)));
             harmony.Patch(AccessTools.Method(typeof(DrillComponent), "Mine", new[] { typeof(bool) }),
                 postfix: new HarmonyMethod(typeof(YieldProbe), nameof(MinePostfix)));
+            installed = true;
             FlightLog.Info("YIELD probe installed.");
         }
         catch (Exception e)
@@ -270,7 +272,7 @@ internal static class YieldProbe
     /// <summary>On the server's update thread: the storage may be read here.</summary>
     public static void OnUpdate(Session session, bool updateLifetime)
     {
-        if (failed || !updateLifetime) return;
+        if (!installed || failed || !updateLifetime) return;
         try
         {
             if (!ServerWorld.TryFind(session, out _, out _)) return;

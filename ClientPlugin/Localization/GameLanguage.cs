@@ -7,16 +7,16 @@ namespace ClientPlugin.Localization;
 /// <summary>The language the game is set to. Read when the texts are asked for, so a change shows at once.</summary>
 internal static class GameLanguage
 {
-    public static bool IsRussian()
+    /// <summary>The game's culture name such as "de-DE", or null when it cannot be read.</summary>
+    public static string CultureName()
     {
         try
         {
-            string culture = Singleton<LocalizationManager>.Instance.CurrentCulture.String;
-            return culture != null && culture.StartsWith("ru", StringComparison.OrdinalIgnoreCase);
+            return Singleton<LocalizationManager>.Instance.CurrentCulture.String;
         }
         catch (Exception)
         {
-            return false;
+            return null;
         }
     }
 }

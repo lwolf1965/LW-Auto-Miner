@@ -48,7 +48,7 @@ public static class ScreenTextTests
     public static void RussianFollowsTheGameLanguage()
     {
         Assert.Equal("Start", UiTexts.Current.StartButton);
-        UiTexts.RussianSelected = () => true;
+        UiTexts.CultureName = () => "ru-RU";
         try
         {
             Assert.Equal("Старт", UiTexts.Current.StartButton);
@@ -67,7 +67,7 @@ public static class ScreenTextTests
         }
         finally
         {
-            UiTexts.RussianSelected = null;
+            UiTexts.CultureName = null;
         }
         Assert.Equal("Start", UiTexts.Current.StartButton);
     }

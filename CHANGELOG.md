@@ -1,0 +1,13 @@
+﻿# Changelog
+
+## 0.1.0.3 - first alpha release
+* Flight: undock, fly to an ore marker, drill, come home, dock, wait for unloading, next trip.
+* New parallel lines after a line is used up; return by waypoints only where the way bends.
+* Drills `Front` or `Down` (level flight for atmosphere miners).
+* Several miners at once: one deposit, one miner; waiting for room in the dock and at the way home.
+* Ore list with a rough tonnage; tooltip with mass, thrust, power and link; status lights.
+* 14 languages, following the game language. English and Russian are reviewed, the others are not yet.
+* `Diagnostics` switch in `Config.xml`: the study tools (reports, recorder, probes) are off by default.
+* Flight and probe logs roll at about 30 million characters.
+* Self-check of the drill reflection at load.
+* Docs in English and Russian. MIT license.

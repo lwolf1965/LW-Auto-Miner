@@ -96,6 +96,7 @@ internal static class ProbeEngine
         Stopwatch watch = Stopwatch.StartNew();
         ShipScan scan = lastScan = ShipScan.Build(session);
         Ore.Attach(scan);
+        if (!Config.Current.Diagnostics) return; // the flight needs the scan and the ore subscriptions, not the report
         detection.Update(session, scan); // logs on change, between full reports too
 
         string layout = scan.Layout();

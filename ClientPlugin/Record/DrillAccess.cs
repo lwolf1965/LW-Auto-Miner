@@ -1,3 +1,4 @@
+using ClientPlugin.Flight;
 using ClientPlugin.Probe;
 using Keen.VRage.DCS.Components;
 using System;
@@ -26,6 +27,23 @@ internal static class DrillAccess
 
     private static readonly AccessTools.FieldRef<DrillComponent, VoxelMaterialGameDefinitionPostProcessor> MaterialsField =
         AccessTools.FieldRefAccess<DrillComponent, VoxelMaterialGameDefinitionPostProcessor>("_gameMaterials");
+
+    /// <summary>
+    /// Called when the plugin loads: a game update that renames what is read here is named in the log at once, not as a
+    /// failed flight later.
+    /// </summary>
+    public static bool Check()
+    {
+        try
+        {
+            return CutOf != null && DefinitionField != null && DetectedField != null && MaterialsField != null;
+        }
+        catch (Exception e)
+        {
+            FlightLog.Error("DRILLS the game's drill cannot be read (a game update?), flights will fail: " + e);
+            return false;
+        }
+    }
 
     /// <summary>Primary action is collect, secondary is remove.</summary>
     public static (ShapeDefinition Shape, WorldTransform Transform) Cut(DrillComponent drill, bool primary) => CutOf(drill, primary);

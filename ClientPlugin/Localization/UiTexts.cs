@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Globalization;
 using ClientPlugin.Flight;
 
 namespace ClientPlugin.Localization;
@@ -17,14 +19,80 @@ internal abstract class UiTexts
     public const string PluginTitle = "LW Auto Miner";
 
     public static readonly UiTexts English = new EnglishTexts();
-
     public static readonly UiTexts Russian = new RussianTexts();
+    public static readonly UiTexts Czech = new CzechTexts();
+    public static readonly UiTexts German = new GermanTexts();
+    public static readonly UiTexts Spanish = new SpanishTexts();
+    public static readonly UiTexts French = new FrenchTexts();
+    public static readonly UiTexts Italian = new ItalianTexts();
+    public static readonly UiTexts Japanese = new JapaneseTexts();
+    public static readonly UiTexts Korean = new KoreanTexts();
+    public static readonly UiTexts Polish = new PolishTexts();
+    public static readonly UiTexts PortugueseBrazil = new PortugueseBrazilTexts();
+    public static readonly UiTexts Turkish = new TurkishTexts();
+    public static readonly UiTexts ChineseSimplified = new ChineseSimplifiedTexts();
+    public static readonly UiTexts ChineseTraditional = new ChineseTraditionalTexts();
 
-    /// <summary>Set by the plugin to tell whether the game language is Russian; not set (English) in the tests.</summary>
-    public static Func<bool> RussianSelected { get; set; }
+    /// <summary>Every language, English first. The tests walk this list.</summary>
+    public static readonly IReadOnlyList<UiTexts> All = new[]
+    {
+        English, Russian, Czech, German, Spanish, French, Italian, Japanese, Korean, Polish, PortugueseBrazil, Turkish,
+        ChineseSimplified, ChineseTraditional,
+    };
 
-    /// <summary>Follows the game language: Russian for ru-*, English for all others (Lone 3 Dec).</summary>
-    public static UiTexts Current => RussianSelected?.Invoke() == true ? Russian : English;
+    /// <summary>Set by the plugin to read the game language (a culture name such as "de-DE"); not set (English) in the tests.</summary>
+    public static Func<string> CultureName { get; set; }
+
+    /// <summary>Follows the game language, English for every language not translated.</summary>
+    public static UiTexts Current => For(CultureName?.Invoke());
+
+    /// <summary>The texts for a culture name such as "pt-BR", "zh-Hant-TW" or "de"; English when it is not known.</summary>
+    public static UiTexts For(string culture)
+    {
+        if (string.IsNullOrWhiteSpace(culture)) return English;
+        string name = culture.Trim().Replace('_', '-');
+        int dash = name.IndexOf('-');
+        string language = (dash < 0 ? name : name.Substring(0, dash)).ToLowerInvariant();
+        return language switch
+        {
+            "ru" => Russian,
+            "cs" => Czech,
+            "de" => German,
+            "es" => Spanish,
+            "fr" => French,
+            "it" => Italian,
+            "ja" => Japanese,
+            "ko" => Korean,
+            "pl" => Polish,
+            "pt" => PortugueseBrazil,
+            "tr" => Turkish,
+            "zh" => IsTraditionalChinese(name) ? ChineseTraditional : ChineseSimplified,
+            _ => English,
+        };
+    }
+
+    private static bool IsTraditionalChinese(string name) =>
+        name.Contains("Hant", StringComparison.OrdinalIgnoreCase) ||
+        name.EndsWith("-TW", StringComparison.OrdinalIgnoreCase) ||
+        name.EndsWith("-HK", StringComparison.OrdinalIgnoreCase) ||
+        name.EndsWith("-MO", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The culture the texts are written for, as the game names its language folders.</summary>
+    public abstract string Code { get; }
+
+    /// <summary>How numbers are written in this language: the decimal mark and the thousands separator.</summary>
+    protected abstract NumberStyle Numbers { get; }
+
+    // Units. Latin symbols unless a language overrides them.
+    protected virtual string TonneUnit => "t";
+    protected virtual string KilotonneUnit => "kt";
+    protected virtual string MegatonneUnit => "Mt";
+    protected virtual string KilowattUnit => "kW";
+    protected virtual string MetreUnit => "m";
+    protected virtual string GravityUnit => "g";
+
+    /// <summary>A whole number, the same in every culture.</summary>
+    protected static string Whole(double value) => value.ToString("0", CultureInfo.InvariantCulture);
 
     // The settings dialog.
     public abstract string SettingsTitle { get; }
@@ -45,19 +113,25 @@ internal abstract class UiTexts
     public abstract string CloseButton { get; }
     public abstract string NoMiners { get; }
     /// <summary>An ore marker in the dropdown: distance from the miner in metres and the ore in its box.</summary>
-    public abstract string OreRow(string ore, double distance, string amount);
-    /// <summary>A predicted ore mass, rounded to two digits and marked as rough.</summary>
-    public abstract string OreTonnes(double tonnes);
+    public string OreRow(string ore, double distance, string amount) => $"{ore} · {Whole(distance)} {MetreUnit} · {amount}";
+    /// <summary>
+    /// A predicted ore mass, rounded to two digits and marked as rough. Thousands of tonnes as kt and millions as Mt, so
+    /// a big deposit stays short.
+    /// </summary>
+    public string OreTonnes(double tonnes) => tonnes >= 1_000_000
+        ? $"~{Numbers.TwoDigits(tonnes / 1_000_000)} {MegatonneUnit}"
+        : tonnes >= 1000 ? $"~{Numbers.TwoDigits(tonnes / 1000)} {KilotonneUnit}" : $"~{Numbers.TwoDigits(tonnes)} {TonneUnit}";
     /// <summary>In place of the tonnage until the ore is counted.</summary>
-    public abstract string OreNotCounted { get; }
+    public string OreNotCounted => "… " + TonneUnit;
     /// <summary>In place of the tonnage of a marker whose ore cannot be read.</summary>
     public abstract string OreUnreadable { get; }
     /// <summary>An ore row of a deposit that another miner works on.</summary>
     public abstract string Battery(string charge);
     public abstract string Hydrogen(string level);
-    public abstract string Percent(double percent);
+    public virtual string Percent(double percent) => Whole(percent) + "%";
     /// <summary>Cargo now and the safe maximum, in tonnes. <paramref name="max"/> is null when unknown.</summary>
-    public abstract string Cargo(double tonnes, double? max);
+    public string Cargo(double tonnes, double? max) =>
+        $"{Whole(tonnes)} / {(max.HasValue ? Whole(max.Value) : NoValue)} {TonneUnit}";
 
     // The tooltip on a miner's name, see MinerSheet. InfoWeakest marks the smallest thrust.
     public abstract string InfoProblems { get; }
@@ -98,16 +172,18 @@ internal abstract class UiTexts
     public abstract string InfoPresent { get; }
     public abstract string InfoNotFound { get; }
     public abstract string InfoMotherShip { get; }
-    /// <summary>A number with a space between thousands.</summary>
-    public abstract string Number(double value, int decimals);
-    public abstract string TonnesValue(double tonnes, int decimals);
-    public abstract string GravityValue(double g);
-    public abstract string WorkingOf(int working, int total);
-    public abstract string CountOf(string name, int count);
-    public abstract string Kilowatts(double kilowatts);
+    /// <summary>A number with the thousands separator and decimal mark of the language.</summary>
+    public string Number(double value, int decimals) => Numbers.Group(value, decimals);
+    public string TonnesValue(double tonnes, int decimals) => Number(tonnes, decimals) + " " + TonneUnit;
+    public string GravityValue(double g) => Numbers.Fixed(g, "0.00") + " " + GravityUnit;
+    public string WorkingOf(int working, int total) => $"{working} / {total}";
+    public string CountOf(string name, int count) => $"{name} × {count}";
+    public string Kilowatts(double kilowatts) => Number(kilowatts, 0) + " " + KilowattUnit;
+    /// <summary>The power a flight needs, then what the ship supplies.</summary>
     public abstract string NeedOfSupply(double need, double supply);
-    public abstract string Metres(double metres);
-    public abstract string AreaValue(double width, double height);
+    public string Metres(double metres) => Number(metres, 0) + " " + MetreUnit;
+    public string AreaValue(double width, double height) =>
+        Numbers.Fixed(width, "0.0") + " × " + Numbers.Fixed(height, "0.0") + " " + MetreUnit;
 
     // What a miner is doing.
     public abstract string Ready { get; }

@@ -6,14 +6,24 @@ namespace ClientPlugin.Flight;
 
 /// <summary>
 /// LwAutoMiner-flight.log: events (also in the probe and game logs) and 10 position samples per second. The previous
-/// file is kept.
+/// file is kept. A file past <see cref="MaxCharacters"/> is closed and a new one started, so a long game never fills the disk.
 /// </summary>
 internal static class FlightLog
 {
+    /// <summary>About 30 MB of text.</summary>
+    private const long MaxCharacters = 30_000_000;
+
     private static StreamWriter writer;
+    private static string folder;
+    private static long written;
     private static readonly object Gate = new(); // the dialog logs its errors from the UI thread
 
-    public static void Open(string dataDir) => writer = LogFiles.StartNew(dataDir, "LwAutoMiner-flight", "flight log file");
+    public static void Open(string dataDir)
+    {
+        folder = dataDir;
+        written = 0;
+        writer = LogFiles.StartNew(dataDir, "LwAutoMiner-flight", "flight log file");
+    }
 
     public static void Info(string message) { ProbeLog.Info("FLIGHT " + message); Line("INFO ", message); }
     public static void Warn(string message) { ProbeLog.Warn("FLIGHT " + message); Line("WARN ", message); }
@@ -24,7 +34,18 @@ internal static class FlightLog
     {
         try
         {
-            lock (Gate) writer?.WriteLine($"{DateTime.Now:HH:mm:ss.fff} {level} {message}");
+            lock (Gate)
+            {
+                if (writer == null) return;
+                if (written > MaxCharacters)
+                {
+                    writer.Dispose(); // the file is still open for writing and must be closed before it is copied
+                    Open(folder);
+                }
+                string line = $"{DateTime.Now:HH:mm:ss.fff} {level} {message}";
+                writer?.WriteLine(line);
+                written += line.Length + 2;
+            }
         }
         catch (Exception e)
         {

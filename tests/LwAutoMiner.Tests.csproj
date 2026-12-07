@@ -56,6 +56,19 @@
     <Compile Include="../ClientPlugin/Localization/UiTexts.cs" Link="Plugin/UiTexts.cs" />
     <Compile Include="../ClientPlugin/Localization/EnglishTexts.cs" Link="Plugin/EnglishTexts.cs" />
     <Compile Include="../ClientPlugin/Localization/RussianTexts.cs" Link="Plugin/RussianTexts.cs" />
+    <Compile Include="../ClientPlugin/Localization/NumberStyle.cs" Link="Plugin/NumberStyle.cs" />
+    <Compile Include="../ClientPlugin/Localization/CzechTexts.cs" Link="Plugin/CzechTexts.cs" />
+    <Compile Include="../ClientPlugin/Localization/GermanTexts.cs" Link="Plugin/GermanTexts.cs" />
+    <Compile Include="../ClientPlugin/Localization/SpanishTexts.cs" Link="Plugin/SpanishTexts.cs" />
+    <Compile Include="../ClientPlugin/Localization/FrenchTexts.cs" Link="Plugin/FrenchTexts.cs" />
+    <Compile Include="../ClientPlugin/Localization/ItalianTexts.cs" Link="Plugin/ItalianTexts.cs" />
+    <Compile Include="../ClientPlugin/Localization/JapaneseTexts.cs" Link="Plugin/JapaneseTexts.cs" />
+    <Compile Include="../ClientPlugin/Localization/KoreanTexts.cs" Link="Plugin/KoreanTexts.cs" />
+    <Compile Include="../ClientPlugin/Localization/PolishTexts.cs" Link="Plugin/PolishTexts.cs" />
+    <Compile Include="../ClientPlugin/Localization/PortugueseBrazilTexts.cs" Link="Plugin/PortugueseBrazilTexts.cs" />
+    <Compile Include="../ClientPlugin/Localization/TurkishTexts.cs" Link="Plugin/TurkishTexts.cs" />
+    <Compile Include="../ClientPlugin/Localization/ChineseSimplifiedTexts.cs" Link="Plugin/ChineseSimplifiedTexts.cs" />
+    <Compile Include="../ClientPlugin/Localization/ChineseTraditionalTexts.cs" Link="Plugin/ChineseTraditionalTexts.cs" />
     <Compile Include="../ClientPlugin/Flight/LoadLimits.cs" Link="Plugin/LoadLimits.cs" />
     <Compile Include="../ClientPlugin/Flight/MiningScenario.cs" Link="Plugin/MiningScenario.cs" />
     <Compile Include="../ClientPlugin/Flight/OreNames.cs" Link="Plugin/OreNames.cs" />

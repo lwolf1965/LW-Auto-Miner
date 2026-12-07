@@ -27,24 +27,29 @@ public class Plugin : IPlugin
         ProbeLog.Open(dataDir);
         ProbeLog.Info($"Loaded {Name} {Version} (probe and flight test 1). {BuildInfo()}");
         FlightLog.Open(dataDir);
+        Config.Current = ConfigStorage.Load(dataDir);
         FlightSaveStore.Open(dataDir);
         FlightSaveStore.Written -= FlightControl.TakeWritten;
         FlightSaveStore.Written += FlightControl.TakeWritten;
         OreFactors.OnProblem = FlightLog.Warn;
         OreFactors.Open(dataDir);
-        ManualRecorder.Open(dataDir);
-        MotherLog.Open(dataDir);
+        bool diagnostics = Config.Current.Diagnostics;
+        if (diagnostics)
+        {
+            ManualRecorder.Open(dataDir);
+            MotherLog.Open(dataDir);
+        }
         FlightLog.Info($"{Name} {Version}. {BuildInfo()}");
-        Config.Current = ConfigStorage.Load(dataDir);
-        UiTexts.RussianSelected = GameLanguage.IsRussian;
+        UiTexts.CultureName = GameLanguage.CultureName;
         Config.Current.Apply();
         FlightLog.Info($"SETTINGS loaded: {Config.Current.Describe()}");
+        DrillAccess.Check();
         try
         {
             Harmony harmony = new(Name);
             harmony.PatchAll(Assembly.GetExecutingAssembly());
             ProbeLog.Info("Patches applied.");
-            YieldProbe.Install(harmony);
+            if (diagnostics) YieldProbe.Install(harmony);
         }
         catch (Exception e)
         {
