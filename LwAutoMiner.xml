@@ -7,6 +7,9 @@
     <!-- GitHub repository ID -->
     <RepoId>lwolf1965/LW-Auto-Miner</RepoId>
 
+    <!-- The commit of the release that PluginHub builds -->
+    <Commit>4005d134c2d8a5791af7834edbe79b15db422752</Commit>
+
     <FriendlyName>LW Auto Miner</FriendlyName>
 
     <Author>LoneWolf2K</Author>
