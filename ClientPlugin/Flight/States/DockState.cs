@@ -36,7 +36,9 @@ internal sealed class DockState : IFlightState
         float length = way.Length();
         FlightLog.Info($"{context.Tag} DOCK final stretch {length:0.000} m. {context.DescribeDocking()}");
         if (length <= FlightLimits.ArriveDistance) return BeginCapture();
-        leg = new StraightLeg(context.Tag, context.Input, context.DockCheck(), -context.Plan.Axis, way / length,
+        // The connector may be beyond the dock point (after a catch that failed): then the stretch goes out.
+        Vector3 axis = DockApproach.Axis(way, context.HomePlace().Outward, context.Plan.Axis);
+        leg = new StraightLeg(context.Tag, context.Input, context.DockCheck(), axis, way / length,
             MiningScenario.Docking(length), rockStandOff: null);
         progress = new ProgressWatch(FlightLimits.ProgressDistance, FlightLimits.NoProgressSeconds);
         return leg.TryBegin() ? StateOutcome.Running : StateOutcome.Fail(StopReason.NoThrust);

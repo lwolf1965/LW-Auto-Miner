@@ -21,11 +21,25 @@ internal sealed class HomeBook
 
     private readonly HashSet<CubeGridComponent> explained = new();
 
+    /// <summary>Miners the game had no place for in the last scan; each is logged once.</summary>
+    private readonly HashSet<CubeGridComponent> unplaced = new();
+
     public void Assign(ShipScan scan, Fleet fleet, IReadOnlyList<SavedFlight> loaded)
     {
         Lost.Clear();
         foreach (GridInfo miner in scan.Miners)
         {
+            if (!HasPlace(miner.Grid))
+            {
+                // 7 Dec, game 4.1.1.84: right after a load the game threw NullReference reading a grid's place, and the
+                // flight control stopped. The miner waits where it is until the game has its place (Lost: "not found").
+                miner.Home = null;
+                Lost.Add(miner.Grid);
+                if (unplaced.Add(miner.Grid))
+                    FlightLog.Info($"{miner.MinerTag} HOME the game has no place for this ship yet (a load or a removal): it waits");
+                continue;
+            }
+            unplaced.Remove(miner.Grid);
             GridInfo started = Mother(scan, fleet.ActiveOn(miner.Grid)?.HomeGrid) ?? Docked(scan, miner);
             if (started != null) known.AddOrUpdate(miner.Grid, started.Grid);
             bool remembered = known.TryGetValue(miner.Grid, out CubeGridComponent before);
@@ -49,7 +63,15 @@ internal sealed class HomeBook
     {
         known = new ConditionalWeakTable<CubeGridComponent, CubeGridComponent>();
         explained.Clear();
+        unplaced.Clear();
     }
+
+    /// <summary>True when the game can give the grid's place. False for a grid the game has not set up or is removing.</summary>
+    private static bool HasPlace(CubeGridComponent grid) => GameRead.Try(() => ShipAccess.GridTransform(grid), out _);
+
+    /// <summary>The scan's mother ships that have a place; the others cannot be measured to.</summary>
+    private static IEnumerable<GridInfo> PlacedMothers(ShipScan scan) =>
+        scan.Mothers.Select(m => m.Grid).Where(m => HasPlace(m.Grid));
 
     /// <summary>
     /// Log only, once per miner (4 Dec 00:04: M1 had records but none fitted after a load): how far the miner is from the
@@ -91,7 +113,7 @@ internal sealed class HomeBook
         if (loaded.Count == 0) return null;
         Pose now = FlightContext.GridPoseOf(miner.Grid);
         Vector3D from = ShipAccess.BoxCentre(miner.Grid);
-        GridInfo fitting = scan.Mothers.Select(m => m.Grid)
+        GridInfo fitting = PlacedMothers(scan)
             .Where(m => ResumeRules.Best(loaded, miner.MinerTag, miner.Name, m.Name, now) is { Fits: true })
             .OrderBy(m => Vector3D.Distance(from, ShipAccess.BoxCentre(m.Grid)))
             .FirstOrDefault();
@@ -107,7 +129,7 @@ internal sealed class HomeBook
         return same.Length == 1 ? same[0] : null;
     }
 
-    private static GridInfo Nearest(ShipScan scan, Vector3D from) => scan.Mothers.Select(m => m.Grid)
+    private static GridInfo Nearest(ShipScan scan, Vector3D from) => PlacedMothers(scan)
         .OrderBy(m => Vector3D.Distance(from, ShipAccess.BoxCentre(m.Grid)))
         .FirstOrDefault();
 }

@@ -11,3 +11,5 @@
 * Flight and probe logs roll at about 30 million characters.
 * Self-check of the drill reflection at load.
 * Docs in English and Russian. MIT license.
+* Docking: the last stretch goes the right way when the ship ends beyond the dock point.
+* After a world load, a ship the game has no place for yet waits instead of stopping the flight control.
