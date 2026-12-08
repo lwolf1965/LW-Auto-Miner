@@ -34,12 +34,14 @@ internal sealed class FlightContext
     public OreCount Ores { get; }
     public FlightRoutes Routes { get; }
 
+    private IReadOnlyList<Blocker> waitingFor = [];
+
     /// <summary>The miners this one waits for now; empty when it does not wait.</summary>
-    public IReadOnlyList<Blocker> WaitingFor { get; private set; } = Array.Empty<Blocker>();
+    public IReadOnlyList<Blocker> WaitingFor { get => waitingFor; private set => waitingFor = value; }
 
     private string shownTraffic;
 
-    /// <summary>Whether no other miner holds a part of the wanted room. If not, <see cref="WaitingFor"/> says who.</summary>
+    /// <summary>Whether no other miner holds a part of the wanted room. If not, <see cref="GetWaitingFor()"/> says who.</summary>
     public bool WayIsClear(Claim wanted)
     {
         List<Claim> others = Traffic.ClaimsExcept(Key).ToList();

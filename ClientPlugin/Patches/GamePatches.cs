@@ -10,7 +10,7 @@ using Keen.VRage.Core.Game.Systems;
 namespace ClientPlugin.Patches;
 
 /// <summary>Captures an entity whose Scene leads to GameCoreScene (same hook as LW Cargo Manager).</summary>
-[HarmonyPatch(typeof(InputGameComponent), "Init", new Type[0])]
+[HarmonyPatch(typeof(InputGameComponent), "Init", [])]
 internal static class InputInitPatch
 {
     private static void Postfix(InputGameComponent __instance)
@@ -21,7 +21,7 @@ internal static class InputInitPatch
 }
 
 /// <summary>Runs the probe after each Session.Update(bool updateLifetime).</summary>
-[HarmonyPatch(typeof(Session), nameof(Session.Update), new[] { typeof(bool) })]
+[HarmonyPatch(typeof(Session), nameof(Session.Update), argumentTypes: [typeof(bool)])]
 internal static class SessionUpdatePatch
 {
     private static void Postfix(Session __instance, bool __0)
