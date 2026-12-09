@@ -37,5 +37,32 @@ The game does not connect, and the flight ends with `Stopped: docking failed` af
 ## 6. After a world load a miner that was in the rock goes home by itself, 3 tries
 The miner flies back to the start of its line. If it cannot dock in 3 tries, it waits for the pilot.
 
+## 7. A move between two saved waypoints can cross rock
+The saved waypoints of the way out are thinned (straight ones dropped) and the rock between the rest is not checked.
+Seen on 9 Dec (M5): on the way home the second of 14 waypoints was a 41.6 m move with rock at 10.2 m, and the flight
+stopped with `Stopped: obstacle - terrain or object`.
+* The miner stays where it is. Fly it out of the rock and dock it by hand. **Dock** again leads to the same waypoint.
+* A fix is planned: every move between saved waypoints is to be checked and planned round.
+
+## 8. A miner can come home with the hold half full
+If less than 200 kg comes in for 30 s while the hold is at least half full, the plugin calls the hold full. In thin ore,
+or when the miner is stuck and circling, this happens too early. Seen on 9 Dec: M1 came home with 42.6 t of 78 t.
+* Nothing is lost. The miner unloads and goes again.
+* A fix is planned: the share of the cargo limit is to rise.
+
+## 9. A miner in thin ore can repeat stuck and back-off cycles
+Seen on 9 Dec (M1): four times in about eight minutes the miner got stuck, backed off and circled its nose again.
+It got out each time, but slowly. The cause is not found yet.
+
+## 10. Other players
+* The plugin uses only grids you own. A guest's tagged grid is ignored. This has not been tested with other players yet.
+* The miner does not stop for players. Guests get no warning that an empty miner flies near them.
+* The ore detectors of tagged ships keep scanning while the world is loaded, also when no flight runs.
+
+## 11. Saved flights of a newer version are not read
+The saved-flights file of a newer version can hold a flight state that an older version does not know. The older version
+leaves the file unchanged, loads no saved flights and logs `SAVE file ... is not used and not changed`. Going back to the
+newer version reads the file again. Do not switch versions with flights waiting to be resumed.
+
 ## Report a bug
 See [Bug reports](../README.md#bug-reports) in the README. Please add the end of `LwAutoMiner-flight.log`.

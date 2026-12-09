@@ -5,6 +5,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
 using ClientPlugin.Flight;
+using Keen.Game2.Simulation.GameSystems.Ownership;
 using Keen.Game2.Simulation.WorldObjects.CubeBlocks;
 using Keen.Game2.Simulation.WorldObjects.CubeBlocks.MechanicalBlocks;
 using Keen.Game2.Simulation.WorldObjects.CubeGrids;
@@ -55,6 +56,7 @@ internal sealed class ShipScan
 
     private static readonly ConditionalWeakTable<CubeGridComponent, StrongBox<int>> Numbers = new();
     private static int lastNumber;
+    private static readonly ConditionalWeakTable<CubeGridComponent, object> Refused = new();
 
     /// <summary>
     /// <paramref name="anchors"/> given: only grids within <paramref name="radius"/> metres of one of them are read.
@@ -95,9 +97,25 @@ internal sealed class ShipScan
             info.Blocks.Add(new BlockInfo { Entity = entity, Block = block, Name = block.DisplayName.EvaluateText() ?? "" });
         }
 
+        bool knownPlayer = AccessCheck.TryLocalPlayer(out IdentityId me);
         foreach (GridInfo grid in scan.Grids)
         {
+<<<<<<< HEAD
             grid.MinerTag = NameTags.FindMiner(grid.Blocks.Select(b => b.Name).Prepend(grid.Name));
+=======
+            // Only the local player's own grids are miners or mother ships: a guest's grid with a tag in a name is none.
+            if (!knownPlayer || !AccessCheck.CanUse(grid.Blocks[0].Entity, grid.Grid, me))
+            {
+                if (knownPlayer && (NameTags.IsMother(grid.Name) || NameTags.FindMiner(grid.Blocks.Select(b => b.Name).Prepend(grid.Name)) != null)
+                    && Refused.TryAdd(grid.Grid, null))
+                    ProbeLog.Info($"SCAN grid '{grid.Name}' carries a tag but is not yours: not used");
+                scan.AddLinks(grid);
+                continue;
+            }
+            string taggedBy = FindTag(grid);
+            if (taggedBy != null) scan.Mothers.Add((grid, taggedBy));
+            else grid.MinerTag = NameTags.FindMiner(grid.Blocks.Select(b => b.Name).Prepend(grid.Name));
+>>>>>>> main
             if (grid.MinerTag != null)
                 grid.Key = $"{grid.MinerTag}#{Numbers.GetValue(grid.Grid, _ => new StrongBox<int>(++lastNumber)).Value}";
 

@@ -29,3 +29,6 @@
 * Docs in English and Russian. MIT license.
 * Docking: the last stretch goes the right way when the ship ends beyond the dock point.
 * After a world load, a ship the game has no place for yet waits instead of stopping the flight control.
+* Fix (PluginHub review): the plugin compiles through Pulsar's compiler. The drill data and the mining probe no longer name `DictionaryReader` (CS0433).
+* Fix (PluginHub review): only grids owned by the local player are miners or homes. A guest's tagged grid on a hosted world is ignored.
+* Docs: known bugs and limits updated (other players, saved flights, way home, half-full hold).
