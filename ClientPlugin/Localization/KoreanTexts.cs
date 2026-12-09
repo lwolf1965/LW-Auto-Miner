@@ -27,6 +27,11 @@ internal sealed class KoreanTexts : UiTexts
     public override string DockAllButton => "전체 도킹";
     public override string StopAllButton => "전체 정지";
     public override string CloseButton => "닫기";
+    public override string MinerSetupTitle => "채굴기 설정";
+    public override string SetupUsePlugin(int percent) => $"플러그인 설정 사용 ({Percent(percent)})";
+    public override string ApplyButton => "적용";
+    public override string CancelButton => "취소";
+    public override string SetupLocked => "채굴기가 비행 중입니다. 변경 사항은 다음 출격부터 적용됩니다.";
     public override string NoMiners => "태그된 채굴기를 찾을 수 없음";
     public override string OreUnreadable => "너무 멀어 계산 불가";
     public override string Battery(string charge) => $"배터리 {charge}";

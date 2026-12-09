@@ -27,6 +27,11 @@ internal sealed class ChineseTraditionalTexts : UiTexts
     public override string DockAllButton => "全部對接";
     public override string StopAllButton => "全部停止";
     public override string CloseButton => "關閉";
+    public override string MinerSetupTitle => "採礦船設定";
+    public override string SetupUsePlugin(int percent) => $"使用外掛設定（{Percent(percent)}）";
+    public override string ApplyButton => "套用";
+    public override string CancelButton => "取消";
+    public override string SetupLocked => "採礦船正在飛行：變更將在下次出航時生效。";
     public override string NoMiners => "找不到帶標籤的採礦船";
     public override string OreUnreadable => "太遠，無法計數";
     public override string Battery(string charge) => $"電池 {charge}";

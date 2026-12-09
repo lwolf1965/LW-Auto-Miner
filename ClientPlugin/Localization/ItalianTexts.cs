@@ -27,6 +27,11 @@ internal sealed class ItalianTexts : UiTexts
     public override string DockAllButton => "Attracca tutti";
     public override string StopAllButton => "Ferma tutti";
     public override string CloseButton => "Chiudi";
+    public override string MinerSetupTitle => "Impostazioni del minatore";
+    public override string SetupUsePlugin(int percent) => $"Usa l’impostazione del plugin ({Percent(percent)})";
+    public override string ApplyButton => "Applica";
+    public override string CancelButton => "Annulla";
+    public override string SetupLocked => "Il minatore è in volo: le modifiche valgono per il prossimo viaggio.";
     public override string NoMiners => "Nessun minatore con tag trovato";
     public override string OreUnreadable => "troppo lontano per contare";
     public override string Battery(string charge) => $"Batteria {charge}";

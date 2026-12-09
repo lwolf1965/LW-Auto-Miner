@@ -11,6 +11,10 @@
 * Way home: the whole way is planned before the flight, also when the way is clear or the saved corners are free: the move from the last corner to home is checked against the asteroid data and the mother ship's box (she may have moved, 9 Dec: M1 flew the detour into the rock beside her), going over the detour waypoints round her and backing off in free space where a move is blocked.
 * The corners the miner flies back through (saved ones and the ones found round the rock; near the mother ship they are planned again) become its way out, so a stop and a Dock press go on from them.
 * No tag on the home any more: a base or mother ship needs no `[Base ...]` or `[Mother ...]` name. The home of a miner is the grid and connector it is docked on; docking on another grid or connector makes that the new home, and it is remembered by the grid id. The refusal "no mother ship tag" is gone. Miner tags `[M1]` stay.
+* Departure from a dock with rock ahead (M1, 9 Dec: rock 21 m above the pad): the leg out of the dock stops short of the rock, with room to turn, instead of stopping the flight.
+* Short legs near rock: the obstacle rays of a turning leg look only 1.5 m past its end, so a short move home beside the rock is not stopped by rock beyond it.
+* A restored flight that goes home by itself (no drill run) finds the asteroid bodies itself and plans its way home like any other.
+* Miner dialog: a click on the miner's name opens its own window with all its data and its settings, Apply and Cancel. The drills side and the line spacing (own value, or the plugin's) are settings of the miner, kept in `LwAutoMiner-miner-settings.json`; the drills dropdown left the ore dialog. Locked during a flight. Texts in all 14 languages.
 
 ## 0.1.1.0 - first alpha release
 * Flight: undock, fly to an ore marker, drill, come home, dock, wait for unloading, next trip.

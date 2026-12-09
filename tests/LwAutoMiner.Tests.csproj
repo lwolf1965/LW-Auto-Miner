@@ -23,6 +23,7 @@
     <Compile Include="../ClientPlugin/Flight/OreSlabs.cs" Link="Plugin/OreSlabs.cs" />
     <Compile Include="../ClientPlugin/Flight/RayCount.cs" Link="Plugin/RayCount.cs" />
     <Compile Include="../ClientPlugin/Flight/OreFactors.cs" Link="Plugin/OreFactors.cs" />
+    <Compile Include="../ClientPlugin/Flight/MinerSettings.cs" Link="Plugin/MinerSettings.cs" />
     <Compile Include="../ClientPlugin/Flight/WayBack.cs" Link="Plugin/WayBack.cs" />
     <Compile Include="../ClientPlugin/Flight/WayTrack.cs" Link="Plugin/WayTrack.cs" />
     <Compile Include="../ClientPlugin/Flight/CargoStall.cs" Link="Plugin/CargoStall.cs" />

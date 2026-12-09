@@ -32,6 +32,11 @@ internal sealed class RussianTexts : UiTexts
     public override string DockAllButton => "Стыковка всех";
     public override string StopAllButton => "Стоп всех";
     public override string CloseButton => "Закрыть";
+    public override string MinerSetupTitle => "Настройки шахтёра";
+    public override string SetupUsePlugin(int percent) => $"Использовать настройку плагина ({Percent(percent)})";
+    public override string ApplyButton => "Применить";
+    public override string CancelButton => "Отмена";
+    public override string SetupLocked => "Шахтёр в полёте: изменения применятся к следующему рейсу.";
     public override string NoMiners => "Шахтёры с тегом не найдены";
     public override string OreUnreadable => "слишком далеко";
     public override string Battery(string charge) => "Батарея " + charge;

@@ -27,6 +27,11 @@ internal sealed class JapaneseTexts : UiTexts
     public override string DockAllButton => "全機ドッキング";
     public override string StopAllButton => "全機停止";
     public override string CloseButton => "閉じる";
+    public override string MinerSetupTitle => "採掘機の設定";
+    public override string SetupUsePlugin(int percent) => $"プラグインの設定を使う（{Percent(percent)}）";
+    public override string ApplyButton => "適用";
+    public override string CancelButton => "キャンセル";
+    public override string SetupLocked => "採掘機は飛行中です。変更は次の飛行から適用されます。";
     public override string NoMiners => "タグ付きの採掘機が見つかりません";
     public override string OreUnreadable => "遠すぎて計算できません";
     public override string Battery(string charge) => $"バッテリー {charge}";

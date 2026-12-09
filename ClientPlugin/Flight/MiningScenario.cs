@@ -12,6 +12,9 @@ internal static class MiningScenario
     /// <summary>Straight out of the dock.</summary>
     public static readonly LegProfile Departure = new(Length: 20, SpeedCap: 2, AbortSpeed: 2.5);
 
+    /// <summary>Room kept to rock ahead of the dock, besides half the ship box diagonal, when the departure is shorter than 20 m.</summary>
+    public const double DepartRockGap = 2;
+
     /// <summary>The game does no collision damage below 20 m/s.</summary>
     public const double ApproachSpeedCap = 10;
     public const double ApproachAbortSpeed = 12;

@@ -27,6 +27,11 @@ internal sealed class PolishTexts : UiTexts
     public override string DockAllButton => "Dokuj wszystkie";
     public override string StopAllButton => "Zatrzymaj wszystkie";
     public override string CloseButton => "Zamknij";
+    public override string MinerSetupTitle => "Ustawienia górnika";
+    public override string SetupUsePlugin(int percent) => $"Użyj ustawienia wtyczki ({Percent(percent)})";
+    public override string ApplyButton => "Zastosuj";
+    public override string CancelButton => "Anuluj";
+    public override string SetupLocked => "Górnik leci: zmiany obowiązują w jego następnej podróży.";
     public override string NoMiners => "Nie znaleziono górników z tagiem";
     public override string OreUnreadable => "za daleko do zliczenia";
     public override string Battery(string charge) => $"Bateria {charge}";

@@ -28,6 +28,11 @@ internal sealed class TurkishTexts : UiTexts
     public override string DockAllButton => "Tümünü kenetle";
     public override string StopAllButton => "Tümünü durdur";
     public override string CloseButton => "Kapat";
+    public override string MinerSetupTitle => "Madenci ayarları";
+    public override string SetupUsePlugin(int percent) => $"Eklenti ayarını kullan ({Percent(percent)})";
+    public override string ApplyButton => "Uygula";
+    public override string CancelButton => "İptal";
+    public override string SetupLocked => "Madenci uçuşta: değişiklikler bir sonraki seferinde geçerli olur.";
     public override string NoMiners => "Etiketli madenci bulunamadı";
     public override string OreUnreadable => "sayılamayacak kadar uzak";
     public override string Battery(string charge) => $"Pil {charge}";

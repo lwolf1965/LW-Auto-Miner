@@ -24,6 +24,11 @@ internal sealed class EnglishTexts : UiTexts
     public override string DockAllButton => "Dock all";
     public override string StopAllButton => "Stop all";
     public override string CloseButton => "Close";
+    public override string MinerSetupTitle => "Miner settings";
+    public override string SetupUsePlugin(int percent) => $"Use the plugin setting ({Percent(percent)})";
+    public override string ApplyButton => "Apply";
+    public override string CancelButton => "Cancel";
+    public override string SetupLocked => "The miner is flying: changes apply to its next trip.";
     public override string NoMiners => "No tagged miners found";
     public override string OreUnreadable => "too far to count";
     public override string Battery(string charge) => "Battery " + charge;

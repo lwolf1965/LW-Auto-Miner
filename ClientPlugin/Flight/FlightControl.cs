@@ -26,7 +26,7 @@ internal static class FlightControl
     private sealed record DockAllCommand : Command;
     private sealed record StopCommand(string Key) : Command;
     private sealed record StopAllCommand : Command;
-    private sealed record DrillsCommand(string Key, DrillSetting Setting) : Command;
+    private sealed record SetupCommand(string Key, MinerSetup Setup) : Command;
 
     private const double RowSeconds = 0.5;
     private const double MaxStepSeconds = 0.1;
@@ -85,8 +85,8 @@ internal static class FlightControl
     public static void RequestDockAll() => Commands.Enqueue(new DockAllCommand());
     public static void RequestStop(string key) => Commands.Enqueue(new StopCommand(key));
     public static void RequestStopAll() => Commands.Enqueue(new StopAllCommand());
-    public static void RequestDrills(string key, DrillSetting setting) =>
-        Commands.Enqueue(new DrillsCommand(key, setting));
+    public static void RequestSetup(string key, MinerSetup setup) =>
+        Commands.Enqueue(new SetupCommand(key, setup));
     public static void RequestEmergencyStop() => Interlocked.Exchange(ref emergency, 1);
 
     /// <summary>Server update thread only.</summary>
@@ -303,8 +303,8 @@ internal static class FlightControl
                 case StopCommand stop:
                     fleet.ActiveOf(stop.Key)?.Stop();
                     break;
-                case DrillsCommand drills when fleet.ActiveOf(drills.Key) == null:
-                    SetDrills(scan, drills);
+                case SetupCommand setup when fleet.ActiveOf(setup.Key) == null:
+                    SetSetup(scan, setup);
                     break;
                 case StartCommand start when !cannotStart && fleet.ActiveOf(start.Key) == null:
                     Start(session, scan, start);
@@ -316,15 +316,15 @@ internal static class FlightControl
         }
     }
 
-    /// <summary>The drill setting is kept by the miner's grid name in the plugin's settings file.</summary>
-    private static void SetDrills(ShipScan scan, DrillsCommand command)
+    /// <summary>The miner's own settings (Apply in its dialog) are kept by its grid name.</summary>
+    private static void SetSetup(ShipScan scan, SetupCommand command)
     {
         if (scan.Miners.FirstOrDefault(m => m.Key == command.Key) is not { } miner) return;
-        Config.Current.SetDrills(miner.Name, command.Setting);
-        ConfigStorage.Save(Config.Current);
+        if (!MinerSettings.Set(miner.Name, command.Setup)) return;
         Results.Remove(command.Key); // a refusal that was for the old setting
         nextRows = 0;
-        FlightLog.Info($"{miner.MinerTag} DRILLSETTING set to {command.Setting} for grid '{miner.Name}'");
+        string spacing = command.Setup.SpacingPercent is { } own ? $"{own} %" : "the plugin setting";
+        FlightLog.Info($"{miner.MinerTag} SETUP drills {command.Setup.Drills}, line spacing {spacing} for grid '{miner.Name}'");
     }
 
     private static void Start(Session session, ShipScan scan, StartCommand command)
@@ -610,7 +610,7 @@ internal static class FlightControl
                     MinerRows.Battery(miner), MinerRows.Hydrogen(miner), MinerRows.Cargo(lostLoad), lostLoad.OverMax,
                     oreCount.Listed(miner.Key, new List<OrePoint>(), now, lostLoad.MaxMass),
                     CanStart: false, CanDock: false, CanStop: false, Mining: null,
-                    Info: sheets.For(scan, miner, now), Drills: Config.Current.DrillsOf(miner.Name)));
+                    Info: sheets.For(scan, miner, now), Setup: MinerSettings.Of(miner.Name)));
                 continue;
             }
             FlightPlan plan = Preflight.Check(session, scan, miner, ProbeEngine.Ore, out StartRefusal refusal);
@@ -631,7 +631,7 @@ internal static class FlightControl
                 CanStart: plan != null && fleet.ActiveOf(miner.Key) == null,
                 CanDock: flying ? flight.CanDock : Saved(scan, miner) != null, CanStop: flying,
                 Mining: flying ? oreCount.WithAmount(miner.Key, Mining(flight.Target, miner), now) : null,
-                Info: sheets.For(scan, miner, now), Drills: Config.Current.DrillsOf(miner.Name)));
+                Info: sheets.For(scan, miner, now), Setup: MinerSettings.Of(miner.Name)));
         }
         return list;
     }

@@ -27,6 +27,11 @@ internal sealed class PortugueseBrazilTexts : UiTexts
     public override string DockAllButton => "Acoplar todos";
     public override string StopAllButton => "Parar todos";
     public override string CloseButton => "Fechar";
+    public override string MinerSetupTitle => "Configurações do minerador";
+    public override string SetupUsePlugin(int percent) => $"Usar a configuração do plugin ({Percent(percent)})";
+    public override string ApplyButton => "Aplicar";
+    public override string CancelButton => "Cancelar";
+    public override string SetupLocked => "O minerador está voando: as alterações valem para a próxima viagem.";
     public override string NoMiners => "Nenhum minerador com tag encontrado";
     public override string OreUnreadable => "longe demais para contar";
     public override string Battery(string charge) => $"Bateria {charge}";

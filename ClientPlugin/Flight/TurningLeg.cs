@@ -27,12 +27,11 @@ internal sealed class TurningLeg
     private readonly Vector3D start;
 
     private Vector3 turnRate;
+    private const double LegEndMargin = 1.5; // m beyond the end of the leg that the obstacle rays look
     private double planned;
     private double startTurn, leastTurn;
     private double seconds, stillSeconds, logAge, obstacleAge = ObstacleInterval; // check before the first thrust
     private bool pushing = true, turnLogged, playerLogged;
-    /// <summary>After a world save: the wider side limit holds until the ship is back inside the normal one.</summary>
-    private bool resumedWide;
     private double pushSeconds;
     private double mostSide;
     private double? looseUntil;
@@ -66,7 +65,6 @@ internal sealed class TurningLeg
         if (Braking) return;
         pushing = true; // it ends at once if the ship still has speed
         pushSeconds = 0;
-        resumedWide = true;
     }
 
     /// <summary>
@@ -138,9 +136,7 @@ internal sealed class TurningLeg
     private StopReason LimitPassed(in Moment now, double motherSpeed)
     {
         if (!double.IsFinite(now.TurnLeft + now.OffLine.Length())) return StopReason.Error;
-        double side = now.OffLine.Length();
-        if (side <= FlightLimits.TurningMaxSideDrift) resumedWide = false;
-        if (side > (resumedWide ? FlightLimits.TurningResumeSideDrift : FlightLimits.TurningMaxSideDrift)) return StopReason.OffLine;
+        if (now.OffLine.Length() > FlightLimits.TurningMaxSideDrift) return StopReason.OffLine;
         leastTurn = Math.Min(leastTurn, now.TurnLeft);
         if (now.TurnLeft > leastTurn + FlightLimits.TurnWrongWayDegrees) return StopReason.TurnFailed;
         FlightSample sample = new(Along, now.SpeedAlong, now.Velocity.Length(), SideDrift: 0, RotationDegrees: 0,
@@ -162,6 +158,9 @@ internal sealed class TurningLeg
         obstacleAge = 0;
         Vector3 leading = ShipAxes.MoveAxis(InShipAxes(direction, now.Orientation));
         double range = FlightMath.BrakingDistance(Math.Max(0, now.SpeedAlong), planned) + FlightLimits.ObstacleMargin;
+        // Rock beyond the end of the leg is for the next leg to watch: a short leg near the rock must not stop for it
+        // (Lone 9 Dec: M1 at its first stop, home point 4 m away, rock 5.9 m ahead).
+        range = Math.Min(range, Math.Max(0, profile.Length - Along) + LegEndMargin);
         Sighting seen = obstacles.Find(leading, direction, range);
         NotePlayerAndLoose(seen);
         if (seen.InTheWay is not { } hit) return StepState.Running;

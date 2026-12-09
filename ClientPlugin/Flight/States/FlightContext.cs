@@ -26,6 +26,9 @@ internal sealed class FlightContext
         Target = target;
         Input = new ShipInput(plan.Miner.MinerTag, plan.Miner.Grid);
         Miner = plan.Miner;
+        // The miner's own spacing, or the plugin setting.
+        LineSettings plugin = LineSettings.Current;
+        Settings = plugin with { SpacingPercent = MinerSettings.Spacing(plan.Miner.Name, plugin.SpacingPercent) };
         Ship.HoldPoint(plan.Miner, plan.ShipPoint);
     }
 
@@ -106,7 +109,7 @@ internal sealed class FlightContext
     public double RealMotherSpeed { get; set; }
 
     /// <summary>The line settings this flight started with, for all its trips.</summary>
-    public LineSettings Settings { get; } = LineSettings.Current;
+    public LineSettings Settings { get; }
 
     /// <summary>The player pressed Dock.</summary>
     public bool Recalled

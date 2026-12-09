@@ -28,6 +28,11 @@ internal sealed class CzechTexts : UiTexts
     public override string DockAllButton => "Zadokovat vše";
     public override string StopAllButton => "Zastavit vše";
     public override string CloseButton => "Zavřít";
+    public override string MinerSetupTitle => "Nastavení těžaře";
+    public override string SetupUsePlugin(int percent) => $"Použít nastavení pluginu ({Percent(percent)})";
+    public override string ApplyButton => "Použít";
+    public override string CancelButton => "Zrušit";
+    public override string SetupLocked => "Těžař letí: změny platí pro jeho další cestu.";
     public override string NoMiners => "Nenalezeni žádní těžaři se štítkem";
     public override string OreUnreadable => "příliš daleko pro spočítání";
     public override string Battery(string charge) => $"Baterie {charge}";

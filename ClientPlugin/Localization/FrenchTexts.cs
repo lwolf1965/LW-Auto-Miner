@@ -28,6 +28,11 @@ internal sealed class FrenchTexts : UiTexts
     public override string DockAllButton => "Tout amarrer";
     public override string StopAllButton => "Tout arrêter";
     public override string CloseButton => "Fermer";
+    public override string MinerSetupTitle => "Réglages du mineur";
+    public override string SetupUsePlugin(int percent) => $"Utiliser le réglage du plugin ({Percent(percent)})";
+    public override string ApplyButton => "Appliquer";
+    public override string CancelButton => "Annuler";
+    public override string SetupLocked => "Le mineur est en vol : les changements valent pour son prochain trajet.";
     public override string NoMiners => "Aucun mineur étiqueté trouvé";
     public override string OreUnreadable => "trop loin pour compter";
     public override string Battery(string charge) => $"Batterie {charge}";

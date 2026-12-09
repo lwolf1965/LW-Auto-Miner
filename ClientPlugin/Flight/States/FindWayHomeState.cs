@@ -94,9 +94,17 @@ internal sealed class FindWayHomeState : IFlightState
     /// and where a move is blocked it backs off, up to 300 m, and looks for a way round. The saved corners were flown
     /// before, but the mother ship may have moved since (Lone 9 Dec: her bottom faced the miners, the pads on top).
     /// </summary>
+    private VoxelBodies bodies;
+
     private bool StartPlan(Vector3D[] saved, string why)
     {
-        if (context.Drill == null) return false;
+        // A flight restored away from its place has no drill run: the asteroid bodies are found here, with rays.
+        if (context.Drill != null) bodies = context.Drill.Bodies;
+        else
+        {
+            bodies = new VoxelBodies(context.Session, context.Grid);
+            bodies.Scan(VoxelBodies.Rays);
+        }
         shipStart = ShipAccess.BoxCentre(context.Grid);
         searchTo = context.HomePoint();
         CubeGridComponent mother = context.Plan.Mother.Grid;
@@ -107,16 +115,21 @@ internal sealed class FindWayHomeState : IFlightState
         motherHalf = motherSize * 0.5f;
         float grow = minerSize.Length() * 0.5f + 2; // a ball round the miner box, and some room
         motherGrow = new Vector3(grow, grow, grow);
-        planned = new List<Vector3D>(saved);
+        // The saved corners are waypoints, not a checked way: thinning them dropped the straight ones without a look at
+        // the rock between the rest (Lone 9 Dec: M5 stopped on corner 2 of 14). Every move between them is checked and,
+        // where blocked, planned round.
+        planned = new List<Vector3D>();
         (savedCorners, firstSegment) = (saved, true);
-        Vector3D from = saved.Length > 0 ? saved[^1] : shipStart;
-        targets = new Queue<Vector3D>(MotherDetour.Around(context, from, searchTo));
-        int waypoints = targets.Count;
+        Vector3D last = saved.Length > 0 ? saved[^1] : shipStart;
+        targets = new Queue<Vector3D>(saved);
+        int kept = targets.Count;
+        foreach (Vector3D waypoint in MotherDetour.Around(context, last, searchTo)) targets.Enqueue(waypoint);
+        int waypoints = targets.Count - kept;
         targets.Enqueue(searchTo);
-        FlightLog.Info($"{context.Tag} WAYHOME {why}: looking for a way through free space from " +
-                       $"{(saved.Length > 0 ? "the last saved corner" : "here")}, {waypoints} waypoint(s) round the mother ship, " +
+        FlightLog.Info($"{context.Tag} WAYHOME {why}: looking for a way through free space from here over " +
+                       $"{kept} saved corner(s), {waypoints} waypoint(s) round the mother ship, " +
                        $"back off up to {MiningScenario.FreeWayDistances[^1]:0} m");
-        BeginSegment(from, targets.Dequeue());
+        BeginSegment(shipStart, targets.Dequeue());
         return true;
     }
 
@@ -142,7 +155,7 @@ internal sealed class FindWayHomeState : IFlightState
     {
         Vector3 way = WorldMath.Offset(a, b);
         if (way.Length() < MiningScenario.HomeSkipDistance) return true;
-        if (!RockPath.Check(context, context.Drill.Bodies.Found, way, a).Clear) return false;
+        if (!RockPath.Check(context, bodies.Found, way, a).Clear) return false;
         // The mother ship is no rock: her box, widened by the miner's, is in the way except at the dock itself.
         if (SegmentBox.Hits(a, b, motherCentre, motherTurn, (b - searchTo).Length() < 0.5 ? motherHalf : motherHalf + motherGrow))
             return false;

@@ -28,6 +28,11 @@ internal sealed class GermanTexts : UiTexts
     public override string DockAllButton => "Alle andocken";
     public override string StopAllButton => "Alle stoppen";
     public override string CloseButton => "Schließen";
+    public override string MinerSetupTitle => "Miner-Einstellungen";
+    public override string SetupUsePlugin(int percent) => $"Plugin-Einstellung verwenden ({Percent(percent)})";
+    public override string ApplyButton => "Übernehmen";
+    public override string CancelButton => "Abbrechen";
+    public override string SetupLocked => "Das Schiff fliegt: Änderungen gelten für den nächsten Flug.";
     public override string NoMiners => "Keine Bergbauschiffe mit Tag gefunden";
     public override string OreUnreadable => "zu weit zum Zählen";
     public override string Battery(string charge) => $"Batterie {charge}";

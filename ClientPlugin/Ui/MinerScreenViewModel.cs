@@ -9,6 +9,9 @@ internal sealed class MinerScreenViewModel : ScreenViewModel
     public Action Refresh { get; set; }
     public Action Closed { get; set; }
 
+    /// <summary>The miner a miner's own dialog is for.</summary>
+    public string Key { get; init; }
+
     public MinerScreenViewModel()
     {
         KeepsOtherScreensVisible = false;

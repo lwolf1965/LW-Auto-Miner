@@ -33,6 +33,9 @@ public class Plugin : IPlugin
         FlightSaveStore.Written += FlightControl.TakeWritten;
         OreFactors.OnProblem = FlightLog.Warn;
         OreFactors.Open(dataDir);
+        MinerSettings.OnProblem = FlightLog.Warn;
+        MinerSettings.Open(dataDir);
+        MinerSettings.TakeOver(Config.Current.DrillsDownMiners);
         bool diagnostics = Config.Current.Diagnostics;
         if (diagnostics)
         {

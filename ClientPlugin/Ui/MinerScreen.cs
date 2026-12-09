@@ -6,6 +6,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
@@ -18,7 +19,7 @@ using Keen.VRage.UI.Screens;
 namespace ClientPlugin.Ui;
 
 /// <summary>
-/// Miner (status below) | Resources | Cargo | Drills | Ore | Start | Dock | Stop; one card per miner in a scrolling list, buttons
+/// Miner (status below) | Resources | Cargo | Ore | Start | Dock | Stop; one card per miner in a scrolling list, buttons
 /// below. Colours, cards and sizes are those of LW Build Planner's window.
 /// </summary>
 internal sealed class MinerScreen : ScreenView
@@ -29,7 +30,7 @@ internal sealed class MinerScreen : ScreenView
     /// </summary>
     private static readonly (string Group, double MinWidth)[] Columns =
     {
-        ("Miner", 340), ("Resources", 150), ("Cargo", 110), ("Drills", DrillsWidth + 10), ("Ore", OreWidth + 10),
+        ("Miner", 340), ("Resources", 150), ("Cargo", 110), ("Ore", OreWidth + 10),
         ("Start", 90), ("Dock", 90), ("Stop", 90)
     };
 
@@ -43,9 +44,6 @@ internal sealed class MinerScreen : ScreenView
     /// ("Magnesium · 9999 m · ~99 000 t"). A longer one, as in another language, is cut with "…".
     /// </summary>
     private const double OreWidth = 290;
-    /// <summary>Holds "Drills: Down" with the arrow.</summary>
-    private const double DrillsWidth = 150;
-    private const double LockedOpacity = 0.6;                                // the drills choice during a flight
     private const double ListSide = 8;                                       // left and right of the cards
     private const double CardEdgeWidth = 1, CardSide = 12;
 
@@ -164,8 +162,7 @@ internal sealed class MinerScreen : ScreenView
         UiTexts texts = UiTexts.Current;
         Grid header = NewGrid();
         header.Margin = new Thickness(ListSide + CardEdgeWidth + CardSide, 0, 0, 0); // above the text in the cards
-        // The drill setting needs no heading: its lines say what they are.
-        string[] names = { texts.MinerColumn, texts.ResourcesColumn, texts.CargoColumn, "", texts.OreColumn };
+        string[] names = { texts.MinerColumn, texts.ResourcesColumn, texts.CargoColumn, texts.OreColumn };
         for (int i = 0; i < names.Length; i++)
         {
             TextBlock heading = Text(names[i], TextSize, Head);
@@ -286,14 +283,6 @@ internal sealed class MinerScreen : ScreenView
             // Sets the text size of the open list too, whatever the game's style gives its items.
             ItemTemplate = new FuncDataTemplate<OreItem>((item, _) => OreLine(item)),
         };
-        private readonly ComboBox drills = new()
-        {
-            Width = DrillsWidth, Height = ControlHeight, MinHeight = 0, FontSize = TextSize,
-            Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
-            Padding = new Thickness(12, 0, 0, 0), VerticalContentAlignment = VerticalAlignment.Center,
-            ItemTemplate = new FuncDataTemplate<DrillSetting>((setting, _) => new TextBlock
-                { Text = UiTexts.Current.DrillsChoice(setting), FontSize = TextSize }),
-        };
         private readonly Button start = NewButton(UiTexts.Current.StartButton, 80);
         private readonly Button dock = NewButton(UiTexts.Current.DockButton, 80);
         private readonly Button stop = NewButton(UiTexts.Current.StopButton, 80);
@@ -328,11 +317,11 @@ internal sealed class MinerScreen : ScreenView
                 FlightControl.RequestStart(key, selected.Target);
             };
             dock.Click += (_, _) => FlightControl.RequestDock(key);
-            foreach (DrillSetting setting in Enum.GetValues<DrillSetting>()) drills.Items.Add(setting);
-            drills.SelectionChanged += (_, _) =>
+            // A click on the name opens the miner's own dialog: drills, line spacing and all its data.
+            nameHover.Cursor = new Cursor(StandardCursorType.Hand);
+            nameHover.PointerPressed += (_, e) =>
             {
-                if (filling || drills.SelectedItem is not DrillSetting setting) return;
-                FlightControl.RequestDrills(key, setting);
+                if (e.GetCurrentPoint(nameHover).Properties.IsLeftButtonPressed) MinerSetupScreen.Open(key);
             };
             stop.Click += (_, _) => FlightControl.RequestStop(key);
             ore.SelectionChanged += (_, _) =>
@@ -349,11 +338,10 @@ internal sealed class MinerScreen : ScreenView
             Add(columns, Stacked(nameHover, status), 0);
             Add(columns, Stacked(battery, hydrogen), 1);
             Add(columns, cargo, 2);
-            Add(columns, drills, 3);
-            Add(columns, ore, 4);
-            Add(columns, start, 5);
-            Add(columns, dock, 6);
-            Add(columns, stop, 7);
+            Add(columns, ore, 3);
+            Add(columns, start, 4);
+            Add(columns, dock, 5);
+            Add(columns, stop, 6);
             return new Border
             {
                 Child = columns,
@@ -395,31 +383,9 @@ internal sealed class MinerScreen : ScreenView
             if (dock.IsEnabled != miner.CanDock) dock.IsEnabled = miner.CanDock;
             if (stop.IsEnabled != miner.CanStop) stop.IsEnabled = miner.CanStop;
 
-            ShowDrills(miner);
-
             canStart = miner.CanStart;
             ShowOres(miner);
             ShowStart();
-        }
-
-        /// <summary>
-        /// Locked during a flight: it is set before Start. Dimmed, not disabled: the game's disabled style
-        /// paints the chosen text almost invisible, and the player wants to see which side is selected.
-        /// </summary>
-        private void ShowDrills(MinerRow miner)
-        {
-            bool locked = miner.CanStop;
-            if (drills.IsHitTestVisible == locked)
-            {
-                drills.IsHitTestVisible = !locked;
-                drills.Focusable = !locked;
-                drills.Opacity = locked ? LockedOpacity : 1;
-                if (locked) drills.IsDropDownOpen = false;
-            }
-            if (drills.IsDropDownOpen || drills.SelectedItem is DrillSetting shown && shown == miner.Drills) return;
-            filling = true; // changes made here are not the player's pick
-            drills.SelectedItem = miner.Drills;
-            filling = false;
         }
 
         /// <summary>Also greyed with no marker to pick, and while the picked one is used by another miner.</summary>

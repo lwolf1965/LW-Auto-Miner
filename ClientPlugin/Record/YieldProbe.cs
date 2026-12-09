@@ -15,7 +15,6 @@ using Keen.Game2.Simulation.WorldObjects.Tools.Voxels;
 using Keen.VRage.Core;
 using Keen.VRage.Core.Game.Systems;
 using Keen.VRage.DCS.Components;
-using Keen.VRage.Library.Collections.Readers;
 using Keen.VRage.Library.Definitions;
 using Keen.VRage.Library.Mathematics;
 using Keen.VRage.Library.Utils;
@@ -109,13 +108,14 @@ internal static class YieldProbe
         }
     }
 
-    private static void MinePostfix(DrillComponent __instance, bool __0,
-        (DictionaryReader<VoxelMaterialDefinition, int> Mined, bool ContentChanged, float YieldScale) __result)
+    // __result is the boxed tuple (Mined, ContentChanged, YieldScale); the type of Mined is not named (CS0433, see DrillAccess).
+    private static void MinePostfix(DrillComponent __instance, bool __0, object __result)
     {
         if (failed) return;
         try
         {
-            lock (Gate) Step(__instance, __0, __result.Mined, __result.YieldScale);
+            ITuple result = (ITuple)__result;
+            lock (Gate) Step(__instance, __0, (IReadOnlyDictionary<VoxelMaterialDefinition, int>)result[0], (float)result[2]);
         }
         catch (Exception e)
         {
@@ -123,7 +123,7 @@ internal static class YieldProbe
         }
     }
 
-    private static void Step(DrillComponent drill, bool collect, DictionaryReader<VoxelMaterialDefinition, int> mined,
+    private static void Step(DrillComponent drill, bool collect, IReadOnlyDictionary<VoxelMaterialDefinition, int> mined,
         float yieldScale)
     {
         DrillState state = StateOf(drill);

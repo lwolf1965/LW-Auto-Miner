@@ -113,14 +113,15 @@ internal sealed class MinerTip
         bool first = shown == null;
         shown = text;
         // Also while it is open: the values change in place.
-        Fill(sheet);
+        Fill(body, sheet);
         if (!first) return;
         ToolTip.SetTip(target, tip);
         ToolTip.SetPlacement(target, PlacementMode.Right);
         ToolTip.SetShowDelay(target, ShowDelayMilliseconds);
     }
 
-    private void Fill(MinerSheet sheet)
+    /// <summary>The sheet in <paramref name="body"/>; the miner's own dialog shows it too.</summary>
+    internal static void Fill(StackPanel body, MinerSheet sheet)
     {
         body.Children.Clear();
         if (sheet.Problems != null)

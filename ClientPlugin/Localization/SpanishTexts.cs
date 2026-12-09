@@ -28,6 +28,11 @@ internal sealed class SpanishTexts : UiTexts
     public override string DockAllButton => "Acoplar todos";
     public override string StopAllButton => "Detener todos";
     public override string CloseButton => "Cerrar";
+    public override string MinerSetupTitle => "Ajustes del minero";
+    public override string SetupUsePlugin(int percent) => $"Usar el ajuste del plugin ({Percent(percent)})";
+    public override string ApplyButton => "Aplicar";
+    public override string CancelButton => "Cancelar";
+    public override string SetupLocked => "El minero está volando: los cambios valen para su próximo viaje.";
     public override string NoMiners => "No se encontraron mineros con etiqueta";
     public override string OreUnreadable => "demasiado lejos para contar";
     public override string Battery(string charge) => $"Batería {charge}";
