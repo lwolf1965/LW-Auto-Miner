@@ -7,7 +7,6 @@ using HarmonyLib;
 using Keen.Game2.Simulation.WorldObjects.Tools.Voxels;
 using Keen.Game2.Simulation.WorldObjects.Tools.Voxels.TerrainBrushes;
 using Keen.VRage.Core;
-using Keen.VRage.Library.Collections.Readers;
 using Keen.VRage.Voxels.Definitions;
 
 namespace ClientPlugin.Record;
@@ -22,8 +21,11 @@ internal static class DrillAccess
     private static readonly AccessTools.FieldRef<DrillComponent, DrillDefinition> DefinitionField =
         AccessTools.FieldRefAccess<DrillComponent, DrillDefinition>("_definition");
 
-    private static readonly AccessTools.FieldRef<DrillComponent, DictionaryReader<VoxelMaterialDefinition, int>> DetectedField =
-        AccessTools.FieldRefAccess<DrillComponent, DictionaryReader<VoxelMaterialDefinition, int>>("_detectedDrillingContent");
+    // The field is a DictionaryReader struct. Its name is not written here: Pulsar's compiler also sees
+    // VRage.Library.Generator.dll, which has a type of the same name (CS0433, PR review 9 Dec). The struct is read through
+    // the interface it implements.
+    private static readonly System.Reflection.FieldInfo DetectedField =
+        AccessTools.Field(typeof(DrillComponent), "_detectedDrillingContent");
 
     private static readonly AccessTools.FieldRef<DrillComponent, VoxelMaterialGameDefinitionPostProcessor> MaterialsField =
         AccessTools.FieldRefAccess<DrillComponent, VoxelMaterialGameDefinitionPostProcessor>("_gameMaterials");
@@ -67,7 +69,7 @@ internal static class DrillAccess
     /// <summary>The materials the drill's last scan found under its active cut, with their amounts.</summary>
     public static IEnumerable<KeyValuePair<VoxelMaterialDefinition, int>> Detected(DrillComponent drill)
     {
-        foreach (KeyValuePair<VoxelMaterialDefinition, int> pair in DetectedField(drill))
+        foreach (KeyValuePair<VoxelMaterialDefinition, int> pair in (IReadOnlyDictionary<VoxelMaterialDefinition, int>)DetectedField.GetValue(drill))
             yield return pair;
     }
 
