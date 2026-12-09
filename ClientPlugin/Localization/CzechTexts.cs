@@ -182,6 +182,7 @@ internal sealed class CzechTexts : UiTexts
         StopReason.BackOutBlocked => "couvání blokováno",
         StopReason.DockingFailed => "dokování selhalo",
         StopReason.Stuck => "uvízl",
+        StopReason.Blocked => "zablokováno, nutný zásah pilota",
         StopReason.NotMovingDocked => "po odpojení se nehýbe, zadokován",
         StopReason.NotMovingNotDocked => "po odpojení se nehýbe, nezadokován",
         StopReason.HomeNoPowerDocked => "základna nemá energii, zadokován",

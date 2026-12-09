@@ -181,6 +181,7 @@ internal sealed class PolishTexts : UiTexts
         StopReason.BackOutBlocked => "cofanie zablokowane",
         StopReason.DockingFailed => "dokowanie nieudane",
         StopReason.Stuck => "utknął",
+        StopReason.Blocked => "zablokowany, wymagana interwencja pilota",
         StopReason.NotMovingDocked => "nie rusza po odłączeniu, zadokowany",
         StopReason.NotMovingNotDocked => "nie rusza po odłączeniu, niezadokowany",
         StopReason.HomeNoPowerDocked => "baza bez zasilania, zadokowany",

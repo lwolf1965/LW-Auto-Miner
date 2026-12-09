@@ -181,6 +181,7 @@ internal sealed class KoreanTexts : UiTexts
         StopReason.BackOutBlocked => "후진 막힘",
         StopReason.DockingFailed => "도킹 실패",
         StopReason.Stuck => "끼임",
+        StopReason.Blocked => "막힘, 조종사 개입 필요",
         StopReason.NotMovingDocked => "분리 후 움직이지 않음, 도킹됨",
         StopReason.NotMovingNotDocked => "분리 후 움직이지 않음, 도킹 안 됨",
         StopReason.HomeNoPowerDocked => "기지에 전력 없음, 도킹됨",

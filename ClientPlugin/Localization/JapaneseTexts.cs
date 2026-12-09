@@ -181,6 +181,7 @@ internal sealed class JapaneseTexts : UiTexts
         StopReason.BackOutBlocked => "後退がふさがれています",
         StopReason.DockingFailed => "ドッキング失敗",
         StopReason.Stuck => "動けません",
+        StopReason.Blocked => "進路が塞がれています。パイロットの操作が必要です",
         StopReason.NotMovingDocked => "切り離し後に動かない、ドッキング済み",
         StopReason.NotMovingNotDocked => "切り離し後に動かない、未ドッキング",
         StopReason.HomeNoPowerDocked => "拠点に電力がない、ドッキング済み",

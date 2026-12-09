@@ -12,17 +12,14 @@ internal sealed class FindWayHomeState : IFlightState
 {
     private readonly FlightContext context;
     private const double TrafficInterval = 0.5;
-    private const double BlockedLogSeconds = 30;
 
     private readonly WayHomeWatch watch = new();
     private double trafficAge = TrafficInterval;
     private WayHomeWait? shown;
-    private bool blocked;
-    private double blockedSeconds, blockedLogAge;
 
     public FindWayHomeState(FlightContext context) => this.context = context;
 
-    public string Status => blocked ? FlightText.FindWayHomeBlocked : shown switch
+    public string Status => shown switch
     {
         WayHomeWait.NoSignal => FlightText.FindWayHomeNoSignal,
         WayHomeWait.MotherMoving => FlightText.FindWayHomeMotherMoving,
@@ -57,7 +54,6 @@ internal sealed class FindWayHomeState : IFlightState
         }
         // The other miners first: the rays would take a flying one for an obstacle.
         trafficAge += dt;
-        if (blocked) { blockedSeconds += dt; blockedLogAge += dt; }
         if (trafficAge < TrafficInterval) return StateOutcome.Running;
         trafficAge = 0;
         if (!context.WayIsClear(context.Routes.Home())) return StateOutcome.Running;
@@ -108,19 +104,11 @@ internal sealed class FindWayHomeState : IFlightState
             return StateOutcome.Completed;
         if (seen.InTheWay is { } hit)
         {
-            // The flight does not end and the home stays: the miner waits and looks again until the way is free, for
-            // instance when a pilot has flown it clear of the rock (Lone 4 Dec, M1 lost its home this way).
-            if (!blocked || blockedLogAge >= BlockedLogSeconds)
-            {
-                FlightLog.Info($"{context.Tag} WAYHOME blocked: '{hit.Name}' at {hit.Distance:0.0} of {length:0.0} m, " +
-                               $"waiting for a free way ({blockedSeconds:0} s), parts: {hit.Parts}");
-                blockedLogAge = 0;
-            }
-            blocked = true;
-            return StateOutcome.Running;
+            // No waiting and no retry: a pilot has to free the miner (Lone 9 Dec).
+            FlightLog.Info($"{context.Tag} WAYHOME blocked: '{hit.Name}' at {hit.Distance:0.0} of {length:0.0} m, " +
+                           $"no way back through saved waypoints: stopped, pilot interaction required, parts: {hit.Parts}");
+            return StateOutcome.Fail(StopReason.Blocked);
         }
-        if (blocked) FlightLog.Info($"{context.Tag} WAYHOME the way is free again after {blockedSeconds:0} s");
-        blocked = false;
         FlightLog.Info($"{context.Tag} WAYHOME clear: {length:0.0} m, {context.DescribeHomeMove()}");
         return StateOutcome.Completed;
     }

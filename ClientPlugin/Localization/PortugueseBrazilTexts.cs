@@ -181,6 +181,7 @@ internal sealed class PortugueseBrazilTexts : UiTexts
         StopReason.BackOutBlocked => "recuo bloqueado",
         StopReason.DockingFailed => "falha ao acoplar",
         StopReason.Stuck => "preso",
+        StopReason.Blocked => "bloqueado, requer intervenção do piloto",
         StopReason.NotMovingDocked => "não se move após desacoplar, acoplado",
         StopReason.NotMovingNotDocked => "não se move após desacoplar, não acoplado",
         StopReason.HomeNoPowerDocked => "a base está sem energia, acoplado",

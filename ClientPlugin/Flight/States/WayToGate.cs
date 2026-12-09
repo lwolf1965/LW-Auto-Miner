@@ -73,6 +73,6 @@ internal sealed class WayToGate
     {
         FlightLog.Warn($"{context.Tag} NEWLINE the way back to the first save point is blocked, " +
                        $"{WayTo(Vector3.Zero).Length():0.00} m from it");
-        return StateOutcome.Fail(StopReason.BackOutBlocked);
+        return StateOutcome.Fail(StopReason.Blocked);
     }
 }

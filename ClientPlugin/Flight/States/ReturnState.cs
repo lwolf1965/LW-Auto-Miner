@@ -97,7 +97,7 @@ internal sealed class ReturnState : IFlightState
         {
             FlightLog.Warn($"{context.Tag} BACK OUT blocked at depth={Run.Depth:0.000}" +
                            (Run.StuckText == null ? "" : $" (before that: {Run.StuckText})"));
-            return StateOutcome.Fail(StopReason.BackOutBlocked);
+            return StateOutcome.Fail(StopReason.Blocked);
         }
         if (outcome.Signal != FlightSignal.Completed) return outcome;
         return part switch

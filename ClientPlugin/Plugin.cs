@@ -14,7 +14,7 @@ public class Plugin : IPlugin
 {
     public const string Name = "LwAutoMiner";
     /// <summary>The only place to change the version (AssemblyInfo.cs uses it). STAGE.FEATURE.FIX.BUILD.</summary>
-    public const string Version = "0.1.1.0";
+    public const string Version = "0.1.2.0";
 
     // Injected by Pulsar.
 #pragma warning disable CS0649

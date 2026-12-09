@@ -109,7 +109,28 @@ internal sealed class FlightContext
     public LineSettings Settings { get; } = LineSettings.Current;
 
     /// <summary>The player pressed Dock.</summary>
-    public bool Recalled { get; set; }
+    public bool Recalled
+    {
+        get => Job == FlightJob.Returning && JobReason == JobReason.Recalled;
+        set
+        {
+            if (value) Return(JobReason.Recalled);
+            else if (Recalled) (Job, JobReason) = (FlightJob.Mining, JobReason.None);
+        }
+    }
+
+    /// <summary>What the miner does now: mines, or goes home. The reason says why it goes home.</summary>
+    public FlightJob Job { get; private set; }
+
+    public JobReason JobReason { get; private set; }
+
+    /// <summary>The miner goes home for this reason. The first reason stays when the miner is going home already.</summary>
+    public void Return(JobReason reason)
+    {
+        if (Job == FlightJob.Returning && (reason != JobReason.Recalled || JobReason == JobReason.Recalled)) return;
+        (Job, JobReason) = (FlightJob.Returning, reason);
+        FlightLog.Info($"{Tag} JOB Returning, reason={reason}");
+    }
 
     public DoneReason DoneReason { get; set; }
 
@@ -209,6 +230,7 @@ internal sealed class FlightContext
         Plan = plan with { ShipPoint = Plan.ShipPoint };
         Target = target;
         Trip++;
+        (Job, JobReason) = (FlightJob.Mining, JobReason.None);
         (Line, RockAhead, Drill, CargoFull, Home) = (Vector3.Zero, null, null, false, null);
         Ship.Of(Miner).Cargo.ReleaseEmptyWeight();
         if (SavePoint != null && !SavePoint.Serves(target.Position))
@@ -235,6 +257,8 @@ internal sealed class FlightContext
         CargoFull = CargoFull,
         Trip = Trip,
         DoneReason = DoneReason,
+        Job = Job,
+        JobReason = JobReason,
         Ship = SavedPose.From(GridPoseOf(Grid)),
         Dock = SavedDock.From(Home, Plan.AxisName, Plan.Nose, Plan.NoseName, Plan.ShipPoint),
         Target = new SavedTarget(Target.Ore, Target.Name.Label, SavedVector.From(Target.Position),

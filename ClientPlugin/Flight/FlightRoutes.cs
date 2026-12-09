@@ -21,7 +21,7 @@ internal sealed class FlightRoutes
     {
         FlightState.Undock => context.Home == null ? null : Outbound(departing: true),
         FlightState.Depart => Outbound(departing: true),
-        FlightState.Turn or FlightState.Approach or FlightState.SavePointAlign or FlightState.TunnelEntry =>
+        FlightState.Turn or FlightState.Approach or FlightState.SavePointAlign or FlightState.TunnelFlight =>
             Outbound(departing: false),
         FlightState.DrillRemove or FlightState.DrillCollect or FlightState.GapTravel or FlightState.Stuck or
             FlightState.BackOff or FlightState.NoseCircle or FlightState.ReturnToStart or FlightState.Align or

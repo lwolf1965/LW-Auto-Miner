@@ -170,6 +170,7 @@ internal sealed class EnglishTexts : UiTexts
         StopReason.BackOutBlocked => "back out blocked",
         StopReason.DockingFailed => "docking failed",
         StopReason.Stuck => "stuck",
+        StopReason.Blocked => "blocked, pilot interaction required",
         StopReason.NotMovingDocked => "not moving after undock, docked",
         StopReason.NotMovingNotDocked => "not moving after undock, not docked",
         StopReason.HomeNoPowerDocked => "home has no power, docked",

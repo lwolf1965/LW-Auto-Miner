@@ -210,7 +210,7 @@ internal sealed class NewLineState : IFlightState
     {
         double off = WayTo(sidewaysStart).Length();
         FlightLog.Info($"{context.Tag} NEWLINE back where the move began: {off:0.000} m from it");
-        if (off > MiningScenario.NewLineShort) return StateOutcome.Fail(StopReason.BackOutBlocked);
+        if (off > MiningScenario.NewLineShort) return StateOutcome.Fail(StopReason.Blocked);
         return recalledInMove || context.Recalled
             ? GoHome(FlightSignal.Recall, "dock button")
             : NextPlace($"no room on the way to {chosen.Place.Name}");

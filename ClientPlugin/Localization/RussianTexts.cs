@@ -184,6 +184,7 @@ internal sealed class RussianTexts : UiTexts
         StopReason.BackOutBlocked => "выход назад заблокирован",
         StopReason.DockingFailed => "стыковка не удалась",
         StopReason.Stuck => "застрял",
+        StopReason.Blocked => "путь закрыт, нужен пилот",
         StopReason.NotMovingDocked => "не движется после расстыковки, в доке",
         StopReason.NotMovingNotDocked => "не движется после расстыковки, не в доке",
         StopReason.HomeNoPowerDocked => "дома нет питания, в доке",

@@ -182,6 +182,7 @@ internal sealed class GermanTexts : UiTexts
         StopReason.BackOutBlocked => "Rückwärtsfahrt blockiert",
         StopReason.DockingFailed => "Andocken fehlgeschlagen",
         StopReason.Stuck => "festgefahren",
+        StopReason.Blocked => "blockiert, Eingreifen des Piloten nötig",
         StopReason.NotMovingDocked => "bewegt sich nach dem Abdocken nicht, angedockt",
         StopReason.NotMovingNotDocked => "bewegt sich nach dem Abdocken nicht, nicht angedockt",
         StopReason.HomeNoPowerDocked => "Heimat ohne Strom, angedockt",

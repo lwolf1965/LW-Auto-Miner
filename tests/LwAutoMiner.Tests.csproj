@@ -97,6 +97,7 @@
     <Compile Include="../ClientPlugin/Record/CellBox.cs" Link="Plugin/CellBox.cs" />
     <Compile Include="../ClientPlugin/Flight/SavePoint.cs" Link="Plugin/SavePoint.cs" />
     <Compile Include="../ClientPlugin/Flight/FlightSave.cs" Link="Plugin/FlightSave.cs" />
+    <Compile Include="../ClientPlugin/Flight/FlightJob.cs" Link="Plugin/FlightJob.cs" />
     <Compile Include="../ClientPlugin/Flight/ResumeRules.cs" Link="Plugin/ResumeRules.cs" />
     <Compile Include="../ClientPlugin/Flight/MinedRules.cs" Link="Plugin/MinedRules.cs" />
     <Compile Include="../ClientPlugin/Ui/OreChoice.cs" Link="Plugin/OreChoice.cs" />

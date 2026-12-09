@@ -1,4 +1,4 @@
-﻿using Keen.VRage.Library.Mathematics;
+using Keen.VRage.Library.Mathematics;
 using System;
 
 namespace ClientPlugin.Flight;
@@ -7,7 +7,7 @@ internal enum StopReason
 {
     None, Emergency, StopButton, OffLine, Rotated, TooFast, WrongWay, MotherMoved, PilotInCockpit,
     TimeLimit, Obstacle, DisconnectFailed, ParkingBrakeOn, SteeringModeActive, DampenersOff, NoThrust,
-    GyroLost, ShipLost, WorldClosing, TurnFailed, BackOutBlocked, DockingFailed, Stuck, MinersWait,
+    GyroLost, ShipLost, WorldClosing, TurnFailed, BackOutBlocked, DockingFailed, Stuck, MinersWait, Blocked,
     NotMovingDocked, NotMovingNotDocked, HomeNoPowerDocked, HomeNoPowerNotDocked,
     CannotHoldDocked, CannotHoldNotDocked, ThrustersDidNotStart, Error
 }
@@ -192,8 +192,7 @@ internal static class FlightMath
         input = 0;
         double thrust = acceleration >= 0 ? thrustForward : thrustBack;
         if (!(thrust > 0) || !(mass > 0)) return false;
-        double cap = FlightLimits.InputCap(mass, thrust);
-        double share = Math.Clamp(acceleration * mass / thrust, -cap, cap);
+        double share = Math.Clamp(acceleration * mass / thrust, -FlightLimits.MaxInput, FlightLimits.MaxInput);
         if (Math.Abs(share) < FlightLimits.MinInput) share = acceleration >= 0 ? FlightLimits.MinInput : -FlightLimits.MinInput;
         input = (float)share;
         return true;

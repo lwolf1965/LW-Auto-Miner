@@ -182,6 +182,7 @@ internal sealed class FrenchTexts : UiTexts
         StopReason.BackOutBlocked => "recul bloqué",
         StopReason.DockingFailed => "échec de l’amarrage",
         StopReason.Stuck => "coincé",
+        StopReason.Blocked => "bloqué, intervention du pilote requise",
         StopReason.NotMovingDocked => "immobile après le désamarrage, amarré",
         StopReason.NotMovingNotDocked => "immobile après le désamarrage, non amarré",
         StopReason.HomeNoPowerDocked => "pas d’énergie à la base, amarré",

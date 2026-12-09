@@ -1,5 +1,11 @@
 ﻿# Changelog
 
+## 0.1.2.0 - in work
+* The flight has a job (mining or returning) with a reason; saved in the flight records.
+* The way home no longer keeps a corner for every side step of a new line.
+* Way home blocked, or no way back out of a tunnel: the miner stops at once with "blocked, pilot interaction required" (no waiting).
+* The state TunnelEntry is now TunnelFlight; old saved flights are still read.
+
 ## 0.1.1.0 - first alpha release
 * Flight: undock, fly to an ore marker, drill, come home, dock, wait for unloading, next trip.
 * New parallel lines after a line is used up; return by waypoints only where the way bends.

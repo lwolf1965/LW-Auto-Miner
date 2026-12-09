@@ -181,6 +181,7 @@ internal sealed class ChineseTraditionalTexts : UiTexts
         StopReason.BackOutBlocked => "後退受阻",
         StopReason.DockingFailed => "對接失敗",
         StopReason.Stuck => "卡住",
+        StopReason.Blocked => "被阻擋，需要飛行員介入",
         StopReason.NotMovingDocked => "解除對接後不動，已對接",
         StopReason.NotMovingNotDocked => "解除對接後不動，未對接",
         StopReason.HomeNoPowerDocked => "基地沒有電力，已對接",

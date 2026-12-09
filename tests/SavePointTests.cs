@@ -34,20 +34,20 @@ public static class SavePointTests
         FlightState state = FlightState.Approach;
         foreach (FlightSignal signal in new[] { FlightSignal.AtSavePoint, FlightSignal.Completed, FlightSignal.Completed })
             path.Add(state = Transitions.Next(state, signal));
-        Assert.Equal("SavePointAlign TunnelEntry DrillRemove", string.Join(" ", path));
+        Assert.Equal("SavePointAlign TunnelFlight DrillRemove", string.Join(" ", path));
     }
 
     public static void TheTunnelEndsInDrillingStuckOrTheWayBack()
     {
-        Assert.Equal(FlightState.ReturnToStart, Transitions.Next(FlightState.TunnelEntry, FlightSignal.NoRock));
-        Assert.Equal(FlightState.Stuck, Transitions.Next(FlightState.TunnelEntry, FlightSignal.Blocked));
-        Assert.True(Transitions.IsAtRock(FlightState.TunnelEntry), "in the tunnel");
+        Assert.Equal(FlightState.ReturnToStart, Transitions.Next(FlightState.TunnelFlight, FlightSignal.NoRock));
+        Assert.Equal(FlightState.Stuck, Transitions.Next(FlightState.TunnelFlight, FlightSignal.Blocked));
+        Assert.True(Transitions.IsAtRock(FlightState.TunnelFlight), "in the tunnel");
         Assert.False(Transitions.IsAtRock(FlightState.SavePointAlign), "the save point is open space");
     }
 
     public static void DockAtTheSavePointGoesHome()
     {
         Assert.Equal(FlightState.FindWayHome, Transitions.Next(FlightState.SavePointAlign, FlightSignal.Recall));
-        Assert.Equal(FlightState.FindWayHome, Transitions.Next(FlightState.TunnelEntry, FlightSignal.Recall));
+        Assert.Equal(FlightState.FindWayHome, Transitions.Next(FlightState.TunnelFlight, FlightSignal.Recall));
     }
 }

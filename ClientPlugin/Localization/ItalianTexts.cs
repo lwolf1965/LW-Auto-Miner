@@ -181,6 +181,7 @@ internal sealed class ItalianTexts : UiTexts
         StopReason.BackOutBlocked => "retromarcia bloccata",
         StopReason.DockingFailed => "attracco non riuscito",
         StopReason.Stuck => "bloccato",
+        StopReason.Blocked => "bloccato, serve l'intervento del pilota",
         StopReason.NotMovingDocked => "fermo dopo il distacco, attraccato",
         StopReason.NotMovingNotDocked => "fermo dopo il distacco, non attraccato",
         StopReason.HomeNoPowerDocked => "la base non ha energia, attraccato",

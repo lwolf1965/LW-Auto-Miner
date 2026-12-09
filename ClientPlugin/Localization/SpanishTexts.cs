@@ -182,6 +182,7 @@ internal sealed class SpanishTexts : UiTexts
         StopReason.BackOutBlocked => "retroceso bloqueado",
         StopReason.DockingFailed => "falló el acoplamiento",
         StopReason.Stuck => "atascado",
+        StopReason.Blocked => "bloqueado, se necesita intervención del piloto",
         StopReason.NotMovingDocked => "no se mueve tras desacoplar, acoplado",
         StopReason.NotMovingNotDocked => "no se mueve tras desacoplar, no acoplado",
         StopReason.HomeNoPowerDocked => "la base no tiene energía, acoplado",

@@ -182,6 +182,7 @@ internal sealed class TurkishTexts : UiTexts
         StopReason.BackOutBlocked => "geri çıkış engellendi",
         StopReason.DockingFailed => "kenetlenme başarısız",
         StopReason.Stuck => "sıkıştı",
+        StopReason.Blocked => "engellendi, pilot müdahalesi gerekli",
         StopReason.NotMovingDocked => "ayrıldıktan sonra hareket etmiyor, kenetli",
         StopReason.NotMovingNotDocked => "ayrıldıktan sonra hareket etmiyor, kenetli değil",
         StopReason.HomeNoPowerDocked => "ana üssün gücü yok, kenetli",
