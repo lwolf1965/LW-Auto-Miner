@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
@@ -23,9 +24,9 @@ namespace ClientPlugin.Ui;
 /// </summary>
 internal sealed class MinerSetupScreen : ScreenView
 {
-    private const double TitleSize = 21, TextSize = 15, HeadSize = 16, ControlHeight = 32, SliderWidth = 240;
+    private const double TitleSize = 17, TextSize = 12, HeadSize = 13, ControlHeight = 26, SliderWidth = 200;
     private const double LockedOpacity = 0.6;
-    private const double InfoMaxHeight = 480;
+    private const double InfoMaxHeight = 420;
 
     private static readonly IBrush Head = Brush(255, 140, 200, 220);
     private static readonly IBrush Dim = Brush(255, 160, 170, 175);
@@ -39,8 +40,8 @@ internal sealed class MinerSetupScreen : ScreenView
     private readonly StackPanel info = new() { Spacing = 8, Margin = new Thickness(12, 8) };
     private readonly ComboBox drills = new()
     {
-        Width = 220, Height = ControlHeight, MinHeight = 0, FontSize = TextSize,
-        VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(12, 0, 0, 0),
+        Width = 190, Height = ControlHeight, MinHeight = 0, FontSize = TextSize,
+        VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(10, 0, 0, 0),
         VerticalContentAlignment = VerticalAlignment.Center,
         ItemTemplate = new FuncDataTemplate<DrillSetting>((setting, _) => new TextBlock
             { Text = UiTexts.Current.DrillsChoice(setting), FontSize = TextSize }),
@@ -54,8 +55,8 @@ internal sealed class MinerSetupScreen : ScreenView
     };
     private readonly TextBlock spacingValue = Text("", TextSize);
     private readonly TextBlock locked = Text(UiTexts.Current.SetupLocked, TextSize, Warn);
-    private readonly Button apply = NewButton(UiTexts.Current.ApplyButton, 110);
-    private readonly Button cancel = NewButton(UiTexts.Current.CancelButton, 110);
+    private readonly Button apply = NewButton(UiTexts.Current.ApplyButton, 90);
+    private readonly Button cancel = NewButton(UiTexts.Current.CancelButton, 90);
 
     private string key;
     private string shownInfo;
@@ -83,7 +84,18 @@ internal sealed class MinerSetupScreen : ScreenView
         }
     });
 
-    public MinerSetupScreen() => Build();
+    public MinerSetupScreen()
+    {
+        Build();
+        // Tunnel: the dropdown and the slider would otherwise take the key; an open dropdown closes first.
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key != Key.Escape || drills.IsDropDownOpen) return;
+            e.Handled = true;
+            Dispose();
+            MinerScreen.CloseOpen(); // one Esc closes the list under it too
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+    }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
@@ -275,7 +287,7 @@ internal sealed class MinerSetupScreen : ScreenView
     private static Button NewButton(string text, double minWidth) => new()
     {
         Content = text, FontSize = TextSize, MinWidth = minWidth, Height = ControlHeight, MinHeight = 0,
-        Padding = new Thickness(12, 2), HorizontalContentAlignment = HorizontalAlignment.Center,
+        Padding = new Thickness(10, 2), HorizontalContentAlignment = HorizontalAlignment.Center,
         VerticalContentAlignment = VerticalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
     };
 }

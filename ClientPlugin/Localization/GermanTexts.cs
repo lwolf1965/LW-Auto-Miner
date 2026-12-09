@@ -83,7 +83,7 @@ internal sealed class GermanTexts : UiTexts
     public override string InfoAntenna => "Antenne";
     public override string InfoPresent => "vorhanden";
     public override string InfoNotFound => "nicht gefunden";
-    public override string InfoMotherShip => "Mutterschiff";
+    public override string InfoRegistrationGrid => "Registrierungs-Grid";
     public override string NeedOfSupply(double need, double supply) =>
         $"{Number(need, 0)} von {Kilowatts(supply)}";
 
@@ -106,7 +106,7 @@ internal sealed class GermanTexts : UiTexts
     };
     public override string FindWayHome => "Heimweg suchen";
     public override string FindWayHomeNoSignal => "Heimweg suchen: kein Signal";
-    public override string FindWayHomeMotherMoving => "Heimweg suchen: Mutterschiff bewegt sich";
+    public override string FindWayHomeMotherMoving => "Heimweg suchen: Registrierungs-Grid bewegt sich";
     public override string FindWayHomeBlocked => "Heimweg suchen: Weg blockiert, warte";
     public override string Moving(double along, double length) => $"Bewegung {Whole(along)} / {Whole(length)} m";
     public override string Returning(double along, double length) => $"Rückkehr {Whole(along)} / {Whole(length)} m";
@@ -127,7 +127,7 @@ internal sealed class GermanTexts : UiTexts
     {
         StartProblem.TwoGridsWithTag => $"zwei Grids mit Tag {refusal.Tag}",
         StartProblem.SeveralConnectorsLocked => "mehr als ein Konnektor verriegelt",
-        StartProblem.NotDockedOnMother => "nicht am Mutterschiff angedockt",
+        StartProblem.NotDockedOnMother => "nicht am Registrierungs-Grid angedockt",
         StartProblem.NoAntenna => "keine Antenne",
         StartProblem.NoOreDetector => "kein Erzdetektor",
         StartProblem.NoAntennaLink => "keine Antennenverbindung",
@@ -170,7 +170,7 @@ internal sealed class GermanTexts : UiTexts
         StopReason.Rotated => "Schiff gedreht",
         StopReason.TooFast => "zu schnell",
         StopReason.WrongWay => "falsche Richtung",
-        StopReason.MotherMoved => "Mutterschiff bewegt",
+        StopReason.MotherMoved => "Registrierungs-Grid bewegt",
         StopReason.PilotInCockpit => "jemand im Cockpit",
         StopReason.TimeLimit => "Zeitlimit",
         StopReason.Obstacle => "Hindernis",

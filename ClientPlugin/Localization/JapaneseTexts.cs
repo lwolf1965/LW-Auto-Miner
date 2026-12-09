@@ -82,7 +82,7 @@ internal sealed class JapaneseTexts : UiTexts
     public override string InfoAntenna => "アンテナ";
     public override string InfoPresent => "あり";
     public override string InfoNotFound => "見つかりません";
-    public override string InfoMotherShip => "母船";
+    public override string InfoRegistrationGrid => "登録グリッド";
     public override string NeedOfSupply(double need, double supply) =>
         $"{Kilowatts(supply)}中{Number(need, 0)}";
 
@@ -105,7 +105,7 @@ internal sealed class JapaneseTexts : UiTexts
     };
     public override string FindWayHome => "帰路を探索中";
     public override string FindWayHomeNoSignal => "帰路を探索中：信号なし";
-    public override string FindWayHomeMotherMoving => "帰路を探索中：母船が移動中";
+    public override string FindWayHomeMotherMoving => "帰路を探索中：登録グリッドが移動中";
     public override string FindWayHomeBlocked => "帰路を探索中：道がふさがれています。待機中";
     public override string Moving(double along, double length) => $"移動中 {Whole(along)} / {Whole(length)} m";
     public override string Returning(double along, double length) => $"帰還中 {Whole(along)} / {Whole(length)} m";
@@ -126,7 +126,7 @@ internal sealed class JapaneseTexts : UiTexts
     {
         StartProblem.TwoGridsWithTag => $"タグ {refusal.Tag} のグリッドが2つあります",
         StartProblem.SeveralConnectorsLocked => "複数のコネクターがロックされています",
-        StartProblem.NotDockedOnMother => "母船にドッキングしていません",
+        StartProblem.NotDockedOnMother => "登録グリッドにドッキングしていません",
         StartProblem.NoAntenna => "アンテナなし",
         StartProblem.NoOreDetector => "鉱石探知機なし",
         StartProblem.NoAntennaLink => "アンテナ接続なし",
@@ -169,7 +169,7 @@ internal sealed class JapaneseTexts : UiTexts
         StopReason.Rotated => "船が回転しました",
         StopReason.TooFast => "速すぎます",
         StopReason.WrongWay => "方向が違います",
-        StopReason.MotherMoved => "母船が動きました",
+        StopReason.MotherMoved => "登録グリッドが動きました",
         StopReason.PilotInCockpit => "コックピットに誰かがいます",
         StopReason.TimeLimit => "時間制限",
         StopReason.Obstacle => "障害物",

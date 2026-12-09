@@ -29,6 +29,7 @@ internal sealed class FindWayHomeState : IFlightState
     private Queue<Vector3D> targets; // the places still to reach: the detour waypoints round the mother ship, then home
     private List<Vector3D> planned; // the corners found so far, the saved ones of the way out first
     private Vector3D[] savedCorners; // the corners of the way out the plan starts with, newest first
+    private bool viaExit; // home is inside the mother ship's box: the last move is along the dock line, out of the box
     private bool firstSegment; // the move from here (or the last saved corner) is the one that is round the rock
 
     public FindWayHomeState(FlightContext context) => this.context = context;
@@ -123,7 +124,7 @@ internal sealed class FindWayHomeState : IFlightState
         Vector3D last = saved.Length > 0 ? saved[^1] : shipStart;
         targets = new Queue<Vector3D>(saved);
         int kept = targets.Count;
-        foreach (Vector3D waypoint in MotherDetour.Around(context, last, searchTo)) targets.Enqueue(waypoint);
+        foreach (Vector3D waypoint in MotherDetour.Around(context, last, searchTo, out viaExit)) targets.Enqueue(waypoint);
         int waypoints = targets.Count - kept;
         targets.Enqueue(searchTo);
         FlightLog.Info($"{context.Tag} WAYHOME {why}: looking for a way through free space from here over " +
@@ -157,7 +158,9 @@ internal sealed class FindWayHomeState : IFlightState
         if (way.Length() < MiningScenario.HomeSkipDistance) return true;
         if (!RockPath.Check(context, bodies.Found, way, a).Clear) return false;
         // The mother ship is no rock: her box, widened by the miner's, is in the way except at the dock itself.
-        if (SegmentBox.Hits(a, b, motherCentre, motherTurn, (b - searchTo).Length() < 0.5 ? motherHalf : motherHalf + motherGrow))
+        bool atHome = (b - searchTo).Length() < 0.5;
+        if (!(atHome && viaExit) && // the last move along the dock line is out of the box by design
+            SegmentBox.Hits(a, b, motherCentre, motherTurn, atHome ? motherHalf : motherHalf + motherGrow))
             return false;
         return (a - start).Length() > 0.5 || IsClear(b);
     };

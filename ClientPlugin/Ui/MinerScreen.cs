@@ -56,6 +56,7 @@ internal sealed class MinerScreen : ScreenView
     private static readonly IBrush CardBack = Brush(120, 22, 30, 36);
     private static readonly IBrush CardEdge = Brush(150, 70, 96, 116);
     private static bool open;
+    private static MinerScreen current;
 
     private readonly StackPanel rowsPanel = new() { Spacing = 6, Margin = new Thickness(ListSide, 6) };
     private readonly Dictionary<string, Row> rows = new();
@@ -84,10 +85,19 @@ internal sealed class MinerScreen : ScreenView
         }
     });
 
+    /// <summary>Closes the list if it is open (Esc in a miner's dialog closes both).</summary>
+    public static void CloseOpen() => Dispatcher.UIThread.Post(() => current?.Dispose());
+
     public MinerScreen()
     {
         MinerTip.Log = FlightLog.Info;
         Build();
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key != Key.Escape) return;
+            e.Handled = true;
+            Dispose();
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -95,6 +105,7 @@ internal sealed class MinerScreen : ScreenView
         base.OnAttachedToVisualTree(e);
         if (DataContext is not MinerScreenViewModel model) return;
         open = true;
+        current = this;
         model.Refresh = Refresh;
         model.Closed = () => open = false;
     }
@@ -103,6 +114,7 @@ internal sealed class MinerScreen : ScreenView
     {
         base.OnDetachedFromVisualTree(e);
         open = false;
+        if (current == this) current = null;
     }
 
     private void Refresh()

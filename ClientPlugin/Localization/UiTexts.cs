@@ -179,7 +179,7 @@ internal abstract class UiTexts
     public abstract string InfoAntenna { get; }
     public abstract string InfoPresent { get; }
     public abstract string InfoNotFound { get; }
-    public abstract string InfoMotherShip { get; }
+    public abstract string InfoRegistrationGrid { get; }
     /// <summary>A number with the thousands separator and decimal mark of the language.</summary>
     public string Number(double value, int decimals) => Numbers.Group(value, decimals);
     public string TonnesValue(double tonnes, int decimals) => Number(tonnes, decimals) + " " + TonneUnit;

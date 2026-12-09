@@ -136,7 +136,7 @@ internal static class Preflight
     {
         problem = null;
         if (!HasOwnTag(scan, miner)) return Problem($"two grids tagged {miner.MinerTag}", out problem);
-        if (miner.Home == null) return Problem("no mother ship", out problem);
+        if (miner.Home == null) return Problem("no registration grid", out problem);
         if (scan.Links.Any(l => l.Grid == miner)) return Problem("a connector of the miner is locked", out problem);
         if (!CanSteer(miner, out StartRefusal refusal) || !CanPush(miner, out refusal, switchedOffCount: false))
             return Problem(FlightText.Refused(refusal), out problem);

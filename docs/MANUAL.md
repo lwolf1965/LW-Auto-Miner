@@ -2,7 +2,7 @@
 
 Русская версия: [MANUAL.ru.md](MANUAL.ru.md)
 
-LW Auto Miner (Space Engineers 2, Pulsar client plugin) flies a tagged miner ship from its mother ship to an ore marker,
+LW Auto Miner (Space Engineers 2, Pulsar client plugin) flies a tagged miner ship from its registration grid (the ship or base it is docked on) to an ore marker,
 drills, comes home, docks and waits to be unloaded. Then it can fly the next trip. It mines. It does not unload:
 unloading stays with you or with LW Cargo Manager.
 
@@ -93,10 +93,10 @@ yield probe and the collect logs. They scan the world and write big files, so le
 * **All tonnages are approximate.** The plugin counts ore cells in the marker's box and multiplies by a measured mass per cell
   (it differs by ore: iron about 357 kg, silicon 194, gold 176, nickel 37, magnesium 39; other ores use a default).
   It is enough to decide what to drill, not to plan to the tonne.
-* **Hydrogen tanks:** a tank in `Auto` mode gives and takes hydrogen. A docked miner with full tanks next to a mother ship with
-  space can lose its hydrogen to the mother ship. Put the miner's tanks in `Charge` mode while docked (the plugin does not
+* **Hydrogen tanks:** a tank in `Auto` mode gives and takes hydrogen. A docked miner with full tanks next to a registration grid with
+  space can lose its hydrogen to it. Put the miner's tanks in `Charge` mode while docked (the plugin does not
   change tank modes). Thrusters can be left off while docked: the plugin switches them on at undock.
-* **The mother ship** should stand still while a miner docks. A miner on its way home waits in `Find way home` until she stops.
+* **The registration grid** should stand still while a miner docks. A miner on its way home waits in `Find way home` until it stops.
 * **World save:** a flight holds still while the world saves and goes on after it.
 
 ## 8. Logs

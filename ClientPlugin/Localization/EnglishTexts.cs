@@ -77,7 +77,7 @@ internal sealed class EnglishTexts : UiTexts
     public override string InfoAntenna => "Antenna";
     public override string InfoPresent => "present";
     public override string InfoNotFound => "not found";
-    public override string InfoMotherShip => "Mother ship";
+    public override string InfoRegistrationGrid => "Registration grid";
     public override string NeedOfSupply(double need, double supply) => $"{Number(need, 0)} of {Kilowatts(supply)}";
 
     public override string Ready => "Ready";
@@ -99,7 +99,7 @@ internal sealed class EnglishTexts : UiTexts
         };
     public override string FindWayHome => "Find way home";
     public override string FindWayHomeNoSignal => "Find way home: no signal";
-    public override string FindWayHomeMotherMoving => "Find way home: mother moving";
+    public override string FindWayHomeMotherMoving => "Find way home: registration grid moving";
     public override string FindWayHomeBlocked => "Find way home: way blocked, waiting";
     public override string Moving(double along, double length) => $"Moving {Whole(along)} / {Whole(length)} m";
     public override string Returning(double along, double length) => $"Returning {Whole(along)} / {Whole(length)} m";
@@ -120,7 +120,7 @@ internal sealed class EnglishTexts : UiTexts
     {
         StartProblem.TwoGridsWithTag => "two grids tagged " + refusal.Tag,
         StartProblem.SeveralConnectorsLocked => "more than one connector locked",
-        StartProblem.NotDockedOnMother => "not docked on mother ship",
+        StartProblem.NotDockedOnMother => "not docked on the registration grid",
         StartProblem.NoAntenna => "no antenna",
         StartProblem.NoOreDetector => "no ore detector",
         StartProblem.NoAntennaLink => "no antenna link",
@@ -158,7 +158,7 @@ internal sealed class EnglishTexts : UiTexts
         StopReason.Rotated => "ship rotated",
         StopReason.TooFast => "too fast",
         StopReason.WrongWay => "wrong direction",
-        StopReason.MotherMoved => "mother ship moved",
+        StopReason.MotherMoved => "registration grid moved",
         StopReason.PilotInCockpit => "someone in cockpit",
         StopReason.TimeLimit => "time limit",
         StopReason.Obstacle => "obstacle",

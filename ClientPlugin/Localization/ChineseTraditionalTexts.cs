@@ -82,7 +82,7 @@ internal sealed class ChineseTraditionalTexts : UiTexts
     public override string InfoAntenna => "天線";
     public override string InfoPresent => "有";
     public override string InfoNotFound => "找不到";
-    public override string InfoMotherShip => "母艦";
+    public override string InfoRegistrationGrid => "登記網格";
     public override string NeedOfSupply(double need, double supply) =>
         $"{Kilowatts(supply)} 中的 {Number(need, 0)}";
 
@@ -105,7 +105,7 @@ internal sealed class ChineseTraditionalTexts : UiTexts
     };
     public override string FindWayHome => "正在尋找回家的路";
     public override string FindWayHomeNoSignal => "正在尋找回家的路：無訊號";
-    public override string FindWayHomeMotherMoving => "正在尋找回家的路：母艦正在移動";
+    public override string FindWayHomeMotherMoving => "正在尋找回家的路：登記網格正在移動";
     public override string FindWayHomeBlocked => "正在尋找回家的路：路被擋住，等待中";
     public override string Moving(double along, double length) => $"移動 {Whole(along)} / {Whole(length)} m";
     public override string Returning(double along, double length) => $"返回 {Whole(along)} / {Whole(length)} m";
@@ -126,7 +126,7 @@ internal sealed class ChineseTraditionalTexts : UiTexts
     {
         StartProblem.TwoGridsWithTag => $"有兩個帶標籤 {refusal.Tag} 的網格",
         StartProblem.SeveralConnectorsLocked => "有多個連接器已鎖定",
-        StartProblem.NotDockedOnMother => "未對接到母艦",
+        StartProblem.NotDockedOnMother => "未對接到登記網格",
         StartProblem.NoAntenna => "無天線",
         StartProblem.NoOreDetector => "無礦石偵測器",
         StartProblem.NoAntennaLink => "無天線連線",
@@ -169,7 +169,7 @@ internal sealed class ChineseTraditionalTexts : UiTexts
         StopReason.Rotated => "艦船已旋轉",
         StopReason.TooFast => "速度過快",
         StopReason.WrongWay => "方向錯誤",
-        StopReason.MotherMoved => "母艦移動了",
+        StopReason.MotherMoved => "登記網格移動了",
         StopReason.PilotInCockpit => "駕駛艙裡有人",
         StopReason.TimeLimit => "時間限制",
         StopReason.Obstacle => "障礙物",

@@ -83,7 +83,7 @@ internal sealed class CzechTexts : UiTexts
     public override string InfoAntenna => "Anténa";
     public override string InfoPresent => "je";
     public override string InfoNotFound => "nenalezena";
-    public override string InfoMotherShip => "Mateřská loď";
+    public override string InfoRegistrationGrid => "Registrační grid";
     public override string NeedOfSupply(double need, double supply) =>
         $"{Number(need, 0)} z {Kilowatts(supply)}";
 
@@ -106,7 +106,7 @@ internal sealed class CzechTexts : UiTexts
     };
     public override string FindWayHome => "Hledání cesty domů";
     public override string FindWayHomeNoSignal => "Hledání cesty domů: žádný signál";
-    public override string FindWayHomeMotherMoving => "Hledání cesty domů: mateřská loď se pohybuje";
+    public override string FindWayHomeMotherMoving => "Hledání cesty domů: registrační grid se pohybuje";
     public override string FindWayHomeBlocked => "Hledání cesty domů: cesta blokována, čekání";
     public override string Moving(double along, double length) => $"Pohyb {Whole(along)} / {Whole(length)} m";
     public override string Returning(double along, double length) => $"Návrat {Whole(along)} / {Whole(length)} m";
@@ -127,7 +127,7 @@ internal sealed class CzechTexts : UiTexts
     {
         StartProblem.TwoGridsWithTag => $"dvě konstrukce se štítkem {refusal.Tag}",
         StartProblem.SeveralConnectorsLocked => "zamčen více než jeden konektor",
-        StartProblem.NotDockedOnMother => "není zadokován na mateřské lodi",
+        StartProblem.NotDockedOnMother => "není zadokován na registračním gridu",
         StartProblem.NoAntenna => "žádná anténa",
         StartProblem.NoOreDetector => "žádný detektor rudy",
         StartProblem.NoAntennaLink => "žádné anténní spojení",
@@ -170,7 +170,7 @@ internal sealed class CzechTexts : UiTexts
         StopReason.Rotated => "loď otočena",
         StopReason.TooFast => "příliš rychle",
         StopReason.WrongWay => "špatný směr",
-        StopReason.MotherMoved => "mateřská loď se pohnula",
+        StopReason.MotherMoved => "registrační grid se pohnul",
         StopReason.PilotInCockpit => "někdo je v kokpitu",
         StopReason.TimeLimit => "časový limit",
         StopReason.Obstacle => "překážka",

@@ -82,7 +82,7 @@ internal sealed class KoreanTexts : UiTexts
     public override string InfoAntenna => "안테나";
     public override string InfoPresent => "있음";
     public override string InfoNotFound => "찾을 수 없음";
-    public override string InfoMotherShip => "모선";
+    public override string InfoRegistrationGrid => "등록 그리드";
     public override string NeedOfSupply(double need, double supply) =>
         $"{Kilowatts(supply)} 중 {Number(need, 0)}";
 
@@ -105,7 +105,7 @@ internal sealed class KoreanTexts : UiTexts
     };
     public override string FindWayHome => "귀환 경로 찾는 중";
     public override string FindWayHomeNoSignal => "귀환 경로 찾는 중: 신호 없음";
-    public override string FindWayHomeMotherMoving => "귀환 경로 찾는 중: 모선 이동 중";
+    public override string FindWayHomeMotherMoving => "귀환 경로 찾는 중: 등록 그리드 이동 중";
     public override string FindWayHomeBlocked => "귀환 경로 찾는 중: 길이 막힘, 대기 중";
     public override string Moving(double along, double length) => $"이동 {Whole(along)} / {Whole(length)} m";
     public override string Returning(double along, double length) => $"귀환 {Whole(along)} / {Whole(length)} m";
@@ -126,7 +126,7 @@ internal sealed class KoreanTexts : UiTexts
     {
         StartProblem.TwoGridsWithTag => $"태그 {refusal.Tag} 그리드 2개",
         StartProblem.SeveralConnectorsLocked => "커넥터 2개 이상 잠김",
-        StartProblem.NotDockedOnMother => "모선에 도킹되지 않음",
+        StartProblem.NotDockedOnMother => "등록 그리드에 도킹되지 않음",
         StartProblem.NoAntenna => "안테나 없음",
         StartProblem.NoOreDetector => "광석 탐지기 없음",
         StartProblem.NoAntennaLink => "안테나 연결 없음",
@@ -169,7 +169,7 @@ internal sealed class KoreanTexts : UiTexts
         StopReason.Rotated => "선체 회전됨",
         StopReason.TooFast => "너무 빠름",
         StopReason.WrongWay => "방향 오류",
-        StopReason.MotherMoved => "모선이 움직임",
+        StopReason.MotherMoved => "등록 그리드가 움직임",
         StopReason.PilotInCockpit => "조종석에 누군가 있음",
         StopReason.TimeLimit => "시간 제한",
         StopReason.Obstacle => "장애물",

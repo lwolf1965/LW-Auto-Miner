@@ -32,7 +32,7 @@ internal static class MinerSettings
     private static readonly object Gate = new(); // the dialog reads on the UI thread, the commands write on the server thread
 
     /// <summary>Where a file problem is reported (the plugin sets the log).</summary>
-    public static Action<string> OnProblem;
+    public static Action<string> OnProblem = _ => { };
 
     public static MinerSetup Of(string minerKey)
     {

@@ -31,6 +31,8 @@ internal sealed class GridInfo
     public string MinerTag;
     /// <summary>Tells miners apart in the code, also two with one tag: the same for one grid until the game closes.</summary>
     public string Key;
+    /// <summary>The grid belongs to the local player (the block owner, or the grid owner). Only such a grid is a miner or a home.</summary>
+    public bool Yours;
     /// <summary>A miner's mother ship, as <c>HomeBook</c> gave it; null in a scan that was not given homes.</summary>
     public GridInfo Home;
 }
@@ -100,22 +102,17 @@ internal sealed class ShipScan
         bool knownPlayer = AccessCheck.TryLocalPlayer(out IdentityId me);
         foreach (GridInfo grid in scan.Grids)
         {
-<<<<<<< HEAD
-            grid.MinerTag = NameTags.FindMiner(grid.Blocks.Select(b => b.Name).Prepend(grid.Name));
-=======
-            // Only the local player's own grids are miners or mother ships: a guest's grid with a tag in a name is none.
-            if (!knownPlayer || !AccessCheck.CanUse(grid.Blocks[0].Entity, grid.Grid, me))
+            // Only the local player's own grids are miners or homes: a guest's grid is none, whatever its names say.
+            grid.Yours = knownPlayer && AccessCheck.CanUse(grid.Blocks[0].Entity, grid.Grid, me);
+            if (!grid.Yours)
             {
-                if (knownPlayer && (NameTags.IsMother(grid.Name) || NameTags.FindMiner(grid.Blocks.Select(b => b.Name).Prepend(grid.Name)) != null)
+                if (knownPlayer && NameTags.FindMiner(grid.Blocks.Select(b => b.Name).Prepend(grid.Name)) != null
                     && Refused.TryAdd(grid.Grid, null))
                     ProbeLog.Info($"SCAN grid '{grid.Name}' carries a tag but is not yours: not used");
                 scan.AddLinks(grid);
                 continue;
             }
-            string taggedBy = FindTag(grid);
-            if (taggedBy != null) scan.Mothers.Add((grid, taggedBy));
-            else grid.MinerTag = NameTags.FindMiner(grid.Blocks.Select(b => b.Name).Prepend(grid.Name));
->>>>>>> main
+            grid.MinerTag = NameTags.FindMiner(grid.Blocks.Select(b => b.Name).Prepend(grid.Name));
             if (grid.MinerTag != null)
                 grid.Key = $"{grid.MinerTag}#{Numbers.GetValue(grid.Grid, _ => new StrongBox<int>(++lastNumber)).Value}";
 
@@ -135,7 +132,7 @@ internal sealed class ShipScan
         Mothers.Clear();
         foreach (GridInfo grid in Grids)
         {
-            if (grid.MinerTag != null) continue;
+            if (grid.MinerTag != null || !grid.Yours) continue;
             DockLink dock = Links.FirstOrDefault(l => l.OtherGrid == grid && l.Grid.MinerTag != null);
             if (dock != null) Mothers.Add((grid, $"{dock.Grid.MinerTag} is docked on it"));
             else if (HomeRegistry.IsKnown(grid.Grid)) Mothers.Add((grid, "it was a home before"));

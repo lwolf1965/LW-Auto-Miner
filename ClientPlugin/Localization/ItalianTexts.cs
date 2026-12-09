@@ -82,7 +82,7 @@ internal sealed class ItalianTexts : UiTexts
     public override string InfoAntenna => "Antenna";
     public override string InfoPresent => "presente";
     public override string InfoNotFound => "non trovata";
-    public override string InfoMotherShip => "Nave madre";
+    public override string InfoRegistrationGrid => "Grid di registrazione";
     public override string NeedOfSupply(double need, double supply) =>
         $"{Number(need, 0)} su {Kilowatts(supply)}";
 
@@ -105,7 +105,7 @@ internal sealed class ItalianTexts : UiTexts
     };
     public override string FindWayHome => "Ricerca della via di casa";
     public override string FindWayHomeNoSignal => "Ricerca della via di casa: nessun segnale";
-    public override string FindWayHomeMotherMoving => "Ricerca della via di casa: la nave madre si muove";
+    public override string FindWayHomeMotherMoving => "Ricerca della via di casa: il grid di registrazione si muove";
     public override string FindWayHomeBlocked => "Ricerca della via di casa: via bloccata, in attesa";
     public override string Moving(double along, double length) => $"Spostamento {Whole(along)} / {Whole(length)} m";
     public override string Returning(double along, double length) => $"Ritorno {Whole(along)} / {Whole(length)} m";
@@ -126,7 +126,7 @@ internal sealed class ItalianTexts : UiTexts
     {
         StartProblem.TwoGridsWithTag => $"due strutture con il tag {refusal.Tag}",
         StartProblem.SeveralConnectorsLocked => "più di un connettore bloccato",
-        StartProblem.NotDockedOnMother => "non attraccato alla nave madre",
+        StartProblem.NotDockedOnMother => "non attraccato al grid di registrazione",
         StartProblem.NoAntenna => "nessuna antenna",
         StartProblem.NoOreDetector => "nessun rilevatore di minerale",
         StartProblem.NoAntennaLink => "nessun collegamento d’antenna",
@@ -169,7 +169,7 @@ internal sealed class ItalianTexts : UiTexts
         StopReason.Rotated => "nave ruotata",
         StopReason.TooFast => "troppo veloce",
         StopReason.WrongWay => "direzione sbagliata",
-        StopReason.MotherMoved => "la nave madre si è spostata",
+        StopReason.MotherMoved => "il grid di registrazione si è spostato",
         StopReason.PilotInCockpit => "qualcuno nella cabina",
         StopReason.TimeLimit => "limite di tempo",
         StopReason.Obstacle => "ostacolo",

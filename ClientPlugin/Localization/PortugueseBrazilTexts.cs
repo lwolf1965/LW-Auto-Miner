@@ -82,7 +82,7 @@ internal sealed class PortugueseBrazilTexts : UiTexts
     public override string InfoAntenna => "Antena";
     public override string InfoPresent => "presente";
     public override string InfoNotFound => "não encontrada";
-    public override string InfoMotherShip => "Nave-mãe";
+    public override string InfoRegistrationGrid => "Grid de registro";
     public override string NeedOfSupply(double need, double supply) =>
         $"{Number(need, 0)} de {Kilowatts(supply)}";
 
@@ -105,7 +105,7 @@ internal sealed class PortugueseBrazilTexts : UiTexts
     };
     public override string FindWayHome => "Procurando o caminho de volta";
     public override string FindWayHomeNoSignal => "Procurando o caminho de volta: sem sinal";
-    public override string FindWayHomeMotherMoving => "Procurando o caminho de volta: nave-mãe em movimento";
+    public override string FindWayHomeMotherMoving => "Procurando o caminho de volta: grid de registro em movimento";
     public override string FindWayHomeBlocked => "Procurando o caminho de volta: caminho bloqueado, aguardando";
     public override string Moving(double along, double length) => $"Movendo {Whole(along)} / {Whole(length)} m";
     public override string Returning(double along, double length) => $"Retornando {Whole(along)} / {Whole(length)} m";
@@ -126,7 +126,7 @@ internal sealed class PortugueseBrazilTexts : UiTexts
     {
         StartProblem.TwoGridsWithTag => $"duas estruturas com a tag {refusal.Tag}",
         StartProblem.SeveralConnectorsLocked => "mais de um conector travado",
-        StartProblem.NotDockedOnMother => "não acoplado à nave-mãe",
+        StartProblem.NotDockedOnMother => "não acoplado ao grid de registro",
         StartProblem.NoAntenna => "sem antena",
         StartProblem.NoOreDetector => "sem detector de minério",
         StartProblem.NoAntennaLink => "sem conexão de antena",
@@ -169,7 +169,7 @@ internal sealed class PortugueseBrazilTexts : UiTexts
         StopReason.Rotated => "nave girada",
         StopReason.TooFast => "rápido demais",
         StopReason.WrongWay => "direção errada",
-        StopReason.MotherMoved => "nave-mãe se moveu",
+        StopReason.MotherMoved => "grid de registro se moveu",
         StopReason.PilotInCockpit => "alguém na cabine",
         StopReason.TimeLimit => "limite de tempo",
         StopReason.Obstacle => "obstáculo",

@@ -82,7 +82,7 @@ internal sealed class PolishTexts : UiTexts
     public override string InfoAntenna => "Antena";
     public override string InfoPresent => "jest";
     public override string InfoNotFound => "nie znaleziono";
-    public override string InfoMotherShip => "Statek-matka";
+    public override string InfoRegistrationGrid => "Grid rejestracji";
     public override string NeedOfSupply(double need, double supply) =>
         $"{Number(need, 0)} z {Kilowatts(supply)}";
 
@@ -105,7 +105,7 @@ internal sealed class PolishTexts : UiTexts
     };
     public override string FindWayHome => "Szukanie drogi do domu";
     public override string FindWayHomeNoSignal => "Szukanie drogi do domu: brak sygnału";
-    public override string FindWayHomeMotherMoving => "Szukanie drogi do domu: statek-matka się porusza";
+    public override string FindWayHomeMotherMoving => "Szukanie drogi do domu: grid rejestracji się porusza";
     public override string FindWayHomeBlocked => "Szukanie drogi do domu: droga zablokowana, czekanie";
     public override string Moving(double along, double length) => $"Ruch {Whole(along)} / {Whole(length)} m";
     public override string Returning(double along, double length) => $"Powrót {Whole(along)} / {Whole(length)} m";
@@ -126,7 +126,7 @@ internal sealed class PolishTexts : UiTexts
     {
         StartProblem.TwoGridsWithTag => $"dwie konstrukcje z tagiem {refusal.Tag}",
         StartProblem.SeveralConnectorsLocked => "zablokowany więcej niż jeden łącznik",
-        StartProblem.NotDockedOnMother => "niezadokowany do statku-matki",
+        StartProblem.NotDockedOnMother => "niezadokowany do gridu rejestracji",
         StartProblem.NoAntenna => "brak anteny",
         StartProblem.NoOreDetector => "brak detektora rudy",
         StartProblem.NoAntennaLink => "brak łączności antenowej",
@@ -169,7 +169,7 @@ internal sealed class PolishTexts : UiTexts
         StopReason.Rotated => "statek obrócony",
         StopReason.TooFast => "za szybko",
         StopReason.WrongWay => "zły kierunek",
-        StopReason.MotherMoved => "statek-matka się przesunął",
+        StopReason.MotherMoved => "grid rejestracji się przesunął",
         StopReason.PilotInCockpit => "ktoś jest w kokpicie",
         StopReason.TimeLimit => "limit czasu",
         StopReason.Obstacle => "przeszkoda",

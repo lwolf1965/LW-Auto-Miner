@@ -86,7 +86,7 @@ internal sealed class RussianTexts : UiTexts
     public override string InfoAntenna => "Антенна";
     public override string InfoPresent => "есть";
     public override string InfoNotFound => "не найдена";
-    public override string InfoMotherShip => "Материнский корабль";
+    public override string InfoRegistrationGrid => "Грид регистрации";
     public override string NeedOfSupply(double need, double supply) => $"{Number(need, 0)} из {Kilowatts(supply)}";
 
     public override string Ready => "Готов";
@@ -108,7 +108,7 @@ internal sealed class RussianTexts : UiTexts
         };
     public override string FindWayHome => "Поиск пути домой";
     public override string FindWayHomeNoSignal => "Поиск пути домой: нет сигнала";
-    public override string FindWayHomeMotherMoving => "Поиск пути домой: материнский корабль движется";
+    public override string FindWayHomeMotherMoving => "Поиск пути домой: грид регистрации движется";
     public override string FindWayHomeBlocked => "Поиск пути домой: путь закрыт, ожидание";
     public override string Moving(double along, double length) => $"Движение {Whole(along)} / {Whole(length)} м";
     public override string Returning(double along, double length) => $"Возврат {Whole(along)} / {Whole(length)} м";
@@ -129,7 +129,7 @@ internal sealed class RussianTexts : UiTexts
     {
         StartProblem.TwoGridsWithTag => "два грида с тегом " + refusal.Tag,
         StartProblem.SeveralConnectorsLocked => "заблокирован более чем один коннектор",
-        StartProblem.NotDockedOnMother => "не состыкован с материнским кораблём",
+        StartProblem.NotDockedOnMother => "не состыкован с гридом регистрации",
         StartProblem.NoAntenna => "нет антенны",
         StartProblem.NoOreDetector => "нет детектора руды",
         StartProblem.NoAntennaLink => "нет связи по антенне",
@@ -172,7 +172,7 @@ internal sealed class RussianTexts : UiTexts
         StopReason.Rotated => "корабль повёрнут",
         StopReason.TooFast => "слишком быстро",
         StopReason.WrongWay => "неверное направление",
-        StopReason.MotherMoved => "материнский корабль сдвинулся",
+        StopReason.MotherMoved => "грид регистрации сдвинулся",
         StopReason.PilotInCockpit => "в кабине кто-то есть",
         StopReason.TimeLimit => "лимит времени",
         StopReason.Obstacle => "препятствие",
