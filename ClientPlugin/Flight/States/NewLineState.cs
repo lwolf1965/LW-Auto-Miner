@@ -13,7 +13,7 @@ namespace ClientPlugin.Flight;
 /// </summary>
 internal sealed class NewLineState : IFlightState
 {
-    private enum Part { Search, Sideways, Forward, Back, SidewaysBack, ToGate }
+    private enum Part { Search, Sideways, Via, Forward, Back, SidewaysBack, ToGate }
 
     private readonly FlightContext context;
     private Part part;
@@ -24,6 +24,9 @@ internal sealed class NewLineState : IFlightState
     private FlightSignal ending;        // what is raised at the first save point
     private bool recalledInMove;
     private Vector3D sidewaysStart, forwardStart;
+    // Where the ship stood at the end of each move since the start, for the way back: the last one first.
+    private readonly List<Vector3D> trail = new();
+    private readonly Queue<Vector3D> viaTargets = new();
 
     public NewLineState(FlightContext context) => this.context = context;
 
@@ -63,11 +66,12 @@ internal sealed class NewLineState : IFlightState
 
     public StateOutcome Tick(double dt)
     {
-        if (context.Recalled && part is Part.Sideways or Part.Forward) return RecallInMove();
+        if (context.Recalled && part is Part.Sideways or Part.Via or Part.Forward) return RecallInMove();
         return part switch
         {
             Part.Search => TickSearch(),
             Part.Sideways => TickSideways(dt),
+            Part.Via => TickVia(dt),
             Part.Forward => TickForward(dt),
             Part.Back => TickBack(dt),
             Part.SidewaysBack => TickSidewaysBack(dt),
@@ -90,6 +94,8 @@ internal sealed class NewLineState : IFlightState
     private StateOutcome MoveToPlace()
     {
         sidewaysStart = ShipAccess.ShipTransform(context.Grid).Position;
+        trail.Clear();
+        trail.Add(sidewaysStart);
         Vector3 way = WorldMath.Offset(sidewaysStart, chosen.Point.Start.Position);
         RockPathReport rock = RockPath.Check(context, Run.Bodies.Found, way);
         Sighting seen = new ObstacleCheck(context.Session, context.Grid, new[] { context.Grid })
@@ -99,10 +105,46 @@ internal sealed class NewLineState : IFlightState
                        $"rays {rays}");
         if (!rock.Clear || seen.InTheWay != null)
         {
+            // The ship stands at the rock: back out along the line until there is room, across, and forward again.
+            ViaPlan via = ViaRoute.Find(context, chosen.Point.Start.Position, chosen.Point.Line, chosen.Place.Name);
+            if (via != null) return StartVia(via);
             context.Lines.Block(chosen.Place);
             return NextPlace($"the way to {chosen.Place.Name} is blocked");
         }
         return Fly(Move(way, $"to {chosen.Place.Name}"), Part.Sideways);
+    }
+
+    private StateOutcome StartVia(ViaPlan via)
+    {
+        viaTargets.Clear();
+        viaTargets.Enqueue(via.Retreat);
+        viaTargets.Enqueue(via.Across);
+        viaTargets.Enqueue(chosen.Point.Start.Position);
+        return NextViaLeg();
+    }
+
+    private StateOutcome NextViaLeg()
+    {
+        while (viaTargets.Count > 0)
+        {
+            Vector3D target = viaTargets.Dequeue();
+            Vector3 way = WayTo(target);
+            if (way.Length() < MiningScenario.NewLineShort / 2) continue;
+            return Fly(Move(way, $"via free space to {chosen.Place.Name}, {viaTargets.Count + 1} moves left"), Part.Via);
+        }
+        return StartForward();
+    }
+
+    private StateOutcome TickVia(double dt)
+    {
+        StepState travel = move.Tick(dt);
+        if (PlaceMove.IsNoRoom(travel.Failure)) return NoRoom($"move via free space failed ({travel.Failure})");
+        if (travel.Failure != StopReason.None) return StateOutcome.From(travel);
+        if (!travel.Arrived) return StateOutcome.Running;
+        if (move.FellShort) return NoRoom("a move via free space ended short");
+        if (viaTargets.Count == 0) return StartForward();
+        trail.Add(ShipAccess.ShipTransform(context.Grid).Position);
+        return NextViaLeg();
     }
 
     private PlaceMove Move(Vector3 way, string label) => new(context, way, chosen.Point.Start.Orientation, label);
@@ -189,12 +231,18 @@ internal sealed class NewLineState : IFlightState
         return travel.Arrived ? StartSidewaysBack() : StateOutcome.Running;
     }
 
+    /// <summary>Back through the places the ship came from, the nearest first, then the check at the line start.</summary>
     private StateOutcome StartSidewaysBack()
     {
-        Vector3 way = WayTo(sidewaysStart);
-        return way.Length() < MiningScenario.NewLineShort / 2
-            ? BackAtTheLineStart()
-            : Fly(Move(way, "back from sideways"), Part.SidewaysBack);
+        while (trail.Count > 0)
+        {
+            Vector3D target = trail[^1];
+            trail.RemoveAt(trail.Count - 1);
+            Vector3 way = WayTo(target);
+            if (way.Length() < MiningScenario.NewLineShort / 2) continue;
+            return Fly(Move(way, "back from sideways"), Part.SidewaysBack);
+        }
+        return BackAtTheLineStart();
     }
 
     private Vector3 WayTo(Vector3D point) => WorldMath.Offset(ShipAccess.ShipTransform(context.Grid).Position, point);
@@ -203,7 +251,7 @@ internal sealed class NewLineState : IFlightState
     {
         StepState travel = move.Tick(dt);
         if (travel.Failure != StopReason.None) return StateOutcome.From(travel);
-        return travel.Arrived ? BackAtTheLineStart() : StateOutcome.Running;
+        return travel.Arrived ? StartSidewaysBack() : StateOutcome.Running;
     }
 
     private StateOutcome BackAtTheLineStart()

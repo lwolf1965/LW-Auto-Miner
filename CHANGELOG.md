@@ -5,6 +5,8 @@
 * The way home no longer keeps a corner for every side step of a new line.
 * Way home blocked, or no way back out of a tunnel: the miner stops at once with "blocked, pilot interaction required" (no waiting).
 * The state TunnelEntry is now TunnelFlight; old saved flights are still read.
+* A move to another line that is blocked by rock beside the ship now backs out along the line (up to 40 m) until there is room to move across; the way back from a line does the same.
+* Way home blocked by rock and no saved corner is free: the miner backs off up to 300 m in free space (along its line, away from the rock, or any axis) and looks for a way round, a corner or two, before it stops (the mother ship's box is in the way too). The corners of the way out are kept where the miner flew, not where the mother ship was, when she moves.
 
 ## 0.1.1.0 - first alpha release
 * Flight: undock, fly to an ore marker, drill, come home, dock, wait for unloading, next trip.

@@ -232,6 +232,8 @@ internal sealed class FlightContext
         Trip++;
         (Job, JobReason) = (FlightJob.Mining, JobReason.None);
         (Line, RockAhead, Drill, CargoFull, Home) = (Vector3.Zero, null, null, false, null);
+        (wayFrame, Way) = (null, new List<Vector3>()); // the corners of the last trip are no way for this one
+        trail.Clear();
         Ship.Of(Miner).Cargo.ReleaseEmptyWeight();
         if (SavePoint != null && !SavePoint.Serves(target.Position))
         {
@@ -264,7 +266,8 @@ internal sealed class FlightContext
         Target = new SavedTarget(Target.Ore, Target.Name.Label, SavedVector.From(Target.Position),
             SavedVector.From(Target.BoxSize), Target.Source, Target.FromMother),
         Level = Plan.Level,
-        Way = Way.Select(SavedVector.From).ToList(),
+        // Saved in the axes of the mother ship as she is now, which is what a restored flight takes them in.
+        Way = Way.Select(v => SavedVector.From(MotherPose.ToLocal(WayFrame.ToWorld(v)))).ToList(),
         Drill = Drill?.Capture()
     };
 
@@ -280,6 +283,7 @@ internal sealed class FlightContext
         DoneReason = saved.DoneReason;
         Home = saved.Dock.ToDockPose();
         Way = saved.Way?.Select(v => v.ToVector3()).ToList() ?? new List<Vector3>();
+        wayFrame = null; // the mother ship as she is now
         dockedAtStart = Home.Place(MotherPose);
         if (saved.Drill is not { } drill) return;
         Line = drill.Line.ToVector3();
@@ -296,7 +300,15 @@ internal sealed class FlightContext
 
     private DockedPlace dockedAtStart;
 
-    /// <summary>The corners of the way out, the middle of the ship box in the mother ship's axes, oldest first.</summary>
+    /// <summary>
+    /// Where the mother ship stood when the trip began: the axes of the corners of the way out. The rock does not move
+    /// with her, so the corners stay where the miner flew when she moves away. Null until the trip begins.
+    /// </summary>
+    private Pose? wayFrame;
+
+    private Pose WayFrame => wayFrame ?? MotherPose;
+
+    /// <summary>The corners of the way out, the middle of the ship box in the axes of <see cref="WayFrame"/>, oldest first.</summary>
     public List<Vector3> Way { get; private set; } = new();
 
     /// <summary>The way home through saved corners, set by Find way home when the straight way is blocked.</summary>
@@ -314,12 +326,12 @@ internal sealed class FlightContext
     /// <summary>Keeps the place where the ship is now as a corner of the way out; not twice at one place.</summary>
     public void NoteWayPoint(string why)
     {
-        Vector3 local = MotherPose.ToLocal(ShipAccess.BoxCentre(Grid));
+        Vector3 local = WayFrame.ToLocal(ShipAccess.BoxCentre(Grid));
         if (Way.Count > 0 && (Way[^1] - local).Length() < WayPointSpacing) return;
         Way.Add(local);
         trail.Clear();
         WayTrack.Thin(Way, WayPointsKept);
-        FlightLog.Info($"{Tag} WAYPOINT {Way.Count} ({why}) in the mother ship's axes ({local.X:0.0}, {local.Y:0.0}, {local.Z:0.0})");
+        FlightLog.Info($"{Tag} WAYPOINT {Way.Count} ({why}) in the axes of the mother ship at the start ({local.X:0.0}, {local.Y:0.0}, {local.Z:0.0})");
     }
 
     /// <summary>
@@ -329,7 +341,7 @@ internal sealed class FlightContext
     public void TrackWay()
     {
         if (Way.Count == 0) return;
-        Vector3 local = MotherPose.ToLocal(ShipAccess.BoxCentre(Grid));
+        Vector3 local = WayFrame.ToLocal(ShipAccess.BoxCentre(Grid));
         if (trail.Count > 0 && (trail[^1] - local).Length() < TrailStepMetres) return;
         trail.Add(local);
         if (trail.Count > TrailKept) trail.RemoveAt(0);
@@ -340,15 +352,15 @@ internal sealed class FlightContext
         if ((Way[^1] - corner).Length() < BendMinFromLast) return;
         Way.Add(corner);
         WayTrack.Thin(Way, WayPointsKept);
-        FlightLog.Info($"{Tag} WAYPOINT {Way.Count} (bend) in the mother ship's axes ({corner.X:0.0}, {corner.Y:0.0}, {corner.Z:0.0})");
+        FlightLog.Info($"{Tag} WAYPOINT {Way.Count} (bend) in the axes of the mother ship at the start ({corner.X:0.0}, {corner.Y:0.0}, {corner.Z:0.0})");
     }
 
     /// <summary>The saved corners as world places, newest first: the order of the way back.</summary>
     public Vector3D[] WayBack()
     {
-        Pose mother = MotherPose;
+        Pose frame = WayFrame;
         Vector3D[] back = new Vector3D[Way.Count];
-        for (int i = 0; i < back.Length; i++) back[i] = mother.ToWorld(Way[Way.Count - 1 - i]);
+        for (int i = 0; i < back.Length; i++) back[i] = frame.ToWorld(Way[Way.Count - 1 - i]);
         return back;
     }
 
@@ -362,6 +374,7 @@ internal sealed class FlightContext
 
     public void RememberHome()
     {
+        wayFrame = MotherPose;
         Home = DockPose.Capture(MotherPose, GridPoseOf(Grid).At(Plan.ShipPoint), PivotNow(), Plan.Axis,
             ShipAccess.BoxCentreInGrid(Grid) - Plan.ShipPoint);
         dockedAtStart = Home.Place(MotherPose);

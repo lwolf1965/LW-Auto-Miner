@@ -35,6 +35,9 @@
     <Compile Include="../ClientPlugin/Flight/ResumePoint.cs" Link="Plugin/ResumePoint.cs" />
     <Compile Include="../ClientPlugin/Flight/LineArray.cs" Link="Plugin/LineArray.cs" />
     <Compile Include="../ClientPlugin/Flight/LineRoute.cs" Link="Plugin/LineRoute.cs" />
+    <Compile Include="../ClientPlugin/Flight/ViaChoice.cs" Link="Plugin/ViaChoice.cs" />
+    <Compile Include="../ClientPlugin/Flight/FreeWay.cs" Link="Plugin/FreeWay.cs" />
+    <Compile Include="../ClientPlugin/Flight/SegmentBox.cs" Link="Plugin/SegmentBox.cs" />
     <Compile Include="../ClientPlugin/Flight/SweptBox.cs" Link="Plugin/SweptBox.cs" />
     <Compile Include="../ClientPlugin/Flight/ThrustMath.cs" Link="Plugin/ThrustMath.cs" />
     <Compile Include="../ClientPlugin/Flight/GravitySteering.cs" Link="Plugin/GravitySteering.cs" />

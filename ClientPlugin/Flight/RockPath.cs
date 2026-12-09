@@ -38,7 +38,9 @@ internal static class RockPath
     }
 
     /// <param name="way">The move, in world axes; the ship keeps the rotation it has now.</param>
-    public static RockPathReport Check(FlightContext context, IEnumerable<VoxelStorageComponentBase> found, Vector3 way)
+    /// <param name="from">The middle of the ship box at the start of the move; the box where it is now when null.</param>
+    public static RockPathReport Check(FlightContext context, IEnumerable<VoxelStorageComponentBase> found, Vector3 way,
+        Vector3D? from = null)
     {
         Stopwatch watch = Stopwatch.StartNew();
         List<VoxelStorageComponentBase> bodies = found.Where(VoxelAccess.IsOpen).ToList();
@@ -46,7 +48,7 @@ internal static class RockPath
             return new RockPathReport(false, 0, 0, null, 0, 0, watch.Elapsed.TotalMilliseconds);
 
         Pose pose = FlightContext.GridPoseOf(context.Grid);
-        Vector3D boxCentre = ShipAccess.BoxCentre(context.Grid);
+        Vector3D boxCentre = from ?? ShipAccess.BoxCentre(context.Grid);
         Quaternion toShip = Quaternion.Inverse(pose.Orientation);
         double margin = MiningScenario.PathMargin;
         SweptBox swept = new((Vector3D)(size * 0.5f) + new Vector3D(margin, margin, margin),

@@ -101,6 +101,20 @@ internal static class MiningScenario
     public const double BetterLineFactor = 2;
     /// <summary>The check of a sideways move takes the ship box this much bigger on every side.</summary>
     public const double PathMargin = 0.3;             // m
+    /// <summary>
+    /// How far back out of the rock, along the line, a move to another line may go to find room to move sideways,
+    /// shortest first, in m. Not tuned.
+    /// </summary>
+    public static readonly double[] ViaBacks = { 4, 8, 12, 16, 24, 32, 40 };
+    /// <summary>
+    /// How far a miner whose straight way home is blocked may back off, in free space, to find a way round, shortest
+    /// first, in m. Not tuned.
+    /// </summary>
+    public static readonly double[] FreeWayDistances = { 25, 50, 100, 200, 300 };
+    /// <summary>The most checks (one straight move each) the search for a way through free space may make.</summary>
+    public const int FreeWayChecks = 600;
+    /// <summary>The search for a way through free space may take this long in one tick, in ms.</summary>
+    public const double FreeWayTickMilliseconds = 4;
     /// <summary>The moves to a new line, sideways and forward, may end this far short.</summary>
     public const double NewLineShort = 0.5;           // m
     /// <summary>Not tuned. A stall is caught much sooner by the no-progress rule.</summary>
