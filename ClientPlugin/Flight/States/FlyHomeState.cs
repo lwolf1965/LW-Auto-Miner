@@ -12,10 +12,12 @@ internal sealed class FlyHomeState : IFlightState
     private TurningLeg leg;
     private LevelTravel level; // drills down: up and level first; null once above the home point
     private DetourFlight detour; // around the mother ship first, when the straight way crosses her
+    private RouteFlight route; // through the corners found by Find way home, before anything else
 
     public FlyHomeState(FlightContext context) => this.context = context;
 
-    public string Status => detour != null ? FlightText.Returning(detour.Along, detour.Length)
+    public string Status => route != null ? FlightText.Returning(route.Along, route.Length)
+        : detour != null ? FlightText.Returning(detour.Along, detour.Length)
         : level == null ? FlightText.Returning(leg?.Along ?? 0, leg?.Length ?? 0)
         : level.Turning ? FlightText.Turning
         : FlightText.Returning(level.Along, level.Length);
@@ -24,6 +26,7 @@ internal sealed class FlyHomeState : IFlightState
 
     public void Resumed()
     {
+        route?.Resumed();
         detour?.Resumed();
         level?.Resumed();
         leg?.Resumed();
@@ -31,12 +34,22 @@ internal sealed class FlyHomeState : IFlightState
 
     public StateOutcome Enter()
     {
-        if (context.WayRoute is { Length: > 0 } route)
+        if (context.WayRoute is { Length: > 0 } corners)
         {
+            // The corners of Find way home, flown with the rotation held: a miner with its drills in the rock cannot
+            // turn on the spot. The way home from the last corner is looked at after them.
             context.WayRoute = null;
-            detour = new DetourFlight(context, route, context.HomePoint());
-            return StateOutcome.Running;
+            route = new RouteFlight(context, corners);
+            StepState begun = route.Begin();
+            if (begun.Failure != StopReason.None) return StateOutcome.From(begun);
+            if (!begun.Arrived) return StateOutcome.Running;
+            route = null;
         }
+        return BeginHome();
+    }
+
+    private StateOutcome BeginHome()
+    {
         if (!context.Plan.Level)
         {
             detour = MotherDetour.Plan(context, context.HomePoint(), "home");
@@ -75,6 +88,14 @@ internal sealed class FlyHomeState : IFlightState
 
     public StateOutcome Tick(double dt)
     {
+        if (route != null)
+        {
+            StepState flown = route.Tick(dt);
+            if (flown.Failure != StopReason.None) return StateOutcome.From(flown);
+            if (!flown.Arrived) return StateOutcome.Running;
+            route = null;
+            return BeginHome();
+        }
         if (detour != null)
         {
             StepState around = detour.Tick(dt);

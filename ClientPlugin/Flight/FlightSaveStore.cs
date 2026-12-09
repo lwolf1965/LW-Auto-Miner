@@ -23,6 +23,7 @@ internal static class FlightSaveStore
         path = Path.Combine(dataDir, "LwAutoMiner-saved-flights.json");
         livePath = Path.Combine(dataDir, "LwAutoMiner-live-flights.json");
         live = ReadLive();
+        foreach (SavedFlight flight in Read()) HomeIds.Know(flight.MotherId);
     }
 
     /// <summary>
@@ -33,6 +34,7 @@ internal static class FlightSaveStore
     {
         if (livePath == null) return;
         live = SaveFormat.AddLive(live, flight, LiveKept);
+        HomeIds.Know(flight.MotherId);
         WriteLive();
     }
 
@@ -92,6 +94,7 @@ internal static class FlightSaveStore
             string temporary = path + ".tmp";
             File.WriteAllText(temporary, SaveFormat.Write(SaveFormat.Add(flights, flight)));
             File.Move(temporary, path, overwrite: true); // the old file stays whole if the writing fails
+            HomeIds.Know(flight.MotherId);
             Written?.Invoke(flight);
         }
         catch (Exception e)

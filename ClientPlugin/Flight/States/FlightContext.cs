@@ -214,6 +214,8 @@ internal sealed class FlightContext
         Line = point.Line;
         VoxelBodies bodies = new(Session, Grid);
         bodies.Scan(VoxelBodies.Rays);
+        bodies.CastAlong(ShipAccess.BoxCentre(Grid), point.Line, point.Plan.Length + MiningScenario.BodyRayExtra,
+            MiningScenario.BodyRaySpread);
         Drill = NewRun(point, new DrillSwitch(Tag, Miner), bodies);
         HoldEmptyWeight();
         CargoLoad load = ShipAccess.ReadCargoLoad(Miner);
@@ -290,6 +292,7 @@ internal sealed class FlightContext
         RockAhead = drill.RockAhead;
         VoxelBodies bodies = new(Session, Grid); // asteroid bodies are found anew in the loaded world
         bodies.Scan(VoxelBodies.Rays);
+        bodies.CastAlong(ShipAccess.BoxCentre(Grid), Line, drill.Length, MiningScenario.BodyRaySpread);
         Pose start = drill.Start.ToPose();
         Drill = new DrillRun(this, new DrillPlan(drill.BoxNear, drill.BoxFar, drill.CollectReach, drill.Length),
             new WorldTransform(start.Position, start.Orientation), new DrillSwitch(Tag, Miner), bodies);
@@ -353,6 +356,15 @@ internal sealed class FlightContext
         Way.Add(corner);
         WayTrack.Thin(Way, WayPointsKept);
         FlightLog.Info($"{Tag} WAYPOINT {Way.Count} (bend) in the axes of the mother ship at the start ({corner.X:0.0}, {corner.Y:0.0}, {corner.Z:0.0})");
+    }
+
+    /// <summary>The way out as it is known now: the corners from the dock to the miner's place, in the world.</summary>
+    public void ReplaceWay(IReadOnlyList<Vector3D> dockToMiner)
+    {
+        Pose frame = WayFrame;
+        Way = dockToMiner.Select(place => frame.ToLocal(place)).ToList();
+        trail.Clear();
+        WayTrack.Thin(Way, WayPointsKept);
     }
 
     /// <summary>The saved corners as world places, newest first: the order of the way back.</summary>

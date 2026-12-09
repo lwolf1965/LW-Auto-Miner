@@ -58,6 +58,6 @@ internal sealed record MinerFacts
     public double? DetectorRange { get; init; }
 
     public bool HasAntenna { get; init; }
-    /// <summary>The names of the tagged mother ships; normally one.</summary>
+    /// <summary>The names of the homes; normally one.</summary>
     public IReadOnlyList<string> Mothers { get; init; } = new List<string>();
 }

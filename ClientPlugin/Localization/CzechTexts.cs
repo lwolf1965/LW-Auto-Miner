@@ -121,7 +121,6 @@ internal sealed class CzechTexts : UiTexts
     public override string Describe(StartRefusal refusal) => refusal.Problem switch
     {
         StartProblem.TwoGridsWithTag => $"dvě konstrukce se štítkem {refusal.Tag}",
-        StartProblem.NoMotherTag => "žádný štítek mateřské lodi",
         StartProblem.SeveralConnectorsLocked => "zamčen více než jeden konektor",
         StartProblem.NotDockedOnMother => "není zadokován na mateřské lodi",
         StartProblem.NoAntenna => "žádná anténa",

@@ -42,5 +42,27 @@ internal static class MotherDetour
         return new DetourFlight(context, world, to);
     }
 
+    /// <summary>
+    /// The waypoints of a way round the mother ship, in the world; none when the straight way from
+    /// <paramref name="from"/> to <paramref name="to"/> is free or no way round is known.
+    /// </summary>
+    public static Vector3D[] Around(FlightContext context, Vector3D from, Vector3D to)
+    {
+        CubeGridComponent mother = context.Plan.Mother.Grid;
+        if (!ShipAccess.TryBoxSize(mother, out Vector3 size) || size.Length() < 1) return System.Array.Empty<Vector3D>();
+        Pose pose = FlightContext.GridPoseOf(mother);
+        Vector3 centre = ShipAccess.BoxCentreInGrid(mother);
+        Vector3 lo = centre - size * 0.5f, hi = centre + size * 0.5f;
+        DetourResult result = DetourMath.Plan(ToD(pose.ToLocal(from)), ToD(pose.ToLocal(to)), ToD(lo), ToD(hi));
+        if (result.Kind != DetourKind.Around) return System.Array.Empty<Vector3D>();
+        Vector3D[] world = new Vector3D[result.Waypoints.Length];
+        for (int i = 0; i < world.Length; i++)
+        {
+            Vector3D w = result.Waypoints[i];
+            world[i] = pose.ToWorld(new Vector3((float)w.X, (float)w.Y, (float)w.Z));
+        }
+        return world;
+    }
+
     private static Vector3D ToD(Vector3 v) => new(v.X, v.Y, v.Z);
 }

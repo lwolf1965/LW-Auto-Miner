@@ -10,13 +10,19 @@ using Keen.VRage.Library.Mathematics;
 namespace ClientPlugin.Flight;
 
 /// <summary>
-/// The first dock of a miner sets its home, and a dock on another connector or mother ship changes it (Lone 4 Dec
-/// 21:53). Parked next to a grid without a connection counts for nothing. The home is kept as a record in the
+/// The first dock of a miner sets its home, and a dock on another connector or grid changes it (Lone 4 Dec
+/// 21:53). No name tag is needed (Lone 9 Dec). Parked next to a grid without a connection counts for nothing. The home is kept as a record in the
 /// saved-flights file, with the mother ship's grid id, so that it is there after a load whatever the miner did.
 /// </summary>
 internal static class HomeRegistry
 {
     private static readonly Dictionary<string, string> Last = new();
+
+    /// <summary>Keeps a grid id as a home. Null is ignored.</summary>
+    public static void Know(string id) => HomeIds.Know(id);
+
+    /// <summary>The grid was a miner's home, so it is one when no miner is docked on it.</summary>
+    public static bool IsKnown(CubeGridComponent grid) => IdOf(grid) is { } id && HomeIds.IsKnown(id);
 
     public static string IdOf(CubeGridComponent grid)
     {
@@ -38,6 +44,7 @@ internal static class HomeRegistry
                 ConnectorComponent connector = links[0].Block.Entity.TryGet<ConnectorComponent>();
                 if (connector == null) continue;
                 string key = $"{IdOf(mother.Grid)}|{links[0].Block.Name}";
+                Know(IdOf(mother.Grid));
                 if (Last.TryGetValue(miner.Key, out string before) && before == key) continue;
                 if (!ShipAccess.TryDepartureAxis(miner.Grid, connector, out Vector3 axis, out string axisName) ||
                     !DrillNose.TryFind(miner, out Vector3 nose, out string noseName)) continue;

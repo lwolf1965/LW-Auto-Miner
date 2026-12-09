@@ -120,7 +120,6 @@ internal sealed class ChineseSimplifiedTexts : UiTexts
     public override string Describe(StartRefusal refusal) => refusal.Problem switch
     {
         StartProblem.TwoGridsWithTag => $"有两个带标签 {refusal.Tag} 的网格",
-        StartProblem.NoMotherTag => "没有母舰标签",
         StartProblem.SeveralConnectorsLocked => "有多个连接器已锁定",
         StartProblem.NotDockedOnMother => "未对接到母舰",
         StartProblem.NoAntenna => "无天线",

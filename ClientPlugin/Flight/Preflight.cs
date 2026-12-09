@@ -32,9 +32,8 @@ internal static class Preflight
             refusal = new StartRefusal(StartProblem.TwoGridsWithTag, Tag: miner.MinerTag);
             return null;
         }
-        if (scan.Mothers.Count == 0) return Refuse(StartProblem.NoMotherTag, out refusal);
         List<DockLink> links = scan.Links.Where(l => l.Grid == miner).ToList();
-        // Home is the mother ship it is docked on now; how many others there are does not matter.
+        // Home is the grid it is docked on now (no tag): this dock sets its home, whatever it was before.
         GridInfo mother = HomeBook.Docked(scan, miner);
         if (links.Count != 1 || mother == null)
             return Refuse(links.Count > 1 ? StartProblem.SeveralConnectorsLocked : StartProblem.NotDockedOnMother, out refusal);

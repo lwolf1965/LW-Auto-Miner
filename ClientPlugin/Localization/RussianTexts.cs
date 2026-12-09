@@ -123,7 +123,6 @@ internal sealed class RussianTexts : UiTexts
     public override string Describe(StartRefusal refusal) => refusal.Problem switch
     {
         StartProblem.TwoGridsWithTag => "два грида с тегом " + refusal.Tag,
-        StartProblem.NoMotherTag => "нет тега материнского корабля",
         StartProblem.SeveralConnectorsLocked => "заблокирован более чем один коннектор",
         StartProblem.NotDockedOnMother => "не состыкован с материнским кораблём",
         StartProblem.NoAntenna => "нет антенны",

@@ -120,7 +120,6 @@ internal sealed class KoreanTexts : UiTexts
     public override string Describe(StartRefusal refusal) => refusal.Problem switch
     {
         StartProblem.TwoGridsWithTag => $"태그 {refusal.Tag} 그리드 2개",
-        StartProblem.NoMotherTag => "모선 태그 없음",
         StartProblem.SeveralConnectorsLocked => "커넥터 2개 이상 잠김",
         StartProblem.NotDockedOnMother => "모선에 도킹되지 않음",
         StartProblem.NoAntenna => "안테나 없음",

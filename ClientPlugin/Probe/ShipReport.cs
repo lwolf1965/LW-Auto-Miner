@@ -15,17 +15,15 @@ internal static class ShipReport
                       $"mother ships={scan.Mothers.Count}, tagged miners={miners.Count}");
 
         if (scan.Mothers.Count == 0)
-            ProbeLog.Warn($"No base or mother ship: put {NameTags.HomeTagHelp} in the grid name or in a block name.");
-        if (scan.Mothers.Count > 1)
-            ProbeLog.Warn("More than one grid has a mother ship tag. All are reported.");
+            ProbeLog.Warn("No home: dock a miner on a base or mother ship with one connector.");
         if (miners.Count == 0)
             ProbeLog.Warn("No miner tagged [M1], [M2] ... in a grid name or block name.");
         foreach (IGrouping<string, GridInfo> duplicate in miners.GroupBy(m => m.MinerTag).Where(g => g.Count() > 1))
             ProbeLog.Warn($"Tag {duplicate.Key} is on {duplicate.Count()} grids: {string.Join(", ", duplicate.Select(m => m.Name))}");
 
-        foreach ((GridInfo mother, string taggedBy) in scan.Mothers)
+        foreach ((GridInfo mother, string why) in scan.Mothers)
         {
-            ProbeLog.Info($"MOTHER '{mother.Name}' (tag found in {taggedBy})");
+            ProbeLog.Info($"MOTHER '{mother.Name}' ({why})");
             ProbeLog.Try("mother grid", () => MinerProbe.Grid(mother));
             ProbeLog.Try("mother ore detectors", () => MinerProbe.OreDetectors(mother, ore));
             foreach (DockLink link in scan.Links.Where(l => l.Grid == mother))

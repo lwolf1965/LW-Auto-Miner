@@ -121,7 +121,6 @@ internal sealed class FrenchTexts : UiTexts
     public override string Describe(StartRefusal refusal) => refusal.Problem switch
     {
         StartProblem.TwoGridsWithTag => $"deux grilles avec le tag {refusal.Tag}",
-        StartProblem.NoMotherTag => "pas de tag de vaisseau-mère",
         StartProblem.SeveralConnectorsLocked => "plus d’un connecteur verrouillé",
         StartProblem.NotDockedOnMother => "non amarré au vaisseau-mère",
         StartProblem.NoAntenna => "pas d’antenne",

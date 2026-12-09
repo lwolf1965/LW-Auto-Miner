@@ -111,6 +111,10 @@ internal static class MiningScenario
     /// first, in m. Not tuned.
     /// </summary>
     public static readonly double[] FreeWayDistances = { 25, 50, 100, 200, 300 };
+    /// <summary>The rays for the asteroid bodies along a drill line run this far past the end of the plan, in m.</summary>
+    public const double BodyRayExtra = 20;
+    /// <summary>The four side rays along a drill line run this far from the line, in m. Not tuned.</summary>
+    public const double BodyRaySpread = 8;
     /// <summary>The most checks (one straight move each) the search for a way through free space may make.</summary>
     public const int FreeWayChecks = 600;
     /// <summary>The search for a way through free space may take this long in one tick, in ms.</summary>

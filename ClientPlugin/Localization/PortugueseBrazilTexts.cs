@@ -120,7 +120,6 @@ internal sealed class PortugueseBrazilTexts : UiTexts
     public override string Describe(StartRefusal refusal) => refusal.Problem switch
     {
         StartProblem.TwoGridsWithTag => $"duas estruturas com a tag {refusal.Tag}",
-        StartProblem.NoMotherTag => "sem tag da nave-mãe",
         StartProblem.SeveralConnectorsLocked => "mais de um conector travado",
         StartProblem.NotDockedOnMother => "não acoplado à nave-mãe",
         StartProblem.NoAntenna => "sem antena",

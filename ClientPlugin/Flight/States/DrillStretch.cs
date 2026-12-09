@@ -184,6 +184,7 @@ internal sealed class DrillStretch
 
         VoxelBodies bodies = new(context.Session, grid);
         bodies.Scan(VoxelBodies.Rays);
+        bodies.CastAlong(centre, context.Line, plan.BoxFar + MiningScenario.BodyRayExtra, MiningScenario.BodyRaySpread);
         WorldTransform start = ShipAccess.ShipTransform(grid);
         FlightLog.Info($"{context.Tag} DRILL START POSE position=({start.Position.X:0.000}, {start.Position.Y:0.000}, {start.Position.Z:0.000}) " +
                        $"orientation={start.Orientation}; asteroid bodies found: {bodies.Found.Count}");

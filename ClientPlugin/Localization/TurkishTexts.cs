@@ -121,7 +121,6 @@ internal sealed class TurkishTexts : UiTexts
     public override string Describe(StartRefusal refusal) => refusal.Problem switch
     {
         StartProblem.TwoGridsWithTag => $"{refusal.Tag} etiketli iki yapı",
-        StartProblem.NoMotherTag => "ana gemi etiketi yok",
         StartProblem.SeveralConnectorsLocked => "birden fazla konektör kilitli",
         StartProblem.NotDockedOnMother => "ana gemiye kenetli değil",
         StartProblem.NoAntenna => "anten yok",

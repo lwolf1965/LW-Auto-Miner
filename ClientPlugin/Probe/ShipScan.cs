@@ -37,12 +37,13 @@ internal sealed class GridInfo
 /// <summary>One locked connector seen from <see cref="Block"/>.</summary>
 internal sealed record DockLink(GridInfo Grid, BlockInfo Block, GridInfo OtherGrid, Entity OtherRoot);
 
-/// <summary>Snapshot of all grids with functional blocks, their connector links and the tagged mother ship.</summary>
+/// <summary>Snapshot of all grids with functional blocks, their connector links and the homes of the miners.</summary>
 internal sealed class ShipScan
 {
     public readonly List<GridInfo> Grids = new();
     public readonly List<DockLink> Links = new();
-    public readonly List<(GridInfo Grid, string TaggedBy)> Mothers = new();
+    /// <summary>The homes: grids a miner is docked on, and grids that were a miner's home before.</summary>
+    public readonly List<(GridInfo Grid, string Why)> Mothers = new();
     private readonly Dictionary<CubeGridComponent, GridInfo> byGrid = new();
 
     /// <summary>When the full scan ran (<see cref="Stopwatch.GetTimestamp"/>).</summary>
@@ -96,16 +97,31 @@ internal sealed class ShipScan
 
         foreach (GridInfo grid in scan.Grids)
         {
-            string taggedBy = FindTag(grid);
-            if (taggedBy != null) scan.Mothers.Add((grid, taggedBy));
-            else grid.MinerTag = NameTags.FindMiner(grid.Blocks.Select(b => b.Name).Prepend(grid.Name));
+            grid.MinerTag = NameTags.FindMiner(grid.Blocks.Select(b => b.Name).Prepend(grid.Name));
             if (grid.MinerTag != null)
                 grid.Key = $"{grid.MinerTag}#{Numbers.GetValue(grid.Grid, _ => new StrongBox<int>(++lastNumber)).Value}";
 
             scan.AddLinks(grid);
         }
 
+        scan.FindMothers();
         return scan;
+    }
+
+    /// <summary>
+    /// No tag tells which grid is a home (Lone 9 Dec): it is the grid a miner is locked to by a connector, or a grid that
+    /// was a miner's home before (kept by <see cref="HomeRegistry"/>). Docking a miner on another grid makes that its home.
+    /// </summary>
+    private void FindMothers()
+    {
+        Mothers.Clear();
+        foreach (GridInfo grid in Grids)
+        {
+            if (grid.MinerTag != null) continue;
+            DockLink dock = Links.FirstOrDefault(l => l.OtherGrid == grid && l.Grid.MinerTag != null);
+            if (dock != null) Mothers.Add((grid, $"{dock.Grid.MinerTag} is docked on it"));
+            else if (HomeRegistry.IsKnown(grid.Grid)) Mothers.Add((grid, "it was a home before"));
+        }
     }
 
     private void AddLinks(GridInfo grid)
@@ -135,21 +151,15 @@ internal sealed class ShipScan
         Links.Clear();
         foreach (GridInfo grid in Grids)
             if (grids.Contains(grid)) AddLinks(grid);
+        FindMothers();
     }
 
-    private static string FindTag(GridInfo grid)
-    {
-        if (NameTags.IsMother(grid.Name)) return $"grid name '{grid.Name}'";
-        BlockInfo block = grid.Blocks.FirstOrDefault(b => NameTags.IsMother(b.Name));
-        return block == null ? null : $"block '{block.Name}'";
-    }
-
-    /// <summary>Changes when grids, block counts, names, docking or the mother ship change.</summary>
+    /// <summary>Changes when grids, block counts, names, docking or the homes change.</summary>
     public string Layout()
     {
         IOrderedEnumerable<string> parts = Grids.Select(g => $"{g.Name}:{g.Blocks.Count}")
             .Concat(Links.Select(l => $"{l.Grid.Name}/{l.Block.Name}>{l.OtherGrid?.Name}"))
-            .Concat(Mothers.Select(m => "M:" + m.TaggedBy))
+            .Concat(Mothers.Select(m => "M:" + m.Grid.Name))
             .Concat(Miners.Select(m => "T:" + m.MinerTag + m.Name))
             .OrderBy(s => s, StringComparer.Ordinal);
         return new StringBuilder().AppendJoin('|', parts).ToString();

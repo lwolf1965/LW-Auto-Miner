@@ -10,10 +10,10 @@ unloading stays with you or with LW Cargo Manager.
 > Alpha: use a test world first. The miner starts docked in open space, not inside a hangar.
 
 ## 1. Setup
-1. Put `[Base 0001]` (a base on the ground) or `[Mother Alpha]` (a ship that travels) in the home's grid name, or in a block
-   name. After the word comes one id, a number or a word, different for each home. Several homes are fine.
-   The old tags `[Big dady]` and `[I a Mama]` still work.
-2. Tag each miner `[M1]`, `[M2]` ... in its grid name. A tag is used once per home. Dock the miner with **one** connector.
+1. Tag each miner `[M1]`, `[M2]` ... in its grid name. Dock it with **one** connector on its home: a base or a ship.
+   The home needs no tag. The grid and the connector that the miner is docked on are its home; the plugin remembers them.
+   Dock the miner on another grid or connector, by hand, and that is its new home. Several homes are fine.
+2. A miner that was never docked has no home.
 3. The miner needs, working, on its own grid: an **antenna** (kept on; the home needs one too), an **ore detector**,
    a **gyroscope**, a **cockpit or flight controls**, **drills**, and **thrusters in all six directions**. A thruster that is
    only switched off counts: the plugin switches thrusters on at undock.
@@ -61,7 +61,7 @@ orange row and cannot be started. A miner waits (`Waiting for <miner>`) in the d
 home when another miner is in its way. If two wait for each other for 60 s, both stop (`Stopped: waiting for ...`).
 
 ## 5. Why it will not start
-`Not ready:` followed by one of: two grids with the tag, no home tag, more than one connector locked, not docked on the
+`Not ready:` followed by one of: two grids with the tag, more than one connector locked, not docked on the
 home, no antenna, no ore detector, no antenna link, someone in the cockpit, mouse-aim steering active, no flight
 controls, no working gyroscope, connector or drill direction unclear, no thrust (with the direction), drills point another way,
 power too low (`power 1600/4185 kW`), **hydrogen too low (`Fill the hydrogen tanks first (12% of 30%)`)**, no ore detected, ore too steep.

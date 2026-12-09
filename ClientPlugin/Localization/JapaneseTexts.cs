@@ -120,7 +120,6 @@ internal sealed class JapaneseTexts : UiTexts
     public override string Describe(StartRefusal refusal) => refusal.Problem switch
     {
         StartProblem.TwoGridsWithTag => $"タグ {refusal.Tag} のグリッドが2つあります",
-        StartProblem.NoMotherTag => "母船タグがありません",
         StartProblem.SeveralConnectorsLocked => "複数のコネクターがロックされています",
         StartProblem.NotDockedOnMother => "母船にドッキングしていません",
         StartProblem.NoAntenna => "アンテナなし",

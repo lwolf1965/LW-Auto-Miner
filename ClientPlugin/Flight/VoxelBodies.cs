@@ -51,6 +51,25 @@ internal sealed class VoxelBodies
         }
     }
 
+    /// <summary>
+    /// The bodies along a drill line, as far as it goes: the rays above reach 80 m only, and the ore may lie in a body
+    /// beyond that, which the drilling would never find. One ray along the line, four more round it.
+    /// </summary>
+    /// <param name="spread">How far from the line the four side rays run, in m.</param>
+    public void CastAlong(Vector3D from, Vector3 direction, double length, double spread)
+    {
+        Vector3 across = Vector3.Normalize(Math.Abs(direction.Y) < 0.9f ? Vector3.Cross(direction, new Vector3(0, 1, 0))
+            : Vector3.Cross(direction, new Vector3(1, 0, 0)));
+        Vector3 up = Vector3.Cross(direction, across);
+        Vector3D end = from + (Vector3D)(direction * (float)length);
+        Cast(from, end);
+        foreach ((float a, float b) in new[] { (1f, 0f), (-1f, 0f), (0f, 1f), (0f, -1f) })
+        {
+            Vector3D side = (Vector3D)((across * a + up * b) * (float)spread);
+            Cast(from + side, end + side);
+        }
+    }
+
     /// <summary>The bodies along one ray of any length.</summary>
     public void Cast(Vector3D from, Vector3D to) =>
         Add(session.SessionComponents.Single<IPhysics>(), from, WorldMath.Offset(from, to));

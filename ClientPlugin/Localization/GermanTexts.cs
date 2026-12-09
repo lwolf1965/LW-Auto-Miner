@@ -121,7 +121,6 @@ internal sealed class GermanTexts : UiTexts
     public override string Describe(StartRefusal refusal) => refusal.Problem switch
     {
         StartProblem.TwoGridsWithTag => $"zwei Grids mit Tag {refusal.Tag}",
-        StartProblem.NoMotherTag => "kein Mutterschiff-Tag",
         StartProblem.SeveralConnectorsLocked => "mehr als ein Konnektor verriegelt",
         StartProblem.NotDockedOnMother => "nicht am Mutterschiff angedockt",
         StartProblem.NoAntenna => "keine Antenne",
