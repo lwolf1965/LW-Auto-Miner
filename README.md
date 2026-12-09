@@ -24,7 +24,7 @@ It mines. It does not unload: unloading stays with you or with LW Cargo Manager.
 
 ## Quick start
 1. Name your mother ship or base with `[Base 0001]` or `[Mother Alpha]`.
-2. Name the miner `[M1]`. Dock it with one connector.
+2. Name the miner `[M1]`. Dock it with one connector. Only grids you own are used.
 3. The miner needs working antenna, ore detector, gyroscope, cockpit, drills and thrusters in all six directions.
 4. Press **Alt+Insert**, pick the ore, press **Start**. **F3** stops every miner at once.
 
@@ -41,6 +41,10 @@ been checked by native speakers yet: corrections are welcome.
 * Harmony patches stay in memory until the game closes (there is no unpatch on unload).
 * Starting very close to the mother ship's hull, and docking after a long flight, are tested little.
 * Texts in languages other than English and Russian are not reviewed by native speakers.
+* It works only in a single-player world or a world you host (the game's in-process server). On someone else's server it does nothing.
+* On a hosted world it uses only grids owned by the host player (a tagged grid of a guest is ignored). It has not been tested with other players yet. It does not stop for players: guests get no warning that an empty miner is flying near them.
+* The ore detectors of tagged ships keep scanning while the world is loaded, also when no flight runs.
+* More known problems, with what to do about them: [docs/KNOWN_BUGS.md](docs/KNOWN_BUGS.md).
 
 ## Bug reports
 Open an issue on GitHub and attach the end of `LwAutoMiner-flight.log` from

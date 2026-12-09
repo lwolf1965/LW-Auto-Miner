@@ -23,6 +23,10 @@ unloading stays with you or with LW Cargo Manager.
 6. Nobody may sit in the miner's cockpit, and mouse-aim steering must be off.
 7. Optional: a light block with `[AM STAT]` in its name shows what the miner does (white, blue, purple, green, orange,
    yellow, red; off when done).
+8. Only grids **you own** are used (the block owner, or the grid owner when the block has none, is you). A tagged miner or
+   home of another player is ignored: the log says `carries a tag but is not yours`. On a world you host, guests get no
+   warning that an empty miner flies near them. Tell them. The plugin works only in a single-player world or a world you host;
+   on someone else's server it does nothing.
 
 ## 2. Using it
 Open the miner dialog with **Alt+Insert**. Each tagged miner has a card: **Miner**, **Resources**, **Cargo**, **Ore**,
@@ -106,3 +110,6 @@ When you report a problem, attach the end of `LwAutoMiner-flight.log`.
 * The plugin reads some drill data by reflection. If a game update changes it, the log at load says so.
 * Harmony patches stay until the game closes.
 * The terrain is not read: a hill higher than the cruise height of a `Down` miner stops the flight.
+* Not tested with other players in the world yet.
+* The ore detectors of tagged ships keep scanning while the world is loaded, also when no flight runs.
+* Known bugs, and what to do about each: [KNOWN_BUGS.md](KNOWN_BUGS.md).
