@@ -28,6 +28,11 @@ internal sealed class TurkishTexts : UiTexts
     public override string DockAllButton => "Tümünü kenetle";
     public override string StopAllButton => "Tümünü durdur";
     public override string CloseButton => "Kapat";
+    public override string MinerSetupTitle => "Madenci ayarları";
+    public override string SetupUsePlugin(int percent) => $"Eklenti ayarını kullan ({Percent(percent)})";
+    public override string ApplyButton => "Uygula";
+    public override string CancelButton => "İptal";
+    public override string SetupLocked => "Madenci uçuşta: değişiklikler bir sonraki seferinde geçerli olur.";
     public override string NoMiners => "Etiketli madenci bulunamadı";
     public override string OreUnreadable => "sayılamayacak kadar uzak";
     public override string Battery(string charge) => $"Pil {charge}";
@@ -78,7 +83,7 @@ internal sealed class TurkishTexts : UiTexts
     public override string InfoAntenna => "Anten";
     public override string InfoPresent => "var";
     public override string InfoNotFound => "bulunamadı";
-    public override string InfoMotherShip => "Ana gemi";
+    public override string InfoRegistrationGrid => "Kayıt gridi";
     public override string NeedOfSupply(double need, double supply) =>
         $"{Number(need, 0)} / {Kilowatts(supply)}";
 
@@ -101,7 +106,7 @@ internal sealed class TurkishTexts : UiTexts
     };
     public override string FindWayHome => "Eve dönüş yolu aranıyor";
     public override string FindWayHomeNoSignal => "Eve dönüş yolu aranıyor: sinyal yok";
-    public override string FindWayHomeMotherMoving => "Eve dönüş yolu aranıyor: ana gemi hareket ediyor";
+    public override string FindWayHomeMotherMoving => "Eve dönüş yolu aranıyor: kayıt gridi hareket ediyor";
     public override string FindWayHomeBlocked => "Eve dönüş yolu aranıyor: yol kapalı, bekleniyor";
     public override string Moving(double along, double length) => $"Hareket {Whole(along)} / {Whole(length)} m";
     public override string Returning(double along, double length) => $"Dönüş {Whole(along)} / {Whole(length)} m";
@@ -121,9 +126,8 @@ internal sealed class TurkishTexts : UiTexts
     public override string Describe(StartRefusal refusal) => refusal.Problem switch
     {
         StartProblem.TwoGridsWithTag => $"{refusal.Tag} etiketli iki yapı",
-        StartProblem.NoMotherTag => "ana gemi etiketi yok",
         StartProblem.SeveralConnectorsLocked => "birden fazla konektör kilitli",
-        StartProblem.NotDockedOnMother => "ana gemiye kenetli değil",
+        StartProblem.NotDockedOnMother => "kayıt gridine kenetli değil",
         StartProblem.NoAntenna => "anten yok",
         StartProblem.NoOreDetector => "cevher dedektörü yok",
         StartProblem.NoAntennaLink => "anten bağlantısı yok",
@@ -166,7 +170,7 @@ internal sealed class TurkishTexts : UiTexts
         StopReason.Rotated => "gemi döndü",
         StopReason.TooFast => "çok hızlı",
         StopReason.WrongWay => "yanlış yön",
-        StopReason.MotherMoved => "ana gemi hareket etti",
+        StopReason.MotherMoved => "kayıt gridi hareket etti",
         StopReason.PilotInCockpit => "kokpitte biri var",
         StopReason.TimeLimit => "süre sınırı",
         StopReason.Obstacle => "engel",
@@ -182,6 +186,7 @@ internal sealed class TurkishTexts : UiTexts
         StopReason.BackOutBlocked => "geri çıkış engellendi",
         StopReason.DockingFailed => "kenetlenme başarısız",
         StopReason.Stuck => "sıkıştı",
+        StopReason.Blocked => "engellendi, pilot müdahalesi gerekli",
         StopReason.NotMovingDocked => "ayrıldıktan sonra hareket etmiyor, kenetli",
         StopReason.NotMovingNotDocked => "ayrıldıktan sonra hareket etmiyor, kenetli değil",
         StopReason.HomeNoPowerDocked => "ana üssün gücü yok, kenetli",

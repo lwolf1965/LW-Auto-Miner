@@ -50,7 +50,7 @@ public static class ResumePointTests
 
     public static void AtTheResumePointCollectingStarts()
     {
-        Assert.True(Transitions.Next(FlightState.TunnelEntry, FlightSignal.AtResumePoint) == FlightState.DrillCollect,
+        Assert.True(Transitions.Next(FlightState.TunnelFlight, FlightSignal.AtResumePoint) == FlightState.DrillCollect,
             "collect, not remove");
     }
 }

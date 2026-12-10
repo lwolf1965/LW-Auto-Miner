@@ -145,8 +145,8 @@ internal sealed record MinerSheet(
         SheetLine antenna = new(texts.InfoAntenna, facts.HasAntenna ? texts.InfoPresent : texts.InfoNotFound,
             !facts.HasAntenna);
         SheetLine mother = facts.Mothers.Count == 0
-            ? new SheetLine(texts.InfoMotherShip, texts.InfoNotFound, true)
-            : new SheetLine(texts.InfoMotherShip, string.Join(", ", facts.Mothers), facts.Mothers.Count > 1);
+            ? new SheetLine(texts.InfoRegistrationGrid, texts.InfoNotFound, true)
+            : new SheetLine(texts.InfoRegistrationGrid, string.Join(", ", facts.Mothers), facts.Mothers.Count > 1);
         return new SheetSection(texts.InfoLinkSection, new[] { antenna, mother });
     }
 

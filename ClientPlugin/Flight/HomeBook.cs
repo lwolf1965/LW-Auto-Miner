@@ -8,9 +8,9 @@ using Keen.VRage.Library.Mathematics;
 namespace ClientPlugin.Flight;
 
 /// <summary>
-/// Gives each miner of a scan its home: one of the tagged mother ships. Taken from, the first that is there: its running
-/// flight; the mother ship it is docked on; the home it had before in this world; a saved flight that fits it; the
-/// nearest mother ship. Server update thread only.
+/// Gives each miner of a scan its home: one of the homes: grids that a miner is docked on, or was before (no tag). Taken
+/// from, the first that is there: its running flight; the grid it is docked on; the home it had before in this world; a
+/// saved flight that fits it. A miner that was never docked and has no record has no home. Server update thread only.
 /// </summary>
 internal sealed class HomeBook
 {
@@ -47,11 +47,9 @@ internal sealed class HomeBook
                          (remembered ? Mother(scan, before) : null) ??
                          Saved(scan, miner, loaded);
             // The base it started from is its home, and no other. If that grid is not there (moved far), the miner has
-            // no home and stays where it is; when the grid is back it is found again (Lone 3 Dec). Another base is
-            // taken only by a miner that has no history at all.
-            if (miner.Home == null && !remembered && !HasRecord(miner, loaded))
-                miner.Home = Nearest(scan, ShipAccess.BoxCentre(miner.Grid));
-            else if (miner.Home == null)
+            // no home and stays where it is; when the grid is back it is found again (Lone 3 Dec). A new home is made
+            // by docking the miner on it.
+            if (miner.Home == null && (remembered || HasRecord(miner, loaded)))
             {
                 Lost.Add(miner.Grid);
                 if (explained.Add(miner.Grid)) ExplainNoFit(scan, miner, loaded);
@@ -128,8 +126,4 @@ internal sealed class HomeBook
         GridInfo[] same = scan.Mothers.Select(m => m.Grid).Where(m => named.Contains(m.Name)).ToArray();
         return same.Length == 1 ? same[0] : null;
     }
-
-    private static GridInfo Nearest(ShipScan scan, Vector3D from) => PlacedMothers(scan)
-        .OrderBy(m => Vector3D.Distance(from, ShipAccess.BoxCentre(m.Grid)))
-        .FirstOrDefault();
 }

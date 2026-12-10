@@ -32,9 +32,8 @@ internal static class Preflight
             refusal = new StartRefusal(StartProblem.TwoGridsWithTag, Tag: miner.MinerTag);
             return null;
         }
-        if (scan.Mothers.Count == 0) return Refuse(StartProblem.NoMotherTag, out refusal);
         List<DockLink> links = scan.Links.Where(l => l.Grid == miner).ToList();
-        // Home is the mother ship it is docked on now; how many others there are does not matter.
+        // Home is the grid it is docked on now (no tag): this dock sets its home, whatever it was before.
         GridInfo mother = HomeBook.Docked(scan, miner);
         if (links.Count != 1 || mother == null)
             return Refuse(links.Count > 1 ? StartProblem.SeveralConnectorsLocked : StartProblem.NotDockedOnMother, out refusal);
@@ -137,7 +136,7 @@ internal static class Preflight
     {
         problem = null;
         if (!HasOwnTag(scan, miner)) return Problem($"two grids tagged {miner.MinerTag}", out problem);
-        if (miner.Home == null) return Problem("no mother ship", out problem);
+        if (miner.Home == null) return Problem("no registration grid", out problem);
         if (scan.Links.Any(l => l.Grid == miner)) return Problem("a connector of the miner is locked", out problem);
         if (!CanSteer(miner, out StartRefusal refusal) || !CanPush(miner, out refusal, switchedOffCount: false))
             return Problem(FlightText.Refused(refusal), out problem);

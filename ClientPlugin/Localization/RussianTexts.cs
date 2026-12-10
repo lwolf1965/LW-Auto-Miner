@@ -32,6 +32,11 @@ internal sealed class RussianTexts : UiTexts
     public override string DockAllButton => "Стыковка всех";
     public override string StopAllButton => "Стоп всех";
     public override string CloseButton => "Закрыть";
+    public override string MinerSetupTitle => "Настройки шахтёра";
+    public override string SetupUsePlugin(int percent) => $"Использовать настройку плагина ({Percent(percent)})";
+    public override string ApplyButton => "Применить";
+    public override string CancelButton => "Отмена";
+    public override string SetupLocked => "Шахтёр в полёте: изменения применятся к следующему рейсу.";
     public override string NoMiners => "Шахтёры с тегом не найдены";
     public override string OreUnreadable => "слишком далеко";
     public override string Battery(string charge) => "Батарея " + charge;
@@ -81,7 +86,7 @@ internal sealed class RussianTexts : UiTexts
     public override string InfoAntenna => "Антенна";
     public override string InfoPresent => "есть";
     public override string InfoNotFound => "не найдена";
-    public override string InfoMotherShip => "Материнский корабль";
+    public override string InfoRegistrationGrid => "Грид регистрации";
     public override string NeedOfSupply(double need, double supply) => $"{Number(need, 0)} из {Kilowatts(supply)}";
 
     public override string Ready => "Готов";
@@ -103,7 +108,7 @@ internal sealed class RussianTexts : UiTexts
         };
     public override string FindWayHome => "Поиск пути домой";
     public override string FindWayHomeNoSignal => "Поиск пути домой: нет сигнала";
-    public override string FindWayHomeMotherMoving => "Поиск пути домой: материнский корабль движется";
+    public override string FindWayHomeMotherMoving => "Поиск пути домой: грид регистрации движется";
     public override string FindWayHomeBlocked => "Поиск пути домой: путь закрыт, ожидание";
     public override string Moving(double along, double length) => $"Движение {Whole(along)} / {Whole(length)} м";
     public override string Returning(double along, double length) => $"Возврат {Whole(along)} / {Whole(length)} м";
@@ -123,9 +128,8 @@ internal sealed class RussianTexts : UiTexts
     public override string Describe(StartRefusal refusal) => refusal.Problem switch
     {
         StartProblem.TwoGridsWithTag => "два грида с тегом " + refusal.Tag,
-        StartProblem.NoMotherTag => "нет тега материнского корабля",
         StartProblem.SeveralConnectorsLocked => "заблокирован более чем один коннектор",
-        StartProblem.NotDockedOnMother => "не состыкован с материнским кораблём",
+        StartProblem.NotDockedOnMother => "не состыкован с гридом регистрации",
         StartProblem.NoAntenna => "нет антенны",
         StartProblem.NoOreDetector => "нет детектора руды",
         StartProblem.NoAntennaLink => "нет связи по антенне",
@@ -168,7 +172,7 @@ internal sealed class RussianTexts : UiTexts
         StopReason.Rotated => "корабль повёрнут",
         StopReason.TooFast => "слишком быстро",
         StopReason.WrongWay => "неверное направление",
-        StopReason.MotherMoved => "материнский корабль сдвинулся",
+        StopReason.MotherMoved => "грид регистрации сдвинулся",
         StopReason.PilotInCockpit => "в кабине кто-то есть",
         StopReason.TimeLimit => "лимит времени",
         StopReason.Obstacle => "препятствие",
@@ -184,6 +188,7 @@ internal sealed class RussianTexts : UiTexts
         StopReason.BackOutBlocked => "выход назад заблокирован",
         StopReason.DockingFailed => "стыковка не удалась",
         StopReason.Stuck => "застрял",
+        StopReason.Blocked => "путь закрыт, нужен пилот",
         StopReason.NotMovingDocked => "не движется после расстыковки, в доке",
         StopReason.NotMovingNotDocked => "не движется после расстыковки, не в доке",
         StopReason.HomeNoPowerDocked => "дома нет питания, в доке",

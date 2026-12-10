@@ -27,6 +27,11 @@ internal sealed class ItalianTexts : UiTexts
     public override string DockAllButton => "Attracca tutti";
     public override string StopAllButton => "Ferma tutti";
     public override string CloseButton => "Chiudi";
+    public override string MinerSetupTitle => "Impostazioni del minatore";
+    public override string SetupUsePlugin(int percent) => $"Usa l’impostazione del plugin ({Percent(percent)})";
+    public override string ApplyButton => "Applica";
+    public override string CancelButton => "Annulla";
+    public override string SetupLocked => "Il minatore è in volo: le modifiche valgono per il prossimo viaggio.";
     public override string NoMiners => "Nessun minatore con tag trovato";
     public override string OreUnreadable => "troppo lontano per contare";
     public override string Battery(string charge) => $"Batteria {charge}";
@@ -77,7 +82,7 @@ internal sealed class ItalianTexts : UiTexts
     public override string InfoAntenna => "Antenna";
     public override string InfoPresent => "presente";
     public override string InfoNotFound => "non trovata";
-    public override string InfoMotherShip => "Nave madre";
+    public override string InfoRegistrationGrid => "Grid di registrazione";
     public override string NeedOfSupply(double need, double supply) =>
         $"{Number(need, 0)} su {Kilowatts(supply)}";
 
@@ -100,7 +105,7 @@ internal sealed class ItalianTexts : UiTexts
     };
     public override string FindWayHome => "Ricerca della via di casa";
     public override string FindWayHomeNoSignal => "Ricerca della via di casa: nessun segnale";
-    public override string FindWayHomeMotherMoving => "Ricerca della via di casa: la nave madre si muove";
+    public override string FindWayHomeMotherMoving => "Ricerca della via di casa: il grid di registrazione si muove";
     public override string FindWayHomeBlocked => "Ricerca della via di casa: via bloccata, in attesa";
     public override string Moving(double along, double length) => $"Spostamento {Whole(along)} / {Whole(length)} m";
     public override string Returning(double along, double length) => $"Ritorno {Whole(along)} / {Whole(length)} m";
@@ -120,9 +125,8 @@ internal sealed class ItalianTexts : UiTexts
     public override string Describe(StartRefusal refusal) => refusal.Problem switch
     {
         StartProblem.TwoGridsWithTag => $"due strutture con il tag {refusal.Tag}",
-        StartProblem.NoMotherTag => "nessun tag della nave madre",
         StartProblem.SeveralConnectorsLocked => "più di un connettore bloccato",
-        StartProblem.NotDockedOnMother => "non attraccato alla nave madre",
+        StartProblem.NotDockedOnMother => "non attraccato al grid di registrazione",
         StartProblem.NoAntenna => "nessuna antenna",
         StartProblem.NoOreDetector => "nessun rilevatore di minerale",
         StartProblem.NoAntennaLink => "nessun collegamento d’antenna",
@@ -165,7 +169,7 @@ internal sealed class ItalianTexts : UiTexts
         StopReason.Rotated => "nave ruotata",
         StopReason.TooFast => "troppo veloce",
         StopReason.WrongWay => "direzione sbagliata",
-        StopReason.MotherMoved => "la nave madre si è spostata",
+        StopReason.MotherMoved => "il grid di registrazione si è spostato",
         StopReason.PilotInCockpit => "qualcuno nella cabina",
         StopReason.TimeLimit => "limite di tempo",
         StopReason.Obstacle => "ostacolo",
@@ -181,6 +185,7 @@ internal sealed class ItalianTexts : UiTexts
         StopReason.BackOutBlocked => "retromarcia bloccata",
         StopReason.DockingFailed => "attracco non riuscito",
         StopReason.Stuck => "bloccato",
+        StopReason.Blocked => "bloccato, serve l'intervento del pilota",
         StopReason.NotMovingDocked => "fermo dopo il distacco, attraccato",
         StopReason.NotMovingNotDocked => "fermo dopo il distacco, non attraccato",
         StopReason.HomeNoPowerDocked => "la base non ha energia, attraccato",

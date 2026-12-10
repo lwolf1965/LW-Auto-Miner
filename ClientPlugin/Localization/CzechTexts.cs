@@ -28,6 +28,11 @@ internal sealed class CzechTexts : UiTexts
     public override string DockAllButton => "Zadokovat vše";
     public override string StopAllButton => "Zastavit vše";
     public override string CloseButton => "Zavřít";
+    public override string MinerSetupTitle => "Nastavení těžaře";
+    public override string SetupUsePlugin(int percent) => $"Použít nastavení pluginu ({Percent(percent)})";
+    public override string ApplyButton => "Použít";
+    public override string CancelButton => "Zrušit";
+    public override string SetupLocked => "Těžař letí: změny platí pro jeho další cestu.";
     public override string NoMiners => "Nenalezeni žádní těžaři se štítkem";
     public override string OreUnreadable => "příliš daleko pro spočítání";
     public override string Battery(string charge) => $"Baterie {charge}";
@@ -78,7 +83,7 @@ internal sealed class CzechTexts : UiTexts
     public override string InfoAntenna => "Anténa";
     public override string InfoPresent => "je";
     public override string InfoNotFound => "nenalezena";
-    public override string InfoMotherShip => "Mateřská loď";
+    public override string InfoRegistrationGrid => "Registrační grid";
     public override string NeedOfSupply(double need, double supply) =>
         $"{Number(need, 0)} z {Kilowatts(supply)}";
 
@@ -101,7 +106,7 @@ internal sealed class CzechTexts : UiTexts
     };
     public override string FindWayHome => "Hledání cesty domů";
     public override string FindWayHomeNoSignal => "Hledání cesty domů: žádný signál";
-    public override string FindWayHomeMotherMoving => "Hledání cesty domů: mateřská loď se pohybuje";
+    public override string FindWayHomeMotherMoving => "Hledání cesty domů: registrační grid se pohybuje";
     public override string FindWayHomeBlocked => "Hledání cesty domů: cesta blokována, čekání";
     public override string Moving(double along, double length) => $"Pohyb {Whole(along)} / {Whole(length)} m";
     public override string Returning(double along, double length) => $"Návrat {Whole(along)} / {Whole(length)} m";
@@ -121,9 +126,8 @@ internal sealed class CzechTexts : UiTexts
     public override string Describe(StartRefusal refusal) => refusal.Problem switch
     {
         StartProblem.TwoGridsWithTag => $"dvě konstrukce se štítkem {refusal.Tag}",
-        StartProblem.NoMotherTag => "žádný štítek mateřské lodi",
         StartProblem.SeveralConnectorsLocked => "zamčen více než jeden konektor",
-        StartProblem.NotDockedOnMother => "není zadokován na mateřské lodi",
+        StartProblem.NotDockedOnMother => "není zadokován na registračním gridu",
         StartProblem.NoAntenna => "žádná anténa",
         StartProblem.NoOreDetector => "žádný detektor rudy",
         StartProblem.NoAntennaLink => "žádné anténní spojení",
@@ -166,7 +170,7 @@ internal sealed class CzechTexts : UiTexts
         StopReason.Rotated => "loď otočena",
         StopReason.TooFast => "příliš rychle",
         StopReason.WrongWay => "špatný směr",
-        StopReason.MotherMoved => "mateřská loď se pohnula",
+        StopReason.MotherMoved => "registrační grid se pohnul",
         StopReason.PilotInCockpit => "někdo je v kokpitu",
         StopReason.TimeLimit => "časový limit",
         StopReason.Obstacle => "překážka",
@@ -182,6 +186,7 @@ internal sealed class CzechTexts : UiTexts
         StopReason.BackOutBlocked => "couvání blokováno",
         StopReason.DockingFailed => "dokování selhalo",
         StopReason.Stuck => "uvízl",
+        StopReason.Blocked => "zablokováno, nutný zásah pilota",
         StopReason.NotMovingDocked => "po odpojení se nehýbe, zadokován",
         StopReason.NotMovingNotDocked => "po odpojení se nehýbe, nezadokován",
         StopReason.HomeNoPowerDocked => "základna nemá energii, zadokován",

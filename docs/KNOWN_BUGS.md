@@ -13,7 +13,7 @@ close to the turn, the flight stops with `Stopped: obstacle - terrain or object`
 ## 2. After a blocked way home the miner can fly a long zig-zag
 When the straight way home is blocked, the miner goes back through its saved waypoints. The list also holds the side
 steps between drill lines, so the miner flies all of them backwards: many 90 and 180 degree turns, legs of 7 to 40 m,
-several minutes. It is slow and looks strange. It is harmless: the ship does not touch anything. If the mother ship
+several minutes. It is slow and looks strange. It is harmless: the ship does not touch anything. If the registration grid
 moves in the meantime, the way is checked again and the miner flies home straight.
 
 ## 3. A miner beside the first line can push into rock

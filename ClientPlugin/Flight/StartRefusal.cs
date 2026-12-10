@@ -2,7 +2,7 @@
 
 internal enum StartProblem
 {
-    TwoGridsWithTag, NoMotherTag, SeveralConnectorsLocked, NotDockedOnMother,
+    TwoGridsWithTag, SeveralConnectorsLocked, NotDockedOnMother,
     /// <summary>The miner has no working antenna or no working ore detector of its own.</summary>
     NoAntenna, NoOreDetector, NoAntennaLink,
     SomeoneInCockpit, SteeringModeActive, NoFlightControls, NoWorkingGyro, ConnectorDirectionUnclear,

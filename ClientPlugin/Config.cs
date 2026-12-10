@@ -22,14 +22,12 @@ public sealed class Config
     /// </summary>
     public List<string> DrillsDownMiners { get; set; } = new();
 
-    internal DrillSetting DrillsOf(string minerName) =>
-        DrillsDownMiners.Contains(minerName) ? DrillSetting.Down : DrillSetting.Front;
+    // Since 0.1.2.0 the drills side is a setting of the miner (LwAutoMiner-miner-settings.json); the list above is only
+    // read once, to bring older choices over.
+    internal DrillSetting DrillsOf(string minerName) => MinerSettings.Of(minerName).Drills;
 
-    internal void SetDrills(string minerName, DrillSetting setting)
-    {
-        DrillsDownMiners.Remove(minerName);
-        if (setting == DrillSetting.Down) DrillsDownMiners.Add(minerName);
-    }
+    internal void SetDrills(string minerName, DrillSetting setting) =>
+        MinerSettings.Set(minerName, MinerSettings.Of(minerName) with { Drills = setting });
 
     public int MinLineCells
     {

@@ -1,4 +1,8 @@
-﻿using ClientPlugin.Probe;
+﻿using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using ClientPlugin.Probe;
+using Keen.Game2.Simulation.WorldObjects.CubeGrids;
 using Keen.VRage.Core;
 using Keen.VRage.Library.Mathematics;
 
@@ -12,17 +16,25 @@ internal sealed class FindWayHomeState : IFlightState
 {
     private readonly FlightContext context;
     private const double TrafficInterval = 0.5;
-    private const double BlockedLogSeconds = 30;
 
     private readonly WayHomeWatch watch = new();
     private double trafficAge = TrafficInterval;
     private WayHomeWait? shown;
-    private bool blocked;
-    private double blockedSeconds, blockedLogAge;
+    private IEnumerator<Vector3D[]> search; // the way through free space, looked for a few checks at a time
+    private Vector3D searchTo;
+    private Vector3D motherCentre;
+    private Quaternion motherTurn;
+    private Vector3 motherHalf, motherGrow;
+    private Vector3D shipStart; // where the ship is: the rays look from here only
+    private Queue<Vector3D> targets; // the places still to reach: the detour waypoints round the mother ship, then home
+    private List<Vector3D> planned; // the corners found so far, the saved ones of the way out first
+    private Vector3D[] savedCorners; // the corners of the way out the plan starts with, newest first
+    private bool viaExit; // home is inside the mother ship's box: the last move is along the dock line, out of the box
+    private bool firstSegment; // the move from here (or the last saved corner) is the one that is round the rock
 
     public FindWayHomeState(FlightContext context) => this.context = context;
 
-    public string Status => blocked ? FlightText.FindWayHomeBlocked : shown switch
+    public string Status => shown switch
     {
         WayHomeWait.NoSignal => FlightText.FindWayHomeNoSignal,
         WayHomeWait.MotherMoving => FlightText.FindWayHomeMotherMoving,
@@ -50,6 +62,7 @@ internal sealed class FindWayHomeState : IFlightState
                            $"mother speed={(context.MotherSeen ? context.RealMotherSpeed.ToString("0.000") : "unknown")}" +
                            (context.MotherSeen ? $", {context.DescribeHomeMove()}" : ""));
         }
+        if (search != null) return TickSearch();
         if (wait != WayHomeWait.Ready)
         {
             context.StopWaiting();
@@ -57,7 +70,6 @@ internal sealed class FindWayHomeState : IFlightState
         }
         // The other miners first: the rays would take a flying one for an obstacle.
         trafficAge += dt;
-        if (blocked) { blockedSeconds += dt; blockedLogAge += dt; }
         if (trafficAge < TrafficInterval) return StateOutcome.Running;
         trafficAge = 0;
         if (!context.WayIsClear(context.Routes.Home())) return StateOutcome.Running;
@@ -75,6 +87,130 @@ internal sealed class FindWayHomeState : IFlightState
         FlightLog.Info($"{context.Tag} WAYHOME blocked by '{hit.Name}' at {hit.Distance:0.0} m: back through " +
                        $"{context.WayRoute.Length} saved waypoint(s), from the {first + 1}. newest");
         return true;
+    }
+
+    /// <summary>
+    /// Plans the way from the last saved corner (or from the ship) to home through free space: asteroid data and the
+    /// mother ship's box are looked at for every move. Round the mother ship it goes over the waypoints of the detour,
+    /// and where a move is blocked it backs off, up to 300 m, and looks for a way round. The saved corners were flown
+    /// before, but the mother ship may have moved since (Lone 9 Dec: her bottom faced the miners, the pads on top).
+    /// </summary>
+    private VoxelBodies bodies;
+
+    private bool StartPlan(Vector3D[] saved, string why)
+    {
+        // A flight restored away from its place has no drill run: the asteroid bodies are found here, with rays.
+        if (context.Drill != null) bodies = context.Drill.Bodies;
+        else
+        {
+            bodies = new VoxelBodies(context.Session, context.Grid);
+            bodies.Scan(VoxelBodies.Rays);
+        }
+        shipStart = ShipAccess.BoxCentre(context.Grid);
+        searchTo = context.HomePoint();
+        CubeGridComponent mother = context.Plan.Mother.Grid;
+        motherCentre = ShipAccess.BoxCentre(mother);
+        motherTurn = ShipAccess.GridTransform(mother).Orientation;
+        ShipAccess.TryBoxSize(mother, out Vector3 motherSize);
+        ShipAccess.TryBoxSize(context.Grid, out Vector3 minerSize);
+        motherHalf = motherSize * 0.5f;
+        float grow = minerSize.Length() * 0.5f + 2; // a ball round the miner box, and some room
+        motherGrow = new Vector3(grow, grow, grow);
+        // The saved corners are waypoints, not a checked way: thinning them dropped the straight ones without a look at
+        // the rock between the rest (Lone 9 Dec: M5 stopped on corner 2 of 14). Every move between them is checked and,
+        // where blocked, planned round.
+        planned = new List<Vector3D>();
+        (savedCorners, firstSegment) = (saved, true);
+        Vector3D last = saved.Length > 0 ? saved[^1] : shipStart;
+        targets = new Queue<Vector3D>(saved);
+        int kept = targets.Count;
+        foreach (Vector3D waypoint in MotherDetour.Around(context, last, searchTo, out viaExit)) targets.Enqueue(waypoint);
+        int waypoints = targets.Count - kept;
+        targets.Enqueue(searchTo);
+        FlightLog.Info($"{context.Tag} WAYHOME {why}: looking for a way through free space from here over " +
+                       $"{kept} saved corner(s), {waypoints} waypoint(s) round the mother ship, " +
+                       $"back off up to {MiningScenario.FreeWayDistances[^1]:0} m");
+        BeginSegment(shipStart, targets.Dequeue());
+        return true;
+    }
+
+    /// <summary>
+    /// Looks for the way from one place to the next. Directions to back off in: along the line out of the rock, away
+    /// from where it is going, and the six ship axes.
+    /// </summary>
+    private void BeginSegment(Vector3D from, Vector3D to)
+    {
+        Vector3 toGo = WorldMath.Offset(from, to);
+        Quaternion turn = ShipAccess.GridTransform(context.Grid).Orientation;
+        List<Vector3> retreats = new();
+        if (context.Line.LengthSquared() > 0.5f) retreats.Add(-Vector3.Normalize(context.Line));
+        if (toGo.LengthSquared() > 0.5f) retreats.Add(-Vector3.Normalize(toGo));
+        foreach (Vector3 axis in new[] { new Vector3(0, 0, 1), new Vector3(0, 1, 0), new Vector3(0, -1, 0), new Vector3(1, 0, 0), new Vector3(-1, 0, 0), new Vector3(0, 0, -1) })
+            retreats.Add(Vector3.Transform(axis, turn));
+        search = FreeWay.Search(from, to, retreats, MiningScenario.FreeWayDistances, FreeLeg(shipStart),
+            MiningScenario.FreeWayChecks).GetEnumerator();
+    }
+
+    /// <summary>One straight move of the ship box: the asteroid data, and from where the ship is also the rays.</summary>
+    private System.Func<Vector3D, Vector3D, bool> FreeLeg(Vector3D start) => (a, b) =>
+    {
+        Vector3 way = WorldMath.Offset(a, b);
+        if (way.Length() < MiningScenario.HomeSkipDistance) return true;
+        if (!RockPath.Check(context, bodies.Found, way, a).Clear) return false;
+        // The mother ship is no rock: her box, widened by the miner's, is in the way except at the dock itself.
+        bool atHome = (b - searchTo).Length() < 0.5;
+        if (!(atHome && viaExit) && // the last move along the dock line is out of the box by design
+            SegmentBox.Hits(a, b, motherCentre, motherTurn, atHome ? motherHalf : motherHalf + motherGrow))
+            return false;
+        return (a - start).Length() > 0.5 || IsClear(b);
+    };
+
+    private StateOutcome TickSearch()
+    {
+        Stopwatch watch = Stopwatch.StartNew();
+        while (watch.Elapsed.TotalMilliseconds < MiningScenario.FreeWayTickMilliseconds)
+        {
+            if (!search.MoveNext())
+            {
+                search = null;
+                FlightLog.Warn($"{context.Tag} WAYHOME no way through free space within " +
+                               $"{MiningScenario.FreeWayDistances[^1]:0} m: stopped, pilot interaction required");
+                return StateOutcome.Fail(StopReason.Blocked);
+            }
+            if (search.Current is not { } way) continue;
+            bool last = targets.Count == 0;
+            if (firstSegment) KeepWay(way[..^1]);
+            firstSegment = false;
+            planned.AddRange(last ? way[..^1] : way); // home itself is flown after the corners
+            if (!last)
+            {
+                BeginSegment(way[^1], targets.Dequeue());
+                continue;
+            }
+            search = null;
+            context.WayRoute = planned.Count > 0 ? planned.ToArray() : null;
+            FlightLog.Info($"{context.Tag} WAYHOME way home planned: {planned.Count} corner(s)");
+            return StateOutcome.Completed;
+        }
+        return StateOutcome.Running;
+    }
+
+    /// <summary>
+    /// The corners the miner is known to fly become its way out: the saved ones it flies back through, and the ones found
+    /// round the rock, then where it is now. A stop on the way and a Dock press go on from them, not from the old way.
+    /// The corners near the mother ship are not kept: she may move, and they are planned again.
+    /// </summary>
+    private void KeepWay(Vector3D[] found)
+    {
+        // With saved corners the new ones lie at the mother ship's end of the way, with none they lie at the rock.
+        List<Vector3D> way = new(savedCorners);
+        if (savedCorners.Length == 0) way.AddRange(found);
+        else found = Array.Empty<Vector3D>();
+        if (way.Count == 0) return;
+        way.Reverse(); // the way out starts at the dock
+        way.Add(shipStart);
+        context.ReplaceWay(way);
+        FlightLog.Info($"{context.Tag} WAYHOME way out kept for the next stop: {savedCorners.Length} saved and {found.Length} new corner(s)");
     }
 
     private bool IsClear(Vector3D to)
@@ -104,23 +240,31 @@ internal sealed class FindWayHomeState : IFlightState
         Vector3 local = Vector3.Transform(direction, Quaternion.Inverse(ShipAccess.GridTransform(context.Grid).Orientation));
         Vector3 face = ShipAxes.NearestAxis(local).Axis;
         Sighting seen = new ObstacleCheck(context.Session, context.Grid, new[] { context.Grid }).Find(face, direction, length);
-        if (seen.InTheWay is { } blockedBy && TryWayBack(blockedBy))
-            return StateOutcome.Completed;
-        if (seen.InTheWay is { } hit)
+        Vector3D[] saved = Array.Empty<Vector3D>();
+        if (seen.InTheWay is { } blockedBy)
         {
-            // The flight does not end and the home stays: the miner waits and looks again until the way is free, for
-            // instance when a pilot has flown it clear of the rock (Lone 4 Dec, M1 lost its home this way).
-            if (!blocked || blockedLogAge >= BlockedLogSeconds)
+            if (TryWayBack(blockedBy))
             {
-                FlightLog.Info($"{context.Tag} WAYHOME blocked: '{hit.Name}' at {hit.Distance:0.0} of {length:0.0} m, " +
-                               $"waiting for a free way ({blockedSeconds:0} s), parts: {hit.Parts}");
-                blockedLogAge = 0;
+                saved = context.WayRoute;
+                context.WayRoute = null;
             }
-            blocked = true;
-            return StateOutcome.Running;
+            else if (StartPlan(saved, $"blocked by '{blockedBy.Name}' at {blockedBy.Distance:0.0} m and no saved corner is free"))
+                return StateOutcome.Running;
+            else
+            {
+                // No waiting and no retry: a pilot has to free the miner (Lone 9 Dec).
+                FlightLog.Info($"{context.Tag} WAYHOME blocked: '{blockedBy.Name}' at {blockedBy.Distance:0.0} of {length:0.0} m, " +
+                               $"no way back through saved waypoints: stopped, pilot interaction required, parts: {blockedBy.Parts}");
+                return StateOutcome.Fail(StopReason.Blocked);
+            }
         }
-        if (blocked) FlightLog.Info($"{context.Tag} WAYHOME the way is free again after {blockedSeconds:0} s");
-        blocked = false;
+        // The way from the last saved corner (or from here) to home is looked at too: the mother ship may have moved.
+        if (!context.Plan.Level && StartPlan(saved, saved.Length > 0 ? "way back found" : "way clear")) return StateOutcome.Running;
+        if (saved.Length > 0)
+        {
+            context.WayRoute = saved;
+            return StateOutcome.Completed;
+        }
         FlightLog.Info($"{context.Tag} WAYHOME clear: {length:0.0} m, {context.DescribeHomeMove()}");
         return StateOutcome.Completed;
     }

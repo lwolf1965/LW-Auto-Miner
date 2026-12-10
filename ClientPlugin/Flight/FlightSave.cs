@@ -74,6 +74,9 @@ internal sealed record SavedFlight
     public bool CargoFull { get; init; }
     public int Trip { get; init; }
     public DoneReason DoneReason { get; init; }
+    /// <summary>What the miner did when the record was made (0.1.2.0); old records read Mining.</summary>
+    public FlightJob Job { get; init; }
+    public JobReason JobReason { get; init; }
     /// <summary>The miner in the world when the record was made: how it is found again after a load.</summary>
     public SavedPose Ship { get; init; }
     public SavedDock Dock { get; init; }
@@ -123,7 +126,7 @@ internal static class SaveFormat
             SaveDocument document = JsonSerializer.Deserialize<SaveDocument>(text, Options);
             if (document?.Flights == null) problem = "no flight list";
             else if (document.Version > Version) problem = $"format version {document.Version}, this build reads {Version}";
-            else flights = document.Flights.Where(f => f is { Complete: true }).ToList();
+            else flights = document.Flights.Where(f => f is { Complete: true }).Select(Current).ToList();
         }
         catch (JsonException e)
         {
@@ -131,6 +134,10 @@ internal static class SaveFormat
         }
         return problem == null;
     }
+
+    /// <summary>A record written with an old state name gets the new one (TunnelEntry is TunnelFlight since 0.1.2.0).</summary>
+    private static SavedFlight Current(SavedFlight flight) =>
+        flight.State == FlightState.TunnelEntry ? flight with { State = FlightState.TunnelFlight } : flight;
 
     /// <summary>
     /// The list with the record added and each miner (its tag at one mother ship) cut to the newest

@@ -2,7 +2,7 @@
 
 Русская версия: [MANUAL.ru.md](MANUAL.ru.md)
 
-LW Auto Miner (Space Engineers 2, Pulsar client plugin) flies a tagged miner ship from its mother ship to an ore marker,
+LW Auto Miner (Space Engineers 2, Pulsar client plugin) flies a tagged miner ship from its registration grid (the ship or base it is docked on) to an ore marker,
 drills, comes home, docks and waits to be unloaded. Then it can fly the next trip. It mines. It does not unload:
 unloading stays with you or with LW Cargo Manager.
 
@@ -10,10 +10,10 @@ unloading stays with you or with LW Cargo Manager.
 > Alpha: use a test world first. The miner starts docked in open space, not inside a hangar.
 
 ## 1. Setup
-1. Put `[Base 0001]` (a base on the ground) or `[Mother Alpha]` (a ship that travels) in the home's grid name, or in a block
-   name. After the word comes one id, a number or a word, different for each home. Several homes are fine.
-   The old tags `[Big dady]` and `[I a Mama]` still work.
-2. Tag each miner `[M1]`, `[M2]` ... in its grid name. A tag is used once per home. Dock the miner with **one** connector.
+1. Tag each miner `[M1]`, `[M2]` ... in its grid name. Dock it with **one** connector on its home: a base or a ship.
+   The home needs no tag. The grid and the connector that the miner is docked on are its home; the plugin remembers them.
+   Dock the miner on another grid or connector, by hand, and that is its new home. Several homes are fine.
+2. A miner that was never docked has no home.
 3. The miner needs, working, on its own grid: an **antenna** (kept on; the home needs one too), an **ore detector**,
    a **gyroscope**, a **cockpit or flight controls**, **drills**, and **thrusters in all six directions**. A thruster that is
    only switched off counts: the plugin switches thrusters on at undock.
@@ -65,7 +65,7 @@ orange row and cannot be started. A miner waits (`Waiting for <miner>`) in the d
 home when another miner is in its way. If two wait for each other for 60 s, both stop (`Stopped: waiting for ...`).
 
 ## 5. Why it will not start
-`Not ready:` followed by one of: two grids with the tag, no home tag, more than one connector locked, not docked on the
+`Not ready:` followed by one of: two grids with the tag, more than one connector locked, not docked on the
 home, no antenna, no ore detector, no antenna link, someone in the cockpit, mouse-aim steering active, no flight
 controls, no working gyroscope, connector or drill direction unclear, no thrust (with the direction), drills point another way,
 power too low (`power 1600/4185 kW`), **hydrogen too low (`Fill the hydrogen tanks first (12% of 30%)`)**, no ore detected, ore too steep.
@@ -93,10 +93,10 @@ yield probe and the collect logs. They scan the world and write big files, so le
 * **All tonnages are approximate.** The plugin counts ore cells in the marker's box and multiplies by a measured mass per cell
   (it differs by ore: iron about 357 kg, silicon 194, gold 176, nickel 37, magnesium 39; other ores use a default).
   It is enough to decide what to drill, not to plan to the tonne.
-* **Hydrogen tanks:** a tank in `Auto` mode gives and takes hydrogen. A docked miner with full tanks next to a mother ship with
-  space can lose its hydrogen to the mother ship. Put the miner's tanks in `Charge` mode while docked (the plugin does not
+* **Hydrogen tanks:** a tank in `Auto` mode gives and takes hydrogen. A docked miner with full tanks next to a registration grid with
+  space can lose its hydrogen to it. Put the miner's tanks in `Charge` mode while docked (the plugin does not
   change tank modes). Thrusters can be left off while docked: the plugin switches them on at undock.
-* **The mother ship** should stand still while a miner docks. A miner on its way home waits in `Find way home` until she stops.
+* **The registration grid** should stand still while a miner docks. A miner on its way home waits in `Find way home` until it stops.
 * **World save:** a flight holds still while the world saves and goes on after it.
 
 ## 8. Logs

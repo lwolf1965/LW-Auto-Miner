@@ -23,6 +23,7 @@
     <Compile Include="../ClientPlugin/Flight/OreSlabs.cs" Link="Plugin/OreSlabs.cs" />
     <Compile Include="../ClientPlugin/Flight/RayCount.cs" Link="Plugin/RayCount.cs" />
     <Compile Include="../ClientPlugin/Flight/OreFactors.cs" Link="Plugin/OreFactors.cs" />
+    <Compile Include="../ClientPlugin/Flight/MinerSettings.cs" Link="Plugin/MinerSettings.cs" />
     <Compile Include="../ClientPlugin/Flight/WayBack.cs" Link="Plugin/WayBack.cs" />
     <Compile Include="../ClientPlugin/Flight/WayTrack.cs" Link="Plugin/WayTrack.cs" />
     <Compile Include="../ClientPlugin/Flight/CargoStall.cs" Link="Plugin/CargoStall.cs" />
@@ -35,6 +36,9 @@
     <Compile Include="../ClientPlugin/Flight/ResumePoint.cs" Link="Plugin/ResumePoint.cs" />
     <Compile Include="../ClientPlugin/Flight/LineArray.cs" Link="Plugin/LineArray.cs" />
     <Compile Include="../ClientPlugin/Flight/LineRoute.cs" Link="Plugin/LineRoute.cs" />
+    <Compile Include="../ClientPlugin/Flight/ViaChoice.cs" Link="Plugin/ViaChoice.cs" />
+    <Compile Include="../ClientPlugin/Flight/FreeWay.cs" Link="Plugin/FreeWay.cs" />
+    <Compile Include="../ClientPlugin/Flight/SegmentBox.cs" Link="Plugin/SegmentBox.cs" />
     <Compile Include="../ClientPlugin/Flight/SweptBox.cs" Link="Plugin/SweptBox.cs" />
     <Compile Include="../ClientPlugin/Flight/ThrustMath.cs" Link="Plugin/ThrustMath.cs" />
     <Compile Include="../ClientPlugin/Flight/GravitySteering.cs" Link="Plugin/GravitySteering.cs" />
@@ -97,6 +101,7 @@
     <Compile Include="../ClientPlugin/Record/CellBox.cs" Link="Plugin/CellBox.cs" />
     <Compile Include="../ClientPlugin/Flight/SavePoint.cs" Link="Plugin/SavePoint.cs" />
     <Compile Include="../ClientPlugin/Flight/FlightSave.cs" Link="Plugin/FlightSave.cs" />
+    <Compile Include="../ClientPlugin/Flight/FlightJob.cs" Link="Plugin/FlightJob.cs" />
     <Compile Include="../ClientPlugin/Flight/ResumeRules.cs" Link="Plugin/ResumeRules.cs" />
     <Compile Include="../ClientPlugin/Flight/MinedRules.cs" Link="Plugin/MinedRules.cs" />
     <Compile Include="../ClientPlugin/Ui/OreChoice.cs" Link="Plugin/OreChoice.cs" />
@@ -115,6 +120,7 @@
     <Compile Include="../ClientPlugin/Settings/ConfigStorage.cs" Link="Plugin/ConfigStorage.cs" />
     <Compile Include="../ClientPlugin/Flight/FlightLog.cs" Link="Plugin/FlightLog.cs" />
     <Compile Include="../ClientPlugin/Flight/FlightSaveStore.cs" Link="Plugin/FlightSaveStore.cs" />
+    <Compile Include="../ClientPlugin/Flight/HomeIds.cs" Link="Plugin/HomeIds.cs" />
     <Compile Include="../ClientPlugin/Probe/ProbeLog.cs" Link="Plugin/ProbeLog.cs" />
     <Compile Include="../ClientPlugin/Probe/LogFiles.cs" Link="Plugin/LogFiles.cs" />
     <Compile Include="../ClientPlugin/Probe/NameTags.cs" Link="Plugin/NameTags.cs" />

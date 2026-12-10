@@ -1,4 +1,5 @@
-﻿using Keen.VRage.Library.Mathematics;
+﻿using System.Collections.Generic;
+using Keen.VRage.Library.Mathematics;
 
 namespace ClientPlugin.Flight;
 
@@ -12,6 +13,7 @@ internal sealed class WayToGate
     private readonly Quaternion heading;
     private PlaceMove move;
     private Vector3 stop; // where the move goes, as in the route
+    private readonly Queue<Vector3D> legs = new(); // moves out to free space, across and in, before the stop
 
     public WayToGate(FlightContext context, Quaternion heading)
     {
@@ -32,6 +34,22 @@ internal sealed class WayToGate
         if (step.Failure != StopReason.None) return StateOutcome.From(step);
         if (!step.Arrived) return StateOutcome.Running;
         if (move.FellShort) return Blocked();
+        if (legs.Count > 0) return NextLeg();
+        Route.Arrived(stop);
+        return Route.AtFirst ? Reached() : Next();
+    }
+
+    /// <summary>The next of the moves via free space: out along the line, across, and in to the stop.</summary>
+    private StateOutcome NextLeg()
+    {
+        while (legs.Count > 0)
+        {
+            Vector3D target = legs.Dequeue();
+            Vector3 way = WorldMath.Offset(ShipAccess.ShipTransform(context.Grid).Position, target);
+            if (way.Length() < MiningScenario.NewLineShort / 2) continue;
+            move = new PlaceMove(context, way, heading, $"back via free space, {legs.Count + 1} moves left");
+            return move.TryBegin() ? StateOutcome.Running : StateOutcome.Fail(StopReason.NoThrust);
+        }
         Route.Arrived(stop);
         return Route.AtFirst ? Reached() : Next();
     }
@@ -44,6 +62,17 @@ internal sealed class WayToGate
             Vector3 way = WayTo(stop);
             if (way.Length() >= MiningScenario.NewLineShort / 2)
             {
+                // Rock between the line starts: back out of it along the line, across in free space, and in again.
+                Vector3D target = context.Lines.First.Start.Position + (Vector3D)stop;
+                if (!RockPath.Check(context, context.Drill.Bodies.Found, way).Clear &&
+                    ViaRoute.Find(context, target, context.Lines.First.Line, "back") is { } via)
+                {
+                    legs.Clear();
+                    legs.Enqueue(via.Retreat);
+                    legs.Enqueue(via.Across);
+                    legs.Enqueue(target);
+                    return NextLeg();
+                }
                 move = new PlaceMove(context, way, heading, $"back, {Route.Stops.Count} stops left");
                 return move.TryBegin() ? StateOutcome.Running : StateOutcome.Fail(StopReason.NoThrust);
             }
@@ -73,6 +102,6 @@ internal sealed class WayToGate
     {
         FlightLog.Warn($"{context.Tag} NEWLINE the way back to the first save point is blocked, " +
                        $"{WayTo(Vector3.Zero).Length():0.00} m from it");
-        return StateOutcome.Fail(StopReason.BackOutBlocked);
+        return StateOutcome.Fail(StopReason.Blocked);
     }
 }

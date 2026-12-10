@@ -5,11 +5,13 @@ namespace ClientPlugin.Flight;
 /// <summary>Every failure ends the flight from any state.</summary>
 internal enum FlightState
 {
-    Undock, Depart, Turn, Approach, SavePointAlign, TunnelEntry, DrillRemove, DrillCollect, GapTravel, Stuck, BackOff,
+    Undock, Depart, Turn, Approach, SavePointAlign, TunnelFlight, DrillRemove, DrillCollect, GapTravel, Stuck, BackOff,
     NoseCircle, ReturnToStart, NewLine,
     Align, FindWayHome,
     /// <summary>No longer entered: only old save records have it.</summary>
     HomeTurn,
+    /// <summary>No longer entered: the old name of <see cref="TunnelFlight"/>, only old save records have it.</summary>
+    TunnelEntry,
     FlyHome, HomeAlign, LineUp, Dock, WaitUnload, Done,
     /// <summary>
     /// Did not move after the disconnect, or lost the link to its home: connecting again. The flight ends there.
@@ -56,7 +58,7 @@ internal enum FlightSignal
     LineUsedUp,
     /// <summary>NewLine: there is no other line to drill.</summary>
     NoNewLine,
-    /// <summary>TunnelEntry: at the place where the last trip stopped, collect from here.</summary>
+    /// <summary>TunnelFlight: at the place where the last trip stopped, collect from here.</summary>
     AtResumePoint,
     /// <summary>Depart: still at the docked point some time after the disconnect.</summary>
     NotMoving,
@@ -93,16 +95,16 @@ internal static class Transitions
         (FlightState.Turn or FlightState.Approach, FlightSignal.Recall) => FlightState.FindWayHome,
         // A later trip: to the save point, line up there, then through the old tunnel.
         (FlightState.Approach, FlightSignal.AtSavePoint) => FlightState.SavePointAlign,
-        (FlightState.SavePointAlign, FlightSignal.Completed) => FlightState.TunnelEntry,
-        (FlightState.SavePointAlign or FlightState.TunnelEntry, FlightSignal.Recall) => FlightState.FindWayHome,
+        (FlightState.SavePointAlign, FlightSignal.Completed) => FlightState.TunnelFlight,
+        (FlightState.SavePointAlign or FlightState.TunnelFlight, FlightSignal.Recall) => FlightState.FindWayHome,
         // The line is used up and the cargo has room: another line from the save point.
         (FlightState.Align or FlightState.SavePointAlign, FlightSignal.LineUsedUp) => FlightState.NewLine,
         (FlightState.NewLine, FlightSignal.Completed) => FlightState.DrillRemove,
         (FlightState.NewLine, FlightSignal.NoNewLine or FlightSignal.Recall) => FlightState.FindWayHome,
-        (FlightState.TunnelEntry, FlightSignal.Completed) => FlightState.DrillRemove,
-        (FlightState.TunnelEntry, FlightSignal.AtResumePoint) => FlightState.DrillCollect,
-        (FlightState.TunnelEntry, FlightSignal.NoRock) => FlightState.ReturnToStart,
-        (FlightState.TunnelEntry, FlightSignal.Blocked) => FlightState.Stuck,
+        (FlightState.TunnelFlight, FlightSignal.Completed) => FlightState.DrillRemove,
+        (FlightState.TunnelFlight, FlightSignal.AtResumePoint) => FlightState.DrillCollect,
+        (FlightState.TunnelFlight, FlightSignal.NoRock) => FlightState.ReturnToStart,
+        (FlightState.TunnelFlight, FlightSignal.Blocked) => FlightState.Stuck,
         // Her antenna was powered by the docked miner, or went off: back into the dock before leaving.
         (FlightState.Undock, FlightSignal.NoHomeLink) => FlightState.Redock,
         // It cannot hold itself: back into the dock while it is still next to it.
@@ -153,7 +155,7 @@ internal static class Transitions
         state is FlightState.FindWayHome or FlightState.FlyHome or FlightState.HomeAlign or FlightState.LineUp;
 
     public static bool IsAtRock(FlightState state) =>
-        state is FlightState.TunnelEntry or FlightState.DrillRemove or FlightState.DrillCollect or
+        state is FlightState.TunnelFlight or FlightState.TunnelEntry or FlightState.DrillRemove or FlightState.DrillCollect or
             FlightState.GapTravel or FlightState.Stuck or FlightState.BackOff or FlightState.NoseCircle or FlightState.ReturnToStart or FlightState.Align or
             FlightState.NewLine;
 

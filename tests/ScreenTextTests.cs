@@ -76,7 +76,7 @@ public static class ScreenTextTests
     {
         string[] expected = new[]
         {
-            "Not ready: two grids tagged [M2]", "Not ready: no mother ship tag",
+            "Not ready: two grids tagged [M2]",
             "Not ready: more than one connector locked",
             "Not ready: not docked on mother ship", "Not ready: no antenna", "Not ready: no ore detector",
             "Not ready: no antenna link", "Not ready: someone in cockpit",

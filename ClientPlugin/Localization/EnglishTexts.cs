@@ -24,6 +24,11 @@ internal sealed class EnglishTexts : UiTexts
     public override string DockAllButton => "Dock all";
     public override string StopAllButton => "Stop all";
     public override string CloseButton => "Close";
+    public override string MinerSetupTitle => "Miner settings";
+    public override string SetupUsePlugin(int percent) => $"Use the plugin setting ({Percent(percent)})";
+    public override string ApplyButton => "Apply";
+    public override string CancelButton => "Cancel";
+    public override string SetupLocked => "The miner is flying: changes apply to its next trip.";
     public override string NoMiners => "No tagged miners found";
     public override string OreUnreadable => "too far to count";
     public override string Battery(string charge) => "Battery " + charge;
@@ -72,7 +77,7 @@ internal sealed class EnglishTexts : UiTexts
     public override string InfoAntenna => "Antenna";
     public override string InfoPresent => "present";
     public override string InfoNotFound => "not found";
-    public override string InfoMotherShip => "Mother ship";
+    public override string InfoRegistrationGrid => "Registration grid";
     public override string NeedOfSupply(double need, double supply) => $"{Number(need, 0)} of {Kilowatts(supply)}";
 
     public override string Ready => "Ready";
@@ -94,7 +99,7 @@ internal sealed class EnglishTexts : UiTexts
         };
     public override string FindWayHome => "Find way home";
     public override string FindWayHomeNoSignal => "Find way home: no signal";
-    public override string FindWayHomeMotherMoving => "Find way home: mother moving";
+    public override string FindWayHomeMotherMoving => "Find way home: registration grid moving";
     public override string FindWayHomeBlocked => "Find way home: way blocked, waiting";
     public override string Moving(double along, double length) => $"Moving {Whole(along)} / {Whole(length)} m";
     public override string Returning(double along, double length) => $"Returning {Whole(along)} / {Whole(length)} m";
@@ -114,9 +119,8 @@ internal sealed class EnglishTexts : UiTexts
     public override string Describe(StartRefusal refusal) => refusal.Problem switch
     {
         StartProblem.TwoGridsWithTag => "two grids tagged " + refusal.Tag,
-        StartProblem.NoMotherTag => "no mother ship tag",
         StartProblem.SeveralConnectorsLocked => "more than one connector locked",
-        StartProblem.NotDockedOnMother => "not docked on mother ship",
+        StartProblem.NotDockedOnMother => "not docked on the registration grid",
         StartProblem.NoAntenna => "no antenna",
         StartProblem.NoOreDetector => "no ore detector",
         StartProblem.NoAntennaLink => "no antenna link",
@@ -154,7 +158,7 @@ internal sealed class EnglishTexts : UiTexts
         StopReason.Rotated => "ship rotated",
         StopReason.TooFast => "too fast",
         StopReason.WrongWay => "wrong direction",
-        StopReason.MotherMoved => "mother ship moved",
+        StopReason.MotherMoved => "registration grid moved",
         StopReason.PilotInCockpit => "someone in cockpit",
         StopReason.TimeLimit => "time limit",
         StopReason.Obstacle => "obstacle",
@@ -170,6 +174,7 @@ internal sealed class EnglishTexts : UiTexts
         StopReason.BackOutBlocked => "back out blocked",
         StopReason.DockingFailed => "docking failed",
         StopReason.Stuck => "stuck",
+        StopReason.Blocked => "blocked, pilot interaction required",
         StopReason.NotMovingDocked => "not moving after undock, docked",
         StopReason.NotMovingNotDocked => "not moving after undock, not docked",
         StopReason.HomeNoPowerDocked => "home has no power, docked",

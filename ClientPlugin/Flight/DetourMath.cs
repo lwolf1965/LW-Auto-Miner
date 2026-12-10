@@ -98,6 +98,10 @@ internal static class DetourMath
         }
     }
 
+    /// <summary>The point lies in the box, widened by <paramref name="margin"/> on every side.</summary>
+    public static bool Contains(Vector3D point, Vector3D min, Vector3D max, double margin) =>
+        Inside(point, Shift(min, -margin), Shift(max, margin));
+
     private static Vector3D Shift(Vector3D point, double by) => new(point.X + by, point.Y + by, point.Z + by);
 
     private static bool Inside(Vector3D p, Vector3D lo, Vector3D hi) =>

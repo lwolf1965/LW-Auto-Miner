@@ -37,8 +37,11 @@ internal sealed class DepartState : IFlightState
                        $"own grids ignored by the obstacle rays: {own.Count}");
         context.LogHolds("DEPART free of the dock");
         own.Add(mother); // leaving the dock, the mother ship is not an obstacle
+        // Rock above the pad (M1, 9 Dec: 21 m): the leg stops short of it, with room to turn, and does not fail.
+        ShipAccess.TryBoxSize(grid, out Vector3 size);
+        double standOff = size.Length() * 0.5 + MiningScenario.DepartRockGap;
         leg = new StraightLeg(context.Tag, context.Input, new ObstacleCheck(context.Session, grid, own),
-            context.Plan.Axis, direction, MiningScenario.Departure, rockStandOff: null);
+            context.Plan.Axis, direction, MiningScenario.Departure, rockStandOff: standOff);
         return leg.TryBegin() ? StateOutcome.Running : StateOutcome.Fail(StopReason.NoThrust);
     }
 

@@ -16,6 +16,22 @@ public static class NewLineTests
         (new Vector3(1.875f, 0.875f, 2.39f), 2.6), (new Vector3(-1.125f, 0.875f, 2.39f), 2.6)
     };
 
+    public static void TheViaRouteBacksOutOnlyAsFarAsItMust()
+    {
+        double[] backs = { 4, 8, 12 };
+        Assert.True(ViaChoice.Shortest(backs, _ => true, b => b >= 8, _ => true) == 8, "first distance with room across");
+        Assert.True(ViaChoice.Shortest(backs, _ => true, _ => true, _ => true) == 4, "the shortest one when all is clear");
+        Assert.True(ViaChoice.Shortest(backs, _ => true, b => b >= 8, b => b >= 12) == 12, "the way in must be clear too");
+    }
+
+    public static void TheViaRouteGivesUpWhenTheWayBackIsBlockedOrThereIsNoRoom()
+    {
+        double[] backs = { 4, 8, 12 };
+        Assert.True(ViaChoice.Shortest(backs, b => b < 8, b => b >= 8, _ => true) == null, "farther back is blocked too");
+        Assert.True(ViaChoice.Shortest(backs, _ => true, _ => false, _ => true) == null, "no room across at any distance");
+        Assert.True(ViaChoice.Shortest(System.Array.Empty<double>(), _ => true, _ => true, _ => true) == null, "no distances");
+    }
+
     public static void TheSidesAreSeenAlongTheDrills()
     {
         Assert.True(ParallelLine.Axis(LineSide.Up, Nose) == new Vector3(0, 1, 0), "up");

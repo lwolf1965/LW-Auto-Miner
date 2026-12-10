@@ -96,7 +96,7 @@ internal sealed class MinerFlight
         FlightState.Turn => new TurnState(context),
         FlightState.Approach => new ApproachState(context),
         FlightState.SavePointAlign => new SavePointAlignState(context),
-        FlightState.TunnelEntry => new TunnelEntryState(context),
+        FlightState.TunnelFlight => new TunnelFlightState(context),
         FlightState.DrillRemove => new DrillRemoveState(context),
         FlightState.DrillCollect => new DrillCollectState(context),
         FlightState.GapTravel => new GapTravelState(context),
@@ -248,7 +248,7 @@ internal sealed class MinerFlight
         Follow(machine.Tick(dt));
         NoteWay(before);
         if (Active && machine.State is FlightState.Depart or FlightState.Turn or FlightState.Approach or
-            FlightState.GapTravel or FlightState.NewLine) context.TrackWay();
+            FlightState.GapTravel) context.TrackWay(); // not in NewLine: its side steps are no way to fly back
     }
 
     /// <summary>The corners of the way out are kept for the way back: where a turn or a drilling starts.</summary>

@@ -28,6 +28,11 @@ internal sealed class SpanishTexts : UiTexts
     public override string DockAllButton => "Acoplar todos";
     public override string StopAllButton => "Detener todos";
     public override string CloseButton => "Cerrar";
+    public override string MinerSetupTitle => "Ajustes del minero";
+    public override string SetupUsePlugin(int percent) => $"Usar el ajuste del plugin ({Percent(percent)})";
+    public override string ApplyButton => "Aplicar";
+    public override string CancelButton => "Cancelar";
+    public override string SetupLocked => "El minero está volando: los cambios valen para su próximo viaje.";
     public override string NoMiners => "No se encontraron mineros con etiqueta";
     public override string OreUnreadable => "demasiado lejos para contar";
     public override string Battery(string charge) => $"Batería {charge}";
@@ -78,7 +83,7 @@ internal sealed class SpanishTexts : UiTexts
     public override string InfoAntenna => "Antena";
     public override string InfoPresent => "presente";
     public override string InfoNotFound => "no encontrada";
-    public override string InfoMotherShip => "Nave nodriza";
+    public override string InfoRegistrationGrid => "Grid de registro";
     public override string NeedOfSupply(double need, double supply) =>
         $"{Number(need, 0)} de {Kilowatts(supply)}";
 
@@ -101,7 +106,7 @@ internal sealed class SpanishTexts : UiTexts
     };
     public override string FindWayHome => "Buscando el camino a casa";
     public override string FindWayHomeNoSignal => "Buscando el camino a casa: sin señal";
-    public override string FindWayHomeMotherMoving => "Buscando el camino a casa: la nodriza se mueve";
+    public override string FindWayHomeMotherMoving => "Buscando el camino a casa: el grid de registro se mueve";
     public override string FindWayHomeBlocked => "Buscando el camino a casa: camino bloqueado, esperando";
     public override string Moving(double along, double length) => $"Avanzando {Whole(along)} / {Whole(length)} m";
     public override string Returning(double along, double length) => $"Regresando {Whole(along)} / {Whole(length)} m";
@@ -121,9 +126,8 @@ internal sealed class SpanishTexts : UiTexts
     public override string Describe(StartRefusal refusal) => refusal.Problem switch
     {
         StartProblem.TwoGridsWithTag => $"dos estructuras con la etiqueta {refusal.Tag}",
-        StartProblem.NoMotherTag => "sin etiqueta de nave nodriza",
         StartProblem.SeveralConnectorsLocked => "más de un conector bloqueado",
-        StartProblem.NotDockedOnMother => "no acoplado a la nave nodriza",
+        StartProblem.NotDockedOnMother => "no acoplado al grid de registro",
         StartProblem.NoAntenna => "sin antena",
         StartProblem.NoOreDetector => "sin detector de mineral",
         StartProblem.NoAntennaLink => "sin enlace de antena",
@@ -166,7 +170,7 @@ internal sealed class SpanishTexts : UiTexts
         StopReason.Rotated => "nave girada",
         StopReason.TooFast => "demasiado rápido",
         StopReason.WrongWay => "dirección equivocada",
-        StopReason.MotherMoved => "la nave nodriza se movió",
+        StopReason.MotherMoved => "el grid de registro se movió",
         StopReason.PilotInCockpit => "hay alguien en la cabina",
         StopReason.TimeLimit => "límite de tiempo",
         StopReason.Obstacle => "obstáculo",
@@ -182,6 +186,7 @@ internal sealed class SpanishTexts : UiTexts
         StopReason.BackOutBlocked => "retroceso bloqueado",
         StopReason.DockingFailed => "falló el acoplamiento",
         StopReason.Stuck => "atascado",
+        StopReason.Blocked => "bloqueado, se necesita intervención del piloto",
         StopReason.NotMovingDocked => "no se mueve tras desacoplar, acoplado",
         StopReason.NotMovingNotDocked => "no se mueve tras desacoplar, no acoplado",
         StopReason.HomeNoPowerDocked => "la base no tiene energía, acoplado",

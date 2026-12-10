@@ -53,7 +53,7 @@ public static class TooltipTests
                      "Battery=100%; Hydrogen=–; Other power=Solar Panel 5 m × 2; Power draw=2 385 kW",
             Lines(sheet.Right[0]));
         Assert.Equal("Mining: Drills=6 / 6; Drill area=10.2 × 3.5 m; Ore detector=500 m", Lines(sheet.Right[1]));
-        Assert.Equal("Link: Antenna=present; Mother ship=Base", Lines(sheet.Right[2]));
+        Assert.Equal("Link: Antenna=present; Registration grid=Base", Lines(sheet.Right[2]));
     }
 
     public static void InSpaceTheTonnesAreTheMaxCargo()
@@ -145,7 +145,7 @@ public static class TooltipTests
         MinerSheet sheet = MinerSheet.Of(facts, UiTexts.Current);
         Assert.Equal("Problems", sheet.ProblemsTitle);
         Assert.Equal("No antenna · No ore detector · No thrust: Ahead, Up", sheet.Problems);
-        Assert.Equal("Link: Antenna=not found!; Mother ship=not found!", Lines(sheet.Right[2]));
+        Assert.Equal("Link: Antenna=not found!; Registration grid=not found!", Lines(sheet.Right[2]));
     }
 
     public static void AnUnclearDrillDirectionHasNoThrustTable()

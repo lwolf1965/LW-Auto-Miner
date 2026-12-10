@@ -27,6 +27,11 @@ internal sealed class ChineseSimplifiedTexts : UiTexts
     public override string DockAllButton => "全部对接";
     public override string StopAllButton => "全部停止";
     public override string CloseButton => "关闭";
+    public override string MinerSetupTitle => "采矿船设置";
+    public override string SetupUsePlugin(int percent) => $"使用插件设置（{Percent(percent)}）";
+    public override string ApplyButton => "应用";
+    public override string CancelButton => "取消";
+    public override string SetupLocked => "采矿船正在飞行：更改将在下次出航时生效。";
     public override string NoMiners => "未找到带标签的采矿船";
     public override string OreUnreadable => "太远，无法计数";
     public override string Battery(string charge) => $"电池 {charge}";
@@ -77,7 +82,7 @@ internal sealed class ChineseSimplifiedTexts : UiTexts
     public override string InfoAntenna => "天线";
     public override string InfoPresent => "有";
     public override string InfoNotFound => "未找到";
-    public override string InfoMotherShip => "母舰";
+    public override string InfoRegistrationGrid => "登记网格";
     public override string NeedOfSupply(double need, double supply) =>
         $"{Kilowatts(supply)} 中的 {Number(need, 0)}";
 
@@ -100,7 +105,7 @@ internal sealed class ChineseSimplifiedTexts : UiTexts
     };
     public override string FindWayHome => "正在寻找回家的路";
     public override string FindWayHomeNoSignal => "正在寻找回家的路：无信号";
-    public override string FindWayHomeMotherMoving => "正在寻找回家的路：母舰在移动";
+    public override string FindWayHomeMotherMoving => "正在寻找回家的路：登记网格在移动";
     public override string FindWayHomeBlocked => "正在寻找回家的路：路被挡住，等待中";
     public override string Moving(double along, double length) => $"移动 {Whole(along)} / {Whole(length)} m";
     public override string Returning(double along, double length) => $"返回 {Whole(along)} / {Whole(length)} m";
@@ -120,9 +125,8 @@ internal sealed class ChineseSimplifiedTexts : UiTexts
     public override string Describe(StartRefusal refusal) => refusal.Problem switch
     {
         StartProblem.TwoGridsWithTag => $"有两个带标签 {refusal.Tag} 的网格",
-        StartProblem.NoMotherTag => "没有母舰标签",
         StartProblem.SeveralConnectorsLocked => "有多个连接器已锁定",
-        StartProblem.NotDockedOnMother => "未对接到母舰",
+        StartProblem.NotDockedOnMother => "未对接到登记网格",
         StartProblem.NoAntenna => "无天线",
         StartProblem.NoOreDetector => "无矿石探测器",
         StartProblem.NoAntennaLink => "无天线连接",
@@ -165,7 +169,7 @@ internal sealed class ChineseSimplifiedTexts : UiTexts
         StopReason.Rotated => "舰船已旋转",
         StopReason.TooFast => "速度过快",
         StopReason.WrongWay => "方向错误",
-        StopReason.MotherMoved => "母舰移动了",
+        StopReason.MotherMoved => "登记网格移动了",
         StopReason.PilotInCockpit => "驾驶舱里有人",
         StopReason.TimeLimit => "时间限制",
         StopReason.Obstacle => "障碍物",
@@ -181,6 +185,7 @@ internal sealed class ChineseSimplifiedTexts : UiTexts
         StopReason.BackOutBlocked => "后退受阻",
         StopReason.DockingFailed => "对接失败",
         StopReason.Stuck => "卡住",
+        StopReason.Blocked => "被阻挡，需要飞行员介入",
         StopReason.NotMovingDocked => "解除对接后不动，已对接",
         StopReason.NotMovingNotDocked => "解除对接后不动，未对接",
         StopReason.HomeNoPowerDocked => "基地没有电力，已对接",

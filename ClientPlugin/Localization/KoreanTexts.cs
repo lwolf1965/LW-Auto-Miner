@@ -27,6 +27,11 @@ internal sealed class KoreanTexts : UiTexts
     public override string DockAllButton => "전체 도킹";
     public override string StopAllButton => "전체 정지";
     public override string CloseButton => "닫기";
+    public override string MinerSetupTitle => "채굴기 설정";
+    public override string SetupUsePlugin(int percent) => $"플러그인 설정 사용 ({Percent(percent)})";
+    public override string ApplyButton => "적용";
+    public override string CancelButton => "취소";
+    public override string SetupLocked => "채굴기가 비행 중입니다. 변경 사항은 다음 출격부터 적용됩니다.";
     public override string NoMiners => "태그된 채굴기를 찾을 수 없음";
     public override string OreUnreadable => "너무 멀어 계산 불가";
     public override string Battery(string charge) => $"배터리 {charge}";
@@ -77,7 +82,7 @@ internal sealed class KoreanTexts : UiTexts
     public override string InfoAntenna => "안테나";
     public override string InfoPresent => "있음";
     public override string InfoNotFound => "찾을 수 없음";
-    public override string InfoMotherShip => "모선";
+    public override string InfoRegistrationGrid => "등록 그리드";
     public override string NeedOfSupply(double need, double supply) =>
         $"{Kilowatts(supply)} 중 {Number(need, 0)}";
 
@@ -100,7 +105,7 @@ internal sealed class KoreanTexts : UiTexts
     };
     public override string FindWayHome => "귀환 경로 찾는 중";
     public override string FindWayHomeNoSignal => "귀환 경로 찾는 중: 신호 없음";
-    public override string FindWayHomeMotherMoving => "귀환 경로 찾는 중: 모선 이동 중";
+    public override string FindWayHomeMotherMoving => "귀환 경로 찾는 중: 등록 그리드 이동 중";
     public override string FindWayHomeBlocked => "귀환 경로 찾는 중: 길이 막힘, 대기 중";
     public override string Moving(double along, double length) => $"이동 {Whole(along)} / {Whole(length)} m";
     public override string Returning(double along, double length) => $"귀환 {Whole(along)} / {Whole(length)} m";
@@ -120,9 +125,8 @@ internal sealed class KoreanTexts : UiTexts
     public override string Describe(StartRefusal refusal) => refusal.Problem switch
     {
         StartProblem.TwoGridsWithTag => $"태그 {refusal.Tag} 그리드 2개",
-        StartProblem.NoMotherTag => "모선 태그 없음",
         StartProblem.SeveralConnectorsLocked => "커넥터 2개 이상 잠김",
-        StartProblem.NotDockedOnMother => "모선에 도킹되지 않음",
+        StartProblem.NotDockedOnMother => "등록 그리드에 도킹되지 않음",
         StartProblem.NoAntenna => "안테나 없음",
         StartProblem.NoOreDetector => "광석 탐지기 없음",
         StartProblem.NoAntennaLink => "안테나 연결 없음",
@@ -165,7 +169,7 @@ internal sealed class KoreanTexts : UiTexts
         StopReason.Rotated => "선체 회전됨",
         StopReason.TooFast => "너무 빠름",
         StopReason.WrongWay => "방향 오류",
-        StopReason.MotherMoved => "모선이 움직임",
+        StopReason.MotherMoved => "등록 그리드가 움직임",
         StopReason.PilotInCockpit => "조종석에 누군가 있음",
         StopReason.TimeLimit => "시간 제한",
         StopReason.Obstacle => "장애물",
@@ -181,6 +185,7 @@ internal sealed class KoreanTexts : UiTexts
         StopReason.BackOutBlocked => "후진 막힘",
         StopReason.DockingFailed => "도킹 실패",
         StopReason.Stuck => "끼임",
+        StopReason.Blocked => "막힘, 조종사 개입 필요",
         StopReason.NotMovingDocked => "분리 후 움직이지 않음, 도킹됨",
         StopReason.NotMovingNotDocked => "분리 후 움직이지 않음, 도킹 안 됨",
         StopReason.HomeNoPowerDocked => "기지에 전력 없음, 도킹됨",

@@ -111,6 +111,14 @@ internal abstract class UiTexts
     public abstract string DockAllButton { get; }
     public abstract string StopAllButton { get; }
     public abstract string CloseButton { get; }
+    // The miner's own dialog (click on its name): drills and line spacing are settings of the miner.
+    public abstract string MinerSetupTitle { get; }
+    /// <summary>The check box: the miner follows the plugin's line spacing, shown as <paramref name="percent"/>.</summary>
+    public abstract string SetupUsePlugin(int percent);
+    public abstract string ApplyButton { get; }
+    public abstract string CancelButton { get; }
+    /// <summary>Shown while the miner flies: its settings cannot be changed now.</summary>
+    public abstract string SetupLocked { get; }
     public abstract string NoMiners { get; }
     /// <summary>An ore marker in the dropdown: distance from the miner in metres and the ore in its box.</summary>
     public string OreRow(string ore, double distance, string amount) => $"{ore} · {Whole(distance)} {MetreUnit} · {amount}";
@@ -171,7 +179,7 @@ internal abstract class UiTexts
     public abstract string InfoAntenna { get; }
     public abstract string InfoPresent { get; }
     public abstract string InfoNotFound { get; }
-    public abstract string InfoMotherShip { get; }
+    public abstract string InfoRegistrationGrid { get; }
     /// <summary>A number with the thousands separator and decimal mark of the language.</summary>
     public string Number(double value, int decimals) => Numbers.Group(value, decimals);
     public string TonnesValue(double tonnes, int decimals) => Number(tonnes, decimals) + " " + TonneUnit;

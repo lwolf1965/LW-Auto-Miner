@@ -42,6 +42,16 @@ public static class SaveTests
         Assert.True(written == read[0], "every field survives");
     }
 
+    /// <summary>A file written by 0.1.1.0 has the state TunnelEntry: it must still be read, as TunnelFlight.</summary>
+    public static void AnOldTunnelEntryRecordReadsAsTunnelFlight()
+    {
+        string text = SaveFormat.Write(new[] { Make(FlightState.TunnelFlight, drill: true) })
+            .Replace("\"TunnelFlight\"", "\"TunnelEntry\"");
+        Assert.True(text.Contains("\"TunnelEntry\""), "the old name is in the file");
+        Assert.True(SaveFormat.TryRead(text, out List<SavedFlight> read, out string problem), problem ?? "");
+        Assert.Equal(FlightState.TunnelFlight, read.Single().State);
+    }
+
     public static void StatesAreSavedByName() =>
         Assert.True(SaveFormat.Write(new[] { Make(FlightState.FlyHome) }).Contains("\"FlyHome\""), "state name in the file");
 
@@ -143,7 +153,7 @@ public static class SaveTests
         foreach (FlightState state in new[]
                  {
                      FlightState.DrillRemove, FlightState.DrillCollect, FlightState.GapTravel, FlightState.Stuck,
-                     FlightState.BackOff, FlightState.NoseCircle, FlightState.ReturnToStart, FlightState.Align, FlightState.TunnelEntry
+                     FlightState.BackOff, FlightState.NoseCircle, FlightState.ReturnToStart, FlightState.Align, FlightState.TunnelFlight
                  })
         {
             Assert.True(First(Make(state, drill: true), far) == FlightState.ReturnToStart, state.ToString());

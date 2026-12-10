@@ -28,6 +28,11 @@ internal sealed class FrenchTexts : UiTexts
     public override string DockAllButton => "Tout amarrer";
     public override string StopAllButton => "Tout arrêter";
     public override string CloseButton => "Fermer";
+    public override string MinerSetupTitle => "Réglages du mineur";
+    public override string SetupUsePlugin(int percent) => $"Utiliser le réglage du plugin ({Percent(percent)})";
+    public override string ApplyButton => "Appliquer";
+    public override string CancelButton => "Annuler";
+    public override string SetupLocked => "Le mineur est en vol : les changements valent pour son prochain trajet.";
     public override string NoMiners => "Aucun mineur étiqueté trouvé";
     public override string OreUnreadable => "trop loin pour compter";
     public override string Battery(string charge) => $"Batterie {charge}";
@@ -78,7 +83,7 @@ internal sealed class FrenchTexts : UiTexts
     public override string InfoAntenna => "Antenne";
     public override string InfoPresent => "présente";
     public override string InfoNotFound => "introuvable";
-    public override string InfoMotherShip => "Vaisseau-mère";
+    public override string InfoRegistrationGrid => "Grid d'enregistrement";
     public override string NeedOfSupply(double need, double supply) =>
         $"{Number(need, 0)} sur {Kilowatts(supply)}";
 
@@ -101,7 +106,7 @@ internal sealed class FrenchTexts : UiTexts
     };
     public override string FindWayHome => "Recherche du chemin du retour";
     public override string FindWayHomeNoSignal => "Recherche du chemin du retour : pas de signal";
-    public override string FindWayHomeMotherMoving => "Recherche du chemin du retour : vaisseau-mère en mouvement";
+    public override string FindWayHomeMotherMoving => "Recherche du chemin du retour : grid d'enregistrement en mouvement";
     public override string FindWayHomeBlocked => "Recherche du chemin du retour : chemin bloqué, attente";
     public override string Moving(double along, double length) => $"Déplacement {Whole(along)} / {Whole(length)} m";
     public override string Returning(double along, double length) => $"Retour {Whole(along)} / {Whole(length)} m";
@@ -121,9 +126,8 @@ internal sealed class FrenchTexts : UiTexts
     public override string Describe(StartRefusal refusal) => refusal.Problem switch
     {
         StartProblem.TwoGridsWithTag => $"deux grilles avec le tag {refusal.Tag}",
-        StartProblem.NoMotherTag => "pas de tag de vaisseau-mère",
         StartProblem.SeveralConnectorsLocked => "plus d’un connecteur verrouillé",
-        StartProblem.NotDockedOnMother => "non amarré au vaisseau-mère",
+        StartProblem.NotDockedOnMother => "non amarré au grid d'enregistrement",
         StartProblem.NoAntenna => "pas d’antenne",
         StartProblem.NoOreDetector => "pas de détecteur de minerai",
         StartProblem.NoAntennaLink => "pas de liaison d’antenne",
@@ -166,7 +170,7 @@ internal sealed class FrenchTexts : UiTexts
         StopReason.Rotated => "vaisseau pivoté",
         StopReason.TooFast => "trop rapide",
         StopReason.WrongWay => "mauvaise direction",
-        StopReason.MotherMoved => "vaisseau-mère déplacé",
+        StopReason.MotherMoved => "grid d'enregistrement déplacé",
         StopReason.PilotInCockpit => "quelqu’un dans le cockpit",
         StopReason.TimeLimit => "limite de temps",
         StopReason.Obstacle => "obstacle",
@@ -182,6 +186,7 @@ internal sealed class FrenchTexts : UiTexts
         StopReason.BackOutBlocked => "recul bloqué",
         StopReason.DockingFailed => "échec de l’amarrage",
         StopReason.Stuck => "coincé",
+        StopReason.Blocked => "bloqué, intervention du pilote requise",
         StopReason.NotMovingDocked => "immobile après le désamarrage, amarré",
         StopReason.NotMovingNotDocked => "immobile après le désamarrage, non amarré",
         StopReason.HomeNoPowerDocked => "pas d’énergie à la base, amarré",

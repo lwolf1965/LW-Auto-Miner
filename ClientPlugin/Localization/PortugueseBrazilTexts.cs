@@ -27,6 +27,11 @@ internal sealed class PortugueseBrazilTexts : UiTexts
     public override string DockAllButton => "Acoplar todos";
     public override string StopAllButton => "Parar todos";
     public override string CloseButton => "Fechar";
+    public override string MinerSetupTitle => "Configurações do minerador";
+    public override string SetupUsePlugin(int percent) => $"Usar a configuração do plugin ({Percent(percent)})";
+    public override string ApplyButton => "Aplicar";
+    public override string CancelButton => "Cancelar";
+    public override string SetupLocked => "O minerador está voando: as alterações valem para a próxima viagem.";
     public override string NoMiners => "Nenhum minerador com tag encontrado";
     public override string OreUnreadable => "longe demais para contar";
     public override string Battery(string charge) => $"Bateria {charge}";
@@ -77,7 +82,7 @@ internal sealed class PortugueseBrazilTexts : UiTexts
     public override string InfoAntenna => "Antena";
     public override string InfoPresent => "presente";
     public override string InfoNotFound => "não encontrada";
-    public override string InfoMotherShip => "Nave-mãe";
+    public override string InfoRegistrationGrid => "Grid de registro";
     public override string NeedOfSupply(double need, double supply) =>
         $"{Number(need, 0)} de {Kilowatts(supply)}";
 
@@ -100,7 +105,7 @@ internal sealed class PortugueseBrazilTexts : UiTexts
     };
     public override string FindWayHome => "Procurando o caminho de volta";
     public override string FindWayHomeNoSignal => "Procurando o caminho de volta: sem sinal";
-    public override string FindWayHomeMotherMoving => "Procurando o caminho de volta: nave-mãe em movimento";
+    public override string FindWayHomeMotherMoving => "Procurando o caminho de volta: grid de registro em movimento";
     public override string FindWayHomeBlocked => "Procurando o caminho de volta: caminho bloqueado, aguardando";
     public override string Moving(double along, double length) => $"Movendo {Whole(along)} / {Whole(length)} m";
     public override string Returning(double along, double length) => $"Retornando {Whole(along)} / {Whole(length)} m";
@@ -120,9 +125,8 @@ internal sealed class PortugueseBrazilTexts : UiTexts
     public override string Describe(StartRefusal refusal) => refusal.Problem switch
     {
         StartProblem.TwoGridsWithTag => $"duas estruturas com a tag {refusal.Tag}",
-        StartProblem.NoMotherTag => "sem tag da nave-mãe",
         StartProblem.SeveralConnectorsLocked => "mais de um conector travado",
-        StartProblem.NotDockedOnMother => "não acoplado à nave-mãe",
+        StartProblem.NotDockedOnMother => "não acoplado ao grid de registro",
         StartProblem.NoAntenna => "sem antena",
         StartProblem.NoOreDetector => "sem detector de minério",
         StartProblem.NoAntennaLink => "sem conexão de antena",
@@ -165,7 +169,7 @@ internal sealed class PortugueseBrazilTexts : UiTexts
         StopReason.Rotated => "nave girada",
         StopReason.TooFast => "rápido demais",
         StopReason.WrongWay => "direção errada",
-        StopReason.MotherMoved => "nave-mãe se moveu",
+        StopReason.MotherMoved => "grid de registro se moveu",
         StopReason.PilotInCockpit => "alguém na cabine",
         StopReason.TimeLimit => "limite de tempo",
         StopReason.Obstacle => "obstáculo",
@@ -181,6 +185,7 @@ internal sealed class PortugueseBrazilTexts : UiTexts
         StopReason.BackOutBlocked => "recuo bloqueado",
         StopReason.DockingFailed => "falha ao acoplar",
         StopReason.Stuck => "preso",
+        StopReason.Blocked => "bloqueado, requer intervenção do piloto",
         StopReason.NotMovingDocked => "não se move após desacoplar, acoplado",
         StopReason.NotMovingNotDocked => "não se move após desacoplar, não acoplado",
         StopReason.HomeNoPowerDocked => "a base está sem energia, acoplado",

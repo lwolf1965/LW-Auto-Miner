@@ -11,12 +11,12 @@ namespace ClientPlugin.Flight;
 /// something holds the ship.
 /// </para>
 /// </summary>
-internal sealed class TunnelEntryState : LineTravelState
+internal sealed class TunnelFlightState : LineTravelState
 {
     private ResumePoint resume;
     private bool collected; // the second part, with a resume point
 
-    public TunnelEntryState(FlightContext context) : base(context)
+    public TunnelFlightState(FlightContext context) : base(context)
     {
     }
 

@@ -27,6 +27,11 @@ internal sealed class ChineseTraditionalTexts : UiTexts
     public override string DockAllButton => "全部對接";
     public override string StopAllButton => "全部停止";
     public override string CloseButton => "關閉";
+    public override string MinerSetupTitle => "採礦船設定";
+    public override string SetupUsePlugin(int percent) => $"使用外掛設定（{Percent(percent)}）";
+    public override string ApplyButton => "套用";
+    public override string CancelButton => "取消";
+    public override string SetupLocked => "採礦船正在飛行：變更將在下次出航時生效。";
     public override string NoMiners => "找不到帶標籤的採礦船";
     public override string OreUnreadable => "太遠，無法計數";
     public override string Battery(string charge) => $"電池 {charge}";
@@ -77,7 +82,7 @@ internal sealed class ChineseTraditionalTexts : UiTexts
     public override string InfoAntenna => "天線";
     public override string InfoPresent => "有";
     public override string InfoNotFound => "找不到";
-    public override string InfoMotherShip => "母艦";
+    public override string InfoRegistrationGrid => "登記網格";
     public override string NeedOfSupply(double need, double supply) =>
         $"{Kilowatts(supply)} 中的 {Number(need, 0)}";
 
@@ -100,7 +105,7 @@ internal sealed class ChineseTraditionalTexts : UiTexts
     };
     public override string FindWayHome => "正在尋找回家的路";
     public override string FindWayHomeNoSignal => "正在尋找回家的路：無訊號";
-    public override string FindWayHomeMotherMoving => "正在尋找回家的路：母艦正在移動";
+    public override string FindWayHomeMotherMoving => "正在尋找回家的路：登記網格正在移動";
     public override string FindWayHomeBlocked => "正在尋找回家的路：路被擋住，等待中";
     public override string Moving(double along, double length) => $"移動 {Whole(along)} / {Whole(length)} m";
     public override string Returning(double along, double length) => $"返回 {Whole(along)} / {Whole(length)} m";
@@ -120,9 +125,8 @@ internal sealed class ChineseTraditionalTexts : UiTexts
     public override string Describe(StartRefusal refusal) => refusal.Problem switch
     {
         StartProblem.TwoGridsWithTag => $"有兩個帶標籤 {refusal.Tag} 的網格",
-        StartProblem.NoMotherTag => "沒有母艦標籤",
         StartProblem.SeveralConnectorsLocked => "有多個連接器已鎖定",
-        StartProblem.NotDockedOnMother => "未對接到母艦",
+        StartProblem.NotDockedOnMother => "未對接到登記網格",
         StartProblem.NoAntenna => "無天線",
         StartProblem.NoOreDetector => "無礦石偵測器",
         StartProblem.NoAntennaLink => "無天線連線",
@@ -165,7 +169,7 @@ internal sealed class ChineseTraditionalTexts : UiTexts
         StopReason.Rotated => "艦船已旋轉",
         StopReason.TooFast => "速度過快",
         StopReason.WrongWay => "方向錯誤",
-        StopReason.MotherMoved => "母艦移動了",
+        StopReason.MotherMoved => "登記網格移動了",
         StopReason.PilotInCockpit => "駕駛艙裡有人",
         StopReason.TimeLimit => "時間限制",
         StopReason.Obstacle => "障礙物",
@@ -181,6 +185,7 @@ internal sealed class ChineseTraditionalTexts : UiTexts
         StopReason.BackOutBlocked => "後退受阻",
         StopReason.DockingFailed => "對接失敗",
         StopReason.Stuck => "卡住",
+        StopReason.Blocked => "被阻擋，需要飛行員介入",
         StopReason.NotMovingDocked => "解除對接後不動，已對接",
         StopReason.NotMovingNotDocked => "解除對接後不動，未對接",
         StopReason.HomeNoPowerDocked => "基地沒有電力，已對接",

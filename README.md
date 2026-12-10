@@ -2,7 +2,7 @@
 
 Русская версия: [README.ru.md](README.ru.md)
 
-A client plugin for **Space Engineers 2** (Pulsar). It flies a tagged **miner ship** from its mother ship (or base) to an
+A client plugin for **Space Engineers 2** (Pulsar). It flies a tagged **miner ship** from its registration grid (the ship or base it is docked on) to an
 ore marker, drills, comes home, docks and waits to be unloaded. Then it flies the next trip.
 It mines. It does not unload: unloading stays with you or with LW Cargo Manager.
 
@@ -23,8 +23,8 @@ It mines. It does not unload: unloading stays with you or with LW Cargo Manager.
 2. Restart the game.
 
 ## Quick start
-1. Name your mother ship or base with `[Base 0001]` or `[Mother Alpha]`.
-2. Name the miner `[M1]`. Dock it with one connector. Only grids you own are used.
+1. Name the miner `[M1]`. Dock it with one connector on a ship or base: that grid is its registration grid (its home). No tag is needed on the home. Only grids you own are used.
+2. To change its home, dock it on another grid or connector.
 3. The miner needs working antenna, ore detector, gyroscope, cockpit, drills and thrusters in all six directions.
 4. Press **Alt+Insert**, pick the ore, press **Start**. **F3** stops every miner at once.
 
@@ -39,7 +39,7 @@ been checked by native speakers yet: corrections are welcome.
 * Planet mining has had few tests. Asteroids and moons are tested more.
 * The plugin reads some drill data by reflection. A game update can break that; the plugin logs it at load.
 * Harmony patches stay in memory until the game closes (there is no unpatch on unload).
-* Starting very close to the mother ship's hull, and docking after a long flight, are tested little.
+* Starting very close to the registration grid's hull, and docking after a long flight, are tested little.
 * Texts in languages other than English and Russian are not reviewed by native speakers.
 * It works only in a single-player world or a world you host (the game's in-process server). On someone else's server it does nothing.
 * On a hosted world it uses only grids owned by the host player (a tagged grid of a guest is ignored). It has not been tested with other players yet. It does not stop for players: guests get no warning that an empty miner is flying near them.
