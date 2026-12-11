@@ -1,4 +1,5 @@
-﻿using Keen.Game2.Simulation.WorldObjects.CubeGrids;
+﻿using System.Collections.Generic;
+using Keen.Game2.Simulation.WorldObjects.CubeGrids;
 using Keen.VRage.Library.Mathematics;
 
 namespace ClientPlugin.Flight;
@@ -42,17 +43,100 @@ internal static class MotherDetour
     /// A flight around the mother ship, or null when the straight way is free or no way around is known (the rays
     /// then stop the flight at the hull, as before).
     /// </summary>
-    public static DetourFlight Plan(FlightContext context, Vector3D to, string what) =>
-        Around(context, ShipAccess.BoxCentre(context.Grid), to, what, out _) is { Length: > 0 } way
+    /// <param name="avoid">Waypoints that were tried and blocked: a way over one of them (10 m) is not chosen.</param>
+    public static DetourFlight Plan(FlightContext context, Vector3D to, string what, IReadOnlyList<Vector3D> avoid = null) =>
+        Around(context, ShipAccess.BoxCentre(context.Grid), to, what, out _, avoid, checkRock: true) is { Length: > 0 } way
             ? new DetourFlight(context, way, to)
             : null;
+
+    /// <summary>A waypoint within this of a blocked one is the same waypoint.</summary>
+    private const double AvoidRadius = 10;
+
+    /// <summary>
+    /// The first of the ways (shortest first) that is free of rock up to its last waypoint; the move from there to the
+    /// goal is the state's own, and ends at the rock or the dock by design. When all are blocked, the first one that
+    /// is not to be avoided: the rays stop it, and the flight tries the next way then.
+    /// </summary>
+    private static Vector3D[] Choose(FlightContext context, MotherBox box, DetourResult result, Vector3D from,
+        IReadOnlyList<Vector3D> avoid, bool checkRock, string what)
+    {
+        IReadOnlyList<Vector3D[]> ways = result.Ways ?? new[] { result.Waypoints };
+        VoxelBodies bodies = null;
+        Vector3D[] fallback = null;
+        for (int i = 0; i < ways.Count; i++)
+        {
+            Vector3D[] world = box.ToWorld(ways[i]);
+            if (Avoided(world, avoid)) continue;
+            if (!checkRock) return Report(world, ways[i], i);
+            bodies ??= BodiesAround(context);
+            if (FreeOfRock(context, bodies, from, world, out string refused)) return Report(world, ways[i], i);
+            fallback ??= world;
+            FlightLog.Info($"{context.Tag} DETOUR {what}: way {i + 1} of {ways.Count} is blocked by rock ({refused})");
+        }
+        if (fallback != null)
+            FlightLog.Info($"{context.Tag} DETOUR {what}: every way is blocked by rock in the data; the shortest is tried");
+        return fallback ?? System.Array.Empty<Vector3D>();
+
+        Vector3D[] Report(Vector3D[] world, Vector3D[] local, int index = 0)
+        {
+            string listed = "";
+            foreach (Vector3D w in local) listed += $" ({w.X:0.0}, {w.Y:0.0}, {w.Z:0.0})";
+            FlightLog.Info($"{context.Tag} DETOUR {what}: the straight way crosses the mother ship box ({box.Size.X:0} x " +
+                           $"{box.Size.Y:0} x {box.Size.Z:0} m); way {index + 1} of {ways.Count} via {world.Length} waypoint(s) " +
+                           $"in her axes{listed}, room {result.Margin:0} m");
+            return world;
+        }
+    }
+
+    private static bool Avoided(Vector3D[] way, IReadOnlyList<Vector3D> avoid)
+    {
+        if (avoid == null) return false;
+        foreach (Vector3D point in way)
+            foreach (Vector3D blocked in avoid)
+                if ((point - blocked).Length() < AvoidRadius) return true;
+        return false;
+    }
+
+    private static VoxelBodies BodiesAround(FlightContext context)
+    {
+        if (context.Drill != null) return context.Drill.Bodies;
+        VoxelBodies bodies = new(context.Session, context.Grid);
+        bodies.Scan(VoxelBodies.Rays);
+        return bodies;
+    }
+
+    /// <summary>The moves from the ship over the waypoints, each looked for in the asteroid data (rays first for the far bodies).</summary>
+    private static bool FreeOfRock(FlightContext context, VoxelBodies bodies, Vector3D from, Vector3D[] way, out string refused)
+    {
+        refused = "";
+        ShipAccess.TryBoxSize(context.Grid, out Vector3 minerSize);
+        double grow = minerSize.Length() * 0.5 + 2;
+        Vector3D a = from;
+        foreach (Vector3D b in way)
+        {
+            Vector3 move = WorldMath.Offset(a, b);
+            if (move.Length() >= MiningScenario.HomeSkipDistance)
+            {
+                bodies.CastAlong(a, Vector3.Normalize(move), move.Length(), grow);
+                RockPathReport rock = RockPath.Check(context, bodies.Found, move, a);
+                if (!rock.Clear)
+                {
+                    refused = $"move of {move.Length():0.0} m: {rock.Describe()}";
+                    return false;
+                }
+            }
+            a = b;
+        }
+        return true;
+    }
 
     /// <summary>
     /// The waypoints of a way round the mother ship, in the world; none when the straight way from
     /// <paramref name="from"/> to <paramref name="to"/> is free or no way round is known.
     /// </summary>
     /// <param name="viaExit">True when the home point is inside her box and the way ends on the dock line.</param>
-    public static Vector3D[] Around(FlightContext context, Vector3D from, Vector3D to, string what, out bool viaExit)
+    public static Vector3D[] Around(FlightContext context, Vector3D from, Vector3D to, string what, out bool viaExit,
+        IReadOnlyList<Vector3D> avoid = null, bool checkRock = false)
     {
         viaExit = false;
         if (!MotherBox.TryRead(context, out MotherBox box)) return System.Array.Empty<Vector3D>();
@@ -64,13 +148,7 @@ internal static class MotherDetour
             case DetourKind.NoWay:
                 return NoWay(context, box, from, to, what, out viaExit);
             default:
-                Vector3D[] world = box.ToWorld(result.Waypoints);
-                string listed = "";
-                foreach (Vector3D w in result.Waypoints) listed += $" ({w.X:0.0}, {w.Y:0.0}, {w.Z:0.0})";
-                FlightLog.Info($"{context.Tag} DETOUR {what}: the straight way crosses the mother ship box ({box.Size.X:0} x " +
-                               $"{box.Size.Y:0} x {box.Size.Z:0} m); first via {world.Length} waypoint(s) in her axes{listed}, " +
-                               $"room {result.Margin:0} m");
-                return world;
+                return Choose(context, box, result, from, avoid, checkRock, what);
         }
     }
 

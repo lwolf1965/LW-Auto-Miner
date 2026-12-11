@@ -97,7 +97,14 @@ internal sealed record SavedFlight
         (Drill == null || Drill is { Start: { Position: not null, Orientation: not null }, Line: not null, LineShift: not null });
 }
 
-internal sealed record SaveDocument(int Version, List<SavedFlight> Flights);
+/// <summary>
+/// The file. <c>Live</c> and <c>SavedAtTicks</c> are only in a world's flights file: the records of the flights that were
+/// flying at the world save, and the world's game time at that save (0 = not known).
+/// </summary>
+internal sealed record SaveDocument(int Version, List<SavedFlight> Flights, List<SavedFlight> Live = null, long SavedAtTicks = 0);
+
+/// <summary>What a world's flights file holds.</summary>
+internal sealed record WorldRecords(List<SavedFlight> Flights, List<SavedFlight> Live, long SavedAtTicks);
 
 internal static class SaveFormat
 {
@@ -126,7 +133,7 @@ internal static class SaveFormat
             SaveDocument document = JsonSerializer.Deserialize<SaveDocument>(text, Options);
             if (document?.Flights == null) problem = "no flight list";
             else if (document.Version > Version) problem = $"format version {document.Version}, this build reads {Version}";
-            else flights = document.Flights.Where(f => f is { Complete: true }).Select(Current).ToList();
+            else flights = Usable(document.Flights);
         }
         catch (JsonException e)
         {
@@ -134,6 +141,50 @@ internal static class SaveFormat
         }
         return problem == null;
     }
+
+    private static List<SavedFlight> Usable(IEnumerable<SavedFlight> flights) =>
+        (flights ?? Enumerable.Empty<SavedFlight>()).Where(f => f is { Complete: true }).Select(Current).ToList();
+
+    /// <summary>A world's flights file: its records, the live ones, and the world's game time at the save.</summary>
+    public static string WriteWorld(IReadOnlyList<SavedFlight> flights, IReadOnlyList<SavedFlight> live, long savedAtTicks) =>
+        JsonSerializer.Serialize(new SaveDocument(Version, flights.ToList(), live.ToList(), savedAtTicks), Options);
+
+    /// <summary>False with the reason: not readable, or written by a newer format.</summary>
+    public static bool TryReadWorld(string text, out WorldRecords world, out string problem)
+    {
+        world = new WorldRecords(new List<SavedFlight>(), new List<SavedFlight>(), 0);
+        problem = null;
+        try
+        {
+            SaveDocument document = JsonSerializer.Deserialize<SaveDocument>(text, Options);
+            if (document?.Flights == null) problem = "no flight list";
+            else if (document.Version > Version) problem = $"format version {document.Version}, this build reads {Version}";
+            else world = new WorldRecords(Usable(document.Flights), Usable(document.Live), document.SavedAtTicks);
+        }
+        catch (JsonException e)
+        {
+            problem = e.Message;
+        }
+        return problem == null;
+    }
+
+    /// <summary>
+    /// The world is an older save than its file (Build Planner does the same with its list): the file's game time is more
+    /// than a minute ahead of the world's. Either time 0 means unknown, and then the world counts as the file's.
+    /// </summary>
+    public static bool IsOlderSave(long fileTicks, long worldTicks) =>
+        fileTicks > 0 && worldTicks > 0 && worldTicks + TimeSpan.TicksPerMinute < fileTicks;
+
+    /// <summary>
+    /// What is kept of the records of a newer timeline when an older save is loaded: the newest record of each miner and
+    /// mother ship with its dock, so a miner outside can still go home from where it is. The way and the drill data are
+    /// those of another run of the world and are dropped (Lone 11 Dec: the safest way).
+    /// </summary>
+    public static List<SavedFlight> Cleared(IEnumerable<SavedFlight> flights) =>
+        flights.GroupBy(f => (f.MinerTag, f.MotherName))
+            .Select(g => g.Last())
+            .Select(f => f with { State = FlightState.FindWayHome, Drill = null, Way = null, Why = "older save: way and drill cleared" })
+            .ToList();
 
     /// <summary>A record written with an old state name gets the new one (TunnelEntry is TunnelFlight since 0.1.2.0).</summary>
     private static SavedFlight Current(SavedFlight flight) =>

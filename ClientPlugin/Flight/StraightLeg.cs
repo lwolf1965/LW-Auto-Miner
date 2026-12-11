@@ -43,6 +43,9 @@ internal sealed class StraightLeg
     private double? rockAlong;
     private readonly LooseWatch loose = new();
     private readonly MinerWait minerWait = new(); // another miner is in the way: the ship stands until it is gone
+    private double sideLimit = FlightLimits.MaxSideDrift, roomAge = FlightLimits.FreeRoomInterval, lastRoomSeconds, sideSpeed;
+    private bool freeLogged;
+    private string lastSideInput = "";
 
     public StraightLeg(string tag, ShipInput input, ObstacleCheck obstacles, Vector3 axis, Vector3 direction,
         LegProfile profile, double? rockStandOff, bool inRock = false, Quaternion? heading = null)
@@ -75,6 +78,12 @@ internal sealed class StraightLeg
     public bool ContactEndsLeg { get; init; }
 
     public StopReason LimitHit { get; private set; }
+
+    /// <summary>
+    /// Metres of room to the nearest rock on the sides of the ship (<see cref="double.MaxValue"/> if there is none), for a
+    /// leg that may drift further than the normal limit where there is room. Without it the normal limit holds.
+    /// </summary>
+    public Func<double> SideRoom { get; init; }
 
     private double SpeedCap => GapRules.SpeedCap(profile.SpeedCap, Along, SlowStart?.Distance ?? 0,
         SlowStart?.SpeedCap ?? profile.SpeedCap, loose.Until, MiningScenario.LoosePassSpeed);
@@ -184,6 +193,7 @@ internal sealed class StraightLeg
         Along = Vector3.Dot(offset, direction);
         float speedAlong = Vector3.Dot(velocity, direction);
         Vector3 offLine = offset - direction.Times(Along);
+        sideSpeed = (velocity - direction * speedAlong).Length();
         FlightSample sample = new(
             Along: Along,
             SpeedAlong: speedAlong,
@@ -198,15 +208,44 @@ internal sealed class StraightLeg
     /// <summary>The limit that ends the flight; a contact limit may instead only end the leg.</summary>
     private StopReason LimitPassed(in FlightSample sample)
     {
-        StopReason limit = FlightMath.CheckLimits(sample, profile, planned, startTurn);
+        UpdateSideLimit(sample);
+        StopReason limit = FlightMath.CheckLimits(sample, profile, planned, startTurn, sideLimit);
+        if (limit != StopReason.None && !ContactEndsLeg)
+            FlightLog.Info($"{tag} LIMIT {limit}: side={sample.SideDrift:0.000} (limit {sideLimit:0.00}) along={sample.Along:0.000} " +
+                           $"sideSpeed={sideSpeed:0.000} speed={sample.Speed:0.000} rot={sample.RotationDegrees:0.00} sideInput={lastSideInput}");
         if (!ContactEndsLeg || !FlightMath.IsContactLimit(limit)) return limit;
         if (!Braking)
         {
             LimitHit = limit;
-            EndHere($"limit {limit}: side={sample.SideDrift:0.000} rot={sample.RotationDegrees:0.00}");
+            EndHere($"limit {limit}: side={sample.SideDrift:0.000} (limit {sideLimit:0.00}) rot={sample.RotationDegrees:0.00} " +
+                    $"sideSpeed={sideSpeed:0.000} sideInput={lastSideInput}");
         }
         // The other limits still hold.
         return FlightMath.CheckLimits(sample with { SideDrift = 0, RotationDegrees = 0 }, profile, planned);
+    }
+
+    /// <summary>
+    /// Over the normal side limit the room on the sides is looked at: with room the leg may drift further, and the side
+    /// control brings it back, as it is not in contact. Without a <see cref="SideRoom"/> the normal limit holds.
+    /// </summary>
+    private void UpdateSideLimit(in FlightSample sample)
+    {
+        if (SideRoom == null || sample.SideDrift <= FlightLimits.MaxSideDrift)
+        {
+            roomAge = FlightLimits.FreeRoomInterval;
+            lastRoomSeconds = sample.Seconds;
+            return;
+        }
+        roomAge += sample.Seconds - lastRoomSeconds;
+        lastRoomSeconds = sample.Seconds;
+        if (roomAge < FlightLimits.FreeRoomInterval) return;
+        roomAge = 0;
+        double room = SideRoom();
+        sideLimit = FlightMath.SideLimit(room);
+        if (freeLogged) return;
+        freeLogged = true;
+        FlightLog.Info($"{tag} SIDE drift {sample.SideDrift:0.000} m is over {FlightLimits.MaxSideDrift:0.0} m: room on the sides " +
+                       $"{(room >= double.MaxValue ? "clear" : $"{room:0.00} m")}, limit now {sideLimit:0.00} m, sideSpeed={sideSpeed:0.000}");
     }
 
     private StepState WatchAhead(double dt, double speedAlong)
@@ -254,6 +293,7 @@ internal sealed class StraightLeg
             !TrySideInput(sideB, now.OffLine, sideVelocity, ref sideBEngaged, out float inputB) ||
             !TryMovement(share, sideA, inputA, sideB, inputB, out Vector3 movement))
             return StepState.Fail(StopReason.NoThrust);
+        lastSideInput = $"({inputA:0.000}, {inputB:0.000})";
 
         return Write(movement)
             ? StepState.Running

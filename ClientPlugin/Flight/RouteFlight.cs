@@ -60,7 +60,7 @@ internal sealed class RouteFlight
                 ? context.InRockLeg(axis, direction, profile, contactEndsLeg: false, heading: heading)
                 : new StraightLeg(context.Tag, context.Input,
                     context.OwnGridCheck(), axis, direction, profile,
-                    rockStandOff: null, heading: heading);
+                    rockStandOff: null, heading: heading) { SideRoom = context.SideRoomMetres };
             return leg.TryBegin() ? StepState.Running : StepState.Fail(StopReason.NoThrust);
         }
         return StepState.Done;

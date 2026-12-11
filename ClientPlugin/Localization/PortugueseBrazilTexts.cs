@@ -88,6 +88,7 @@ internal sealed class PortugueseBrazilTexts : UiTexts
 
     public override string Ready => "Pronto";
     public override string MinerLost => "Perdido: sem voo salvo, leve-o até a doca";
+    public override string WaitsForPilot => "Aguarda o piloto: Dock o leva para casa";
     public override string PilotInControl => "Piloto no controle";
     public override string UnloadWaiting => "Aguardando descarga";
     public override string Undocking => "Desacoplando";

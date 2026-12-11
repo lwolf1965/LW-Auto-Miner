@@ -21,6 +21,32 @@ internal static class ResumeRules
     public const double OnDockLine = 1;
     /// <summary>The end of the way out of the dock, with a little extra.</summary>
     public const double NearDock = 23;
+    /// <summary>
+    /// A drilling miner that a load left in its tunnel goes on drilling when it is this close to the drill line (m) and turned
+    /// no more than this from the drill start rotation (degrees; the nose circle turns it 10).
+    /// </summary>
+    public const double TunnelOffLine = 0.5;
+    public const double TunnelTurned = 20;
+
+    /// <summary>The states in which a load does not end the drilling: the miner straightens and drills on.</summary>
+    public static bool ContinuesInTunnel(FlightState state) => state is FlightState.DrillRemove or FlightState.DrillCollect;
+
+    /// <summary>
+    /// Why a miner in its tunnel cannot drill on (null: it can). <paramref name="depth"/>: along the drill line from where it
+    /// began, <paramref name="length"/>: the drilling stretch.
+    /// </summary>
+    public static string TunnelProblem(double offLine, double turned, double depth, double length, bool cargoFull)
+    {
+        if (cargoFull) return "the cargo is full";
+        if (offLine > TunnelOffLine) return $"{offLine:0.00} m off the drill line (limit {TunnelOffLine:0.0} m)";
+        if (turned > TunnelTurned) return $"turned {turned:0.0} deg from the drill rotation (limit {TunnelTurned:0} deg)";
+        if (depth < -TunnelOffLine || depth >= length - TunnelOffLine) return $"depth {depth:0.0} m is not inside the stretch of {length:0.0} m";
+        return null;
+    }
+
+    /// <summary>The drilling stretch is done: a load at its end (11 Dec: M5 at 59.7 of 60.0 m, cargo near empty).</summary>
+    public static bool AtLineEnd(double depth, double length) => depth >= length - TunnelOffLine;
+
     /// <summary>The connector may be this far behind its docked point.</summary>
     private const double BehindDock = 1;
 

@@ -19,7 +19,7 @@ moves in the meantime, the way is checked again and the miner flies home straigh
 ## 3. A miner beside the first line can push into rock
 This happens after a world load or a stop, when the miner stands at the start of a side line and the way sideways to
 the first save point is blocked by rock. The miner pushes sideways with full thrust and ends with
-`Stopped: time limit` or `Stopped: off the line`. After 3 tries it waits for the pilot.
+`Stopped: time limit` or `Stopped: off the line`. If the same stop happens again at the same spot it waits for the pilot.
 * Fly the miner into free space and dock it by hand.
 
 ## 4. The status text depends on how it was blocked
@@ -34,8 +34,9 @@ The game does not connect, and the flight ends with `Stopped: docking failed` af
 * The game log shows no error. The plugin has done its part: the ship is at the dock point.
 * Press **Dock** again. M1 docked at once on the next try. If it does not lock, dock the miner by hand.
 
-## 6. After a world load a miner that was in the rock goes home by itself, 3 tries
-The miner flies back to the start of its line. If it cannot dock in 3 tries, it waits for the pilot.
+## 6. After a world load a miner that was in the rock goes home by itself
+The miner flies back to the start of its line. If it stops again for the same reason within 1 m of the last stop, or
+cannot dock in 3 tries, it waits for the pilot. A pilot who sits in the miner or leaves it starts the tries again.
 
 ## 7. A move between two saved waypoints can cross rock
 The saved waypoints of the way out are thinned (straight ones dropped) and the rock between the rest is not checked.
@@ -60,9 +61,26 @@ It got out each time, but slowly. The cause is not found yet.
 * The ore detectors of tagged ships keep scanning while the world is loaded, also when no flight runs.
 
 ## 11. Saved flights of a newer version are not read
-The saved-flights file of a newer version can hold a flight state that an older version does not know. The older version
+The flights file of a world (`LwAutoMiner\Worlds\<save id>.flights.json`) of a newer version can hold a flight state that an older version does not know. The older version
 leaves the file unchanged, loads no saved flights and logs `SAVE file ... is not used and not changed`. Going back to the
 newer version reads the file again. Do not switch versions with flights waiting to be resumed.
+
+## 12. Loading an older save drops the way home and the drill data
+The flight records are written with each world save, with the world's game time. A save that is more than a minute older
+than its file keeps only the newest record of each miner with its dock; the way and the drill data are dropped. A miner
+outside goes home from where it is, with a new way search, also if it was in a tunnel.
+
+## 13. Mods that change the game's rules
+The plugin is tested with the game as it is. Mods that change how mining or cargo works can break its numbers:
+- A mod that multiplies the ore flow or the size of the containers can fill the hold faster than the cargo is looked at. The
+  miner now stops early when the cargo grows fast (the log says `CARGO growing ... stopping early`), but a very large
+  flow can still pass the limit by some tonnes. A ship over its limit may not start or hold its line.
+- A mod that makes a miner collect stone or other items, with a converter on board, changes the mass during the flight and
+  the ore it brings home. The mass is read every step, but the mined amounts in the results count ore items only, so
+  converted ore is counted as mined. Tonnage figures from such a ship are not reliable.
+- The tonnage figures (the list and the mined amounts) are for the game as it is, for orientation of the size of a deposit.
+  Modded drills or containers give other numbers per trip, and the plugin also learns the mass per ore cell from every trip,
+  so a modded trip changes the later figures. Mods are not supported in the tonnage; there are too many combinations.
 
 ## Report a bug
 See [Bug reports](../README.md#bug-reports) in the README. Please add the end of `LwAutoMiner-flight.log`.

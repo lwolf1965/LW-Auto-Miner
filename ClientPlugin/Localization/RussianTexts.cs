@@ -91,6 +91,7 @@ internal sealed class RussianTexts : UiTexts
 
     public override string Ready => "Готов";
     public override string MinerLost => "Потерян: нет сохранённого полёта, верните его к доку";
+    public override string WaitsForPilot => "Ждёт пилота: «Док» вернёт его домой";
     public override string PilotInControl => "Пилот управляет";
     public override string UnloadWaiting => "Ждёт разгрузки";
     public override string Undocking => "Расстыковка";

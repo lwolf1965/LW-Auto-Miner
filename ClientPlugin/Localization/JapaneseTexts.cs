@@ -88,6 +88,7 @@ internal sealed class JapaneseTexts : UiTexts
 
     public override string Ready => "準備完了";
     public override string MinerLost => "迷子：保存された飛行がありません。ドックまで飛ばしてください";
+    public override string WaitsForPilot => "パイロット待ち：Dockで帰還させられます";
     public override string PilotInControl => "パイロットが操縦中";
     public override string UnloadWaiting => "荷下ろし待ち";
     public override string Undocking => "ドッキング解除中";

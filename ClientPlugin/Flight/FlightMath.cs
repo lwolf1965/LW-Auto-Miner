@@ -23,6 +23,13 @@ internal readonly record struct LegProfile(double Length, double SpeedCap, doubl
 internal static class FlightLimits
 {
     public const double MaxSideDrift = 0.3;       // m from the straight line
+    /// <summary>
+    /// With room on all sides the side limit grows to this (M1 and M2, 11 Dec: loaded ships drifted 0.3 m in 1.5 m of
+    /// travel with 2 to 3 m of free room, and the flights stopped as blocked or off the line).
+    /// </summary>
+    public const double FreeSideDrift = 1.0;      // m from the straight line
+    public const double FreeSideMargin = 0.5;     // m of the room that stays between the hull and the rock
+    public const double FreeRoomInterval = 0.5;   // s between two looks at the room while over the normal limit
     public const double MaxRotationDegrees = 3;
     /// <summary>Straight stretches hold their heading with the gyroscopes: turn speed per radian off, 1/s.</summary>
     public const double HeadingGain = 2;
@@ -113,17 +120,26 @@ internal static class FlightMath
             FlightLimits.PlanShare * FlightLimits.MaxInput * Math.Min(thrustForward, thrustBack) / mass);
 
     /// <param name="turnAllowance">How far the ship was already off its heading when the stretch began, in degrees.</param>
-    public static StopReason CheckLimits(in FlightSample s, in LegProfile leg, double planned, double turnAllowance = 0)
+    /// <param name="maxSide">The side drift that ends the leg; the normal limit if not given.</param>
+    public static StopReason CheckLimits(in FlightSample s, in LegProfile leg, double planned, double turnAllowance = 0,
+        double maxSide = FlightLimits.MaxSideDrift)
     {
         if (!double.IsFinite(s.Along + s.SpeedAlong + s.Speed + s.SideDrift + s.RotationDegrees + s.MotherSpeed)) return StopReason.Error;
         if (s.MotherSpeed > FlightLimits.MaxMotherSpeed) return StopReason.MotherMoved;
         if (s.Speed > leg.AbortSpeed) return StopReason.TooFast;
-        if (s.SideDrift > FlightLimits.MaxSideDrift) return StopReason.OffLine;
+        if (s.SideDrift > maxSide) return StopReason.OffLine;
         if (s.RotationDegrees > FlightLimits.MaxRotationDegrees + turnAllowance) return StopReason.Rotated;
         if (s.Along < -FlightLimits.WrongWayDistance) return StopReason.WrongWay;
         if (s.Seconds > FlightLimits.TimeLimit(leg, planned)) return StopReason.TimeLimit;
         return StopReason.None;
     }
+
+    /// <summary>
+    /// The side drift a leg may have: the normal limit, or more when the room on the sides (metres to the nearest rock,
+    /// <see cref="double.MaxValue"/> if the rays found none) leaves the margin.
+    /// </summary>
+    public static double SideLimit(double roomMetres) =>
+        Math.Clamp(roomMetres - FlightLimits.FreeSideMargin, FlightLimits.MaxSideDrift, FlightLimits.FreeSideDrift);
 
     public static double TargetSpeed(double remaining, double speedCap, double planned)
     {
@@ -188,14 +204,17 @@ internal static class FlightMath
 
     /// <summary>
     /// Thrust share along the travel axis, positive = forwards. Never inside the dampener dead band while flying.
-    /// Returns false when there is no thrust in the needed direction.
+    /// The ceiling comes from the mass and thrust of this very step (<see cref="FlightLimits.InputCap"/>), so it follows
+    /// cargo, added or lost engines and any ship alike: a light ship keeps 0.3, a heavy one gets what it needs to change
+    /// its speed by more than the game's minimum. Returns false when there is no thrust in the needed direction.
     /// </summary>
     public static bool TryInput(double acceleration, double mass, double thrustForward, double thrustBack, out float input)
     {
         input = 0;
         double thrust = acceleration >= 0 ? thrustForward : thrustBack;
         if (!(thrust > 0) || !(mass > 0)) return false;
-        double share = Math.Clamp(acceleration * mass / thrust, -FlightLimits.MaxInput, FlightLimits.MaxInput);
+        double cap = FlightLimits.InputCap(mass, thrust);
+        double share = Math.Clamp(acceleration * mass / thrust, -cap, cap);
         if (Math.Abs(share) < FlightLimits.MinInput) share = acceleration >= 0 ? FlightLimits.MinInput : -FlightLimits.MinInput;
         input = (float)share;
         return true;

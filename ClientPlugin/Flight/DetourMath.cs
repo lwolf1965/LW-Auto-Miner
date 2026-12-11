@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using Keen.VRage.Library.Mathematics;
 
 namespace ClientPlugin.Flight;
@@ -17,7 +18,9 @@ internal enum DetourKind
     NoWay,
 }
 
-internal readonly record struct DetourResult(DetourKind Kind, Vector3D[] Waypoints, double Margin)
+/// <param name="Ways">All the ways round the box that cross it nowhere, the shortest first (the first is <c>Waypoints</c>).</param>
+internal readonly record struct DetourResult(DetourKind Kind, Vector3D[] Waypoints, double Margin,
+    IReadOnlyList<Vector3D[]> Ways = null)
 {
     public static readonly DetourResult Straight = new(DetourKind.Clear, System.Array.Empty<Vector3D>(), 0);
 }
@@ -41,46 +44,53 @@ internal static class DetourMath
             Vector3D lo = Shift(min, -margin), hi = Shift(max, margin);
             if (Inside(from, lo, hi) || Inside(to, lo, hi)) continue;
             if (!Crosses(from, to, lo, hi)) return DetourResult.Straight;
-            Vector3D[] waypoints = Waypoints(from, to, Shift(min, -margin - WaypointExtra),
+            List<Vector3D[]> ways = Ways(from, to, Shift(min, -margin - WaypointExtra),
                 Shift(max, margin + WaypointExtra), lo, hi);
-            return waypoints != null
-                ? new DetourResult(DetourKind.Around, waypoints, margin)
+            return ways.Count > 0
+                ? new DetourResult(DetourKind.Around, ways[0], margin, ways)
                 : new DetourResult(DetourKind.NoWay, System.Array.Empty<Vector3D>(), margin);
         }
         return new DetourResult(DetourKind.NoWay, System.Array.Empty<Vector3D>(), 0);
     }
 
+    /// <summary>The most ways <see cref="Ways"/> gives back.</summary>
+    public const int MaxWays = 8;
+
     /// <summary>
-    /// The shortest way over one or two of the corners and edge middles of the wide box that crosses the narrow one
-    /// nowhere, or null. Two are needed when the miner and the goal are on opposite sides of a long box.
+    /// The ways over one of the corners and edge middles of the wide box that cross the narrow one nowhere, the shortest
+    /// first; when no single point does, the ways over two of them. Two are needed when the miner and the goal are on
+    /// opposite sides of a long box. Empty when there is none. The other side of the box is a way too: the rock may
+    /// close the shortest one.
     /// </summary>
-    private static Vector3D[] Waypoints(Vector3D from, Vector3D to, Vector3D wideLo, Vector3D wideHi, Vector3D lo, Vector3D hi)
+    private static List<Vector3D[]> Ways(Vector3D from, Vector3D to, Vector3D wideLo, Vector3D wideHi, Vector3D lo, Vector3D hi)
     {
         List<Vector3D> points = new(Candidates(wideLo, wideHi));
-        Vector3D[] best = null;
-        double bestLength = double.MaxValue;
+        List<(double Length, Vector3D[] Way)> found = new();
         foreach (Vector3D one in points)
         {
             if (Crosses(from, one, lo, hi) || Crosses(one, to, lo, hi)) continue;
-            double length = Vector3D.Distance(from, one) + Vector3D.Distance(one, to);
-            if (length >= bestLength) continue;
-            bestLength = length;
-            best = new[] { one };
+            found.Add((Vector3D.Distance(from, one) + Vector3D.Distance(one, to), new[] { one }));
         }
-        if (best != null) return best;
-        foreach (Vector3D first in points)
+        if (found.Count == 0)
         {
-            if (Crosses(from, first, lo, hi)) continue;
-            foreach (Vector3D second in points)
+            foreach (Vector3D first in points)
             {
-                if (Crosses(first, second, lo, hi) || Crosses(second, to, lo, hi)) continue;
-                double length = Vector3D.Distance(from, first) + Vector3D.Distance(first, second) + Vector3D.Distance(second, to);
-                if (length >= bestLength) continue;
-                bestLength = length;
-                best = new[] { first, second };
+                if (Crosses(from, first, lo, hi)) continue;
+                foreach (Vector3D second in points)
+                {
+                    if (Crosses(first, second, lo, hi) || Crosses(second, to, lo, hi)) continue;
+                    found.Add((Vector3D.Distance(from, first) + Vector3D.Distance(first, second) + Vector3D.Distance(second, to),
+                        new[] { first, second }));
+                }
             }
         }
-        return best;
+        List<Vector3D[]> ways = new();
+        foreach (var entry in found.OrderBy(f => f.Length)) // stable: equal lengths keep the order of the candidates
+        {
+            if (ways.Count == MaxWays) break;
+            ways.Add(entry.Way);
+        }
+        return ways;
     }
 
     private static IEnumerable<Vector3D> Candidates(Vector3D lo, Vector3D hi)

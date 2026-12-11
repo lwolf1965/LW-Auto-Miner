@@ -20,6 +20,18 @@ internal static class WayBack
         return -1;
     }
 
+    /// <summary>
+    /// The corners of the route up to the first one that is farther from home than the one before it, starting from the
+    /// miner (Lone, 11 Dec): from there the list is forgotten and the way is looked for anew.
+    /// </summary>
+    public static T[] NotFurther<T>(IReadOnlyList<T> route, double minerDistance, Func<T, double> distanceToHome, double slack = 0.5)
+    {
+        double reach = minerDistance;
+        int kept = 0;
+        while (kept < route.Count && distanceToHome(route[kept]) <= reach + slack) reach = distanceToHome(route[kept++]);
+        return Route(route, 0)[..kept];
+    }
+
     /// <summary>The corners from index <paramref name="first"/> on: the route home.</summary>
     public static T[] Route<T>(IReadOnlyList<T> back, int first)
     {

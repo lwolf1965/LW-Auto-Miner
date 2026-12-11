@@ -89,6 +89,7 @@ internal sealed class FrenchTexts : UiTexts
 
     public override string Ready => "Prêt";
     public override string MinerLost => "Perdu : aucun vol enregistré, ramenez-le au dock";
+    public override string WaitsForPilot => "Attend le pilote : Dock le ramène à la base";
     public override string PilotInControl => "Pilote aux commandes";
     public override string UnloadWaiting => "Attend le déchargement";
     public override string Undocking => "Désamarrage";

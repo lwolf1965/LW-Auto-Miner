@@ -38,4 +38,32 @@ public static class DetourTests
         Assert.Equal(DetourKind.Around, result.Kind);
         Assert.True(result.Margin < 15, "a smaller room than the widest");
     }
+
+    public static void TheOtherSideIsAWayToo()
+    {
+        // M5, 11 Dec: the shortest way went up into rock; the way under or beside the box was free.
+        DetourResult result = DetourMath.Plan(new Vector3D(40, 0, 0), new Vector3D(-40, 0, 0), Lo, Hi);
+        Assert.True(result.Ways is { Count: >= 2 }, "more than one way");
+        Assert.True(ReferenceEquals(result.Waypoints, result.Ways[0]), "the first is the shortest");
+        double last = 0;
+        bool up = false, down = false;
+        foreach (Vector3D[] way in result.Ways)
+        {
+            double length = 0;
+            Vector3D at = new(40, 0, 0);
+            foreach (Vector3D point in way)
+            {
+                length += Vector3D.Distance(at, point);
+                at = point;
+                up |= point.Y > 0;
+                down |= point.Y < 0;
+            }
+            length += Vector3D.Distance(at, new Vector3D(-40, 0, 0));
+            Assert.True(length >= last - 1e-9, "shortest first");
+            last = length;
+        }
+        Assert.True(up && down, "ways on both sides of the box");
+        Assert.True(result.Ways.Count <= DetourMath.MaxWays, "not more than the limit");
+    }
+
 }

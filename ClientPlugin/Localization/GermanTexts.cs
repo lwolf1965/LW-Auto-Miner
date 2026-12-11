@@ -89,6 +89,7 @@ internal sealed class GermanTexts : UiTexts
 
     public override string Ready => "Bereit";
     public override string MinerLost => "Verloren: kein gespeicherter Flug, zum Dock fliegen";
+    public override string WaitsForPilot => "Wartet auf den Piloten: Dock bringt es heim";
     public override string PilotInControl => "Pilot steuert";
     public override string UnloadWaiting => "Wartet auf Entladung";
     public override string Undocking => "Abdocken";

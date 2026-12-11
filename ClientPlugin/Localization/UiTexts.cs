@@ -197,6 +197,8 @@ internal abstract class UiTexts
     public abstract string Ready { get; }
     /// <summary>A miner outside its base with no saved flight that fits: it waits where it is.</summary>
     public abstract string MinerLost { get; }
+    /// <summary>A miner outside the dock that has no flight: Dock brings it home from where it is.</summary>
+    public abstract string WaitsForPilot { get; }
     public abstract string PilotInControl { get; }
     public abstract string UnloadWaiting { get; }
     public abstract string Undocking { get; }

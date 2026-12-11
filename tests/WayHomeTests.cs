@@ -47,4 +47,13 @@ public static class WayHomeTests
             in new[] { FlightState.FlyHome, FlightState.HomeAlign, FlightState.LineUp, FlightState.Dock })
             Assert.False(Transitions.AllowsMotherMotion(state), state.ToString());
     }
+
+    public static void TheSavedCornersEndAtTheFirstOneFartherFromHomeThanTheOneBefore()
+    {
+        double[] corners = { 300, 250, 260, 100, 50 }; // distances from home, the miner stands at 400
+        double[] kept = WayBack.NotFurther(corners, 400, d => d);
+        Assert.Equal(2, kept.Length, "300, 250; 260 is farther than 250");
+        Assert.Equal(0, WayBack.NotFurther(corners, 200, d => d).Length, "the first is farther than the miner: all forgotten");
+        Assert.Equal(3, WayBack.NotFurther(new double[] { 300, 300.2, 100 }, 400, d => d).Length, "half a metre or less counts as the same distance");
+    }
 }

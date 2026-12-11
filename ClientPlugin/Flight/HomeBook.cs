@@ -44,12 +44,13 @@ internal sealed class HomeBook
             if (started != null) known.AddOrUpdate(miner.Grid, started.Grid);
             bool remembered = known.TryGetValue(miner.Grid, out CubeGridComponent before);
             miner.Home = started ??
+                         Stored(scan, miner) ??
                          (remembered ? Mother(scan, before) : null) ??
                          Saved(scan, miner, loaded);
             // The base it started from is its home, and no other. If that grid is not there (moved far), the miner has
             // no home and stays where it is; when the grid is back it is found again (Lone 3 Dec). A new home is made
             // by docking the miner on it.
-            if (miner.Home == null && (remembered || HasRecord(miner, loaded)))
+            if (miner.Home == null && (remembered || MinerSettings.HomeOf(miner.Name) != null || HasRecord(miner, loaded)))
             {
                 Lost.Add(miner.Grid);
                 if (explained.Add(miner.Grid)) ExplainNoFit(scan, miner, loaded);
@@ -95,6 +96,22 @@ internal sealed class HomeBook
 
     private static bool HasRecord(GridInfo miner, IReadOnlyList<SavedFlight> loaded) =>
         loaded.Any(f => f.MinerTag == miner.MinerTag && f.MinerName == miner.Name);
+
+    /// <summary>
+    /// The home kept in the miner's own config: the grid with the saved id, else the one grid with the saved name (and a
+    /// block with the saved connector's name). A grid id is new after every game start. Null when none or more than one.
+    /// </summary>
+    private static GridInfo Stored(ShipScan scan, GridInfo miner)
+    {
+        MinerHome home = MinerSettings.HomeOf(miner.Name);
+        if (home == null) return null;
+        GridInfo[] placed = PlacedMothers(scan).ToArray();
+        GridInfo[] byId = placed.Where(m => home.Id != null && HomeRegistry.IdOf(m.Grid) == home.Id).ToArray();
+        if (byId.Length == 1) return byId[0];
+        GridInfo[] named = placed.Where(m => m.Name == home.Grid &&
+                                             (home.Connector == null || m.Blocks.Any(b => b.Name == home.Connector))).ToArray();
+        return named.Length == 1 ? named[0] : null;
+    }
 
     /// <summary>The mother ship the miner is docked on, or null.</summary>
     public static GridInfo Docked(ShipScan scan, GridInfo miner) => scan.Links

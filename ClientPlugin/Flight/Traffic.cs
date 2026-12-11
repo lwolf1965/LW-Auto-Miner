@@ -16,6 +16,15 @@ internal sealed record Claim(string Tag, string Name, double Radius, IReadOnlyLi
 {
     /// <summary>Tells the miners apart; two can have one tag.</summary>
     public string Key { get; init; } = Tag;
+
+    /// <summary>
+    /// The way still to fly to the dock, in metres; null when the miner is not on its way home. A miner that is nearer the dock
+    /// goes first (11 Dec: M5 waited 4 minutes while M2 left the dock for its next trip).
+    /// </summary>
+    public double? Remaining { get; init; }
+
+    /// <summary>A miner that waits to leave its dock: a miner on its way home does not wait for it.</summary>
+    public bool Yielding { get; init; }
 }
 
 /// <summary>A miner that is in the way of another one. Distances are between the lines, boxes and ship centres.</summary>
@@ -58,8 +67,27 @@ internal static class TrafficRules
         return new WorldBox((low + high) * 0.5, high - low);
     }
 
+    /// <summary>How near another miner's room a miner on its way home flies before it stops and waits, in metres.</summary>
+    public const double HoldDistance = 50;
+
+    /// <summary>
+    /// Whether the other miner does not hold the wanted one: a miner on its way home goes before one that leaves its
+    /// dock and before one that is farther from the dock.
+    /// </summary>
+    public static bool Yields(Claim wanted, Claim other) =>
+        wanted.Remaining != null && (other.Yielding || other.Remaining > wanted.Remaining);
+
+    /// <summary>Of the blockers, those within <see cref="HoldDistance"/> and their room of where the wanted one is now.</summary>
+    public static List<Blocker> Close(Claim wanted, IReadOnlyList<Claim> others, IEnumerable<Blocker> blockers)
+    {
+        Claim here = wanted with { Path = new[] { wanted.Path[0] }, Work = null };
+        return blockers.Where(b => others.FirstOrDefault(o => o.Key == b.Key) is { } other &&
+                                   Distance(here, other) < b.Needed + HoldDistance).ToList();
+    }
+
     /// <summary>The miners whose room the wanted one would cross, the nearest first.</summary>
     public static List<Blocker> Blockers(Claim wanted, IEnumerable<Claim> others) => others
+        .Where(o => !Yields(wanted, o))
         .Select(o => new Blocker(o.Tag, o.Name, Distance(wanted, o), wanted.Radius + o.Radius + Margin) { Key = o.Key })
         .Where(b => b.Distance < b.Needed)
         .OrderBy(b => b.Distance - b.Needed)

@@ -88,20 +88,15 @@ public static class LevelTests
 
     public static void TheDrillSettingIsKeptByGridName()
     {
+        // Since 0.1.2.0 the drills side is a setting of the miner (MinerSettings), not of the plugin file.
+        MinerSettings.Reset();
         Config config = new();
         Assert.Equal(DrillSetting.Front, config.DrillsOf("[M1] one"), "unset");
         config.SetDrills("[M1] one", DrillSetting.Down);
-        config.SetDrills("[M1] one", DrillSetting.Down);
-        Assert.Equal(1, config.DrillsDownMiners.Count, "once");
-
-        XmlSerializer serializer = new(typeof(Config));
-        using StringWriter writer = new();
-        serializer.Serialize(writer, config);
-        using StringReader reader = new(writer.ToString());
-        Config read = (Config)serializer.Deserialize(reader);
-        Assert.Equal(DrillSetting.Down, read!.DrillsOf("[M1] one"), "read back");
-        Assert.Equal(DrillSetting.Front, read.DrillsOf("[M2] two"), "another miner");
-        read.SetDrills("[M1] one", DrillSetting.Front);
-        Assert.Equal(0, read.DrillsDownMiners.Count, "set back");
+        Assert.Equal(DrillSetting.Down, config.DrillsOf("[M1] one"), "set");
+        Assert.Equal(DrillSetting.Front, config.DrillsOf("[M2] two"), "another miner");
+        config.SetDrills("[M1] one", DrillSetting.Front);
+        Assert.Equal(DrillSetting.Front, config.DrillsOf("[M1] one"), "set back");
+        MinerSettings.Reset();
     }
 }

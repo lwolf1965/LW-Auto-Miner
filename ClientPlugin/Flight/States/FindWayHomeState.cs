@@ -33,6 +33,23 @@ internal sealed class FindWayHomeState : IFlightState
     private Vector3D[] foundCorners = Array.Empty<Vector3D>(); // the corners of the first move, kept once the whole plan is done
     private bool firstSegment; // the move from here (or the last saved corner) is the one that is round the rock
     private VoxelBodies bodies; // the asteroid bodies: those of the drill run, or found by rays
+    private int refusedRock, refusedBox, refusedRays; // moves the search turned down, by the check that did it
+    private string firstRefused = "none"; // the first move turned down, for the log
+
+    // The way round the mother ship is chosen by the rock in its moves; when no way home is found over it, the next way round is
+    // tried, without the waypoints of the one that failed (M1, 11 Dec: the shortest way round led into an asteroid).
+    private const int MaxDetourTries = 2;
+    private readonly List<Vector3D> blockedWays = new();
+    private Vector3D[] detourPoints = Array.Empty<Vector3D>();
+    private Vector3D[] lastSaved = Array.Empty<Vector3D>();
+    private string lastWhy = "";
+    private int detourTries;
+
+    // The mother ship moved while the miner was out: a way round her planned from scratch is a guess, and the way out is
+    // known to be free (M1, 11 Dec: she moved 163 m, the planned way led into an asteroid, the way out had six corners).
+    private const double MotherMovedMetres = 5, MotherTurnedDegrees = 5;
+    private bool usesWayOut, wayOutFailed;
+    private bool partialFlown; // the corners found before the failing move were flown once: no second time
 
     /// <summary>The directions a blocked move backs off in, besides the line out of the rock and away from the goal.</summary>
     private static readonly Vector3[] BackOffAxes =
@@ -78,7 +95,7 @@ internal sealed class FindWayHomeState : IFlightState
         trafficAge += dt;
         if (trafficAge < TrafficInterval) return StateOutcome.Running;
         trafficAge = 0;
-        if (!context.WayIsClear(context.Routes.Home())) return StateOutcome.Running;
+        if (!context.WayIsClear(context.Routes.Home(), holdNear: true)) return StateOutcome.Running;
         context.StopWaiting();
         return CheckWay();
     }
@@ -103,6 +120,7 @@ internal sealed class FindWayHomeState : IFlightState
     /// </summary>
     private bool StartPlan(Vector3D[] saved, string why)
     {
+        (lastSaved, lastWhy) = (saved, why);
         // A flight restored away from its place has no drill run: the asteroid bodies are found here, with rays.
         if (context.Drill != null) bodies = context.Drill.Bodies;
         else
@@ -111,6 +129,7 @@ internal sealed class FindWayHomeState : IFlightState
             bodies.Scan(VoxelBodies.Rays);
         }
         shipStart = ShipAccess.BoxCentre(context.Grid);
+        (refusedRock, refusedBox, refusedRays, firstRefused) = (0, 0, 0, "none");
         searchTo = context.HomePoint();
         CubeGridComponent mother = context.Plan.Mother.Grid;
         motherCentre = ShipAccess.BoxCentre(mother);
@@ -129,7 +148,8 @@ internal sealed class FindWayHomeState : IFlightState
         Vector3D last = saved.Length > 0 ? saved[^1] : shipStart;
         targets = new Queue<Vector3D>(saved);
         int kept = targets.Count;
-        foreach (Vector3D waypoint in MotherDetour.Around(context, last, searchTo, "home", out viaExit))
+        detourPoints = MotherDetour.Around(context, last, searchTo, "home", out viaExit, blockedWays, checkRock: true);
+        foreach (Vector3D waypoint in detourPoints)
             targets.Enqueue(waypoint);
         int waypoints = targets.Count - kept;
         targets.Enqueue(searchTo);
@@ -164,7 +184,10 @@ internal sealed class FindWayHomeState : IFlightState
         // The body rays reach 80 m: the bodies along this move are found first, or a long move looks clear because the
         // data has no rock for it (M5, 11 Dec: a planned 300 m leg met terrain after 89 m).
         bodies.CastAlong(a, Vector3.Normalize(way), way.Length(), motherGrow.X);
-        if (!RockPath.Check(context, bodies.Found, way, a).Clear) return false;
+        RockPathReport rock = RockPath.Check(context, bodies.Found, way, a);
+        // No asteroid data is no rock: the bodies along this move were looked for just above, and a miner far from any
+        // asteroid has none (M2, 11 Dec: above the mother ship, every move turned down as "no asteroid data").
+        if (rock.Known && !rock.Clear) return Refused(ref refusedRock, "rock", a, b, rock.Describe());
         // The mother ship is no rock: her box, widened by the miner's, is in the way except at the dock itself.
         bool atHome = (b - searchTo).Length() < 0.5;
         Vector3 half = atHome ? motherHalf : motherHalf + motherGrow;
@@ -174,9 +197,18 @@ internal sealed class FindWayHomeState : IFlightState
         bool startInBox = SegmentBox.Hits(a, a, motherCentre, motherTurn, motherHalf);
         if (!(atHome && viaExit) && !startInBox && // the last move along the dock line is out of the box by design
             SegmentBox.Hits(a, b, motherCentre, motherTurn, half))
-            return false;
-        return (a - start).Length() > 0.5 || IsClear(b);
+            return Refused(ref refusedBox, $"mother box (half {half.X:0} x {half.Y:0} x {half.Z:0}, atHome={atHome}, startInBox={startInBox})", a, b, "");
+        return (a - start).Length() > 0.5 || IsClear(b) || Refused(ref refusedRays, "rays (a grid in the way)", a, b, "");
     };
+
+    /// <summary>Counts a turned down move, and logs the first one; always false.</summary>
+    private bool Refused(ref int count, string check, Vector3D a, Vector3D b, string detail)
+    {
+        count++;
+        if (firstRefused == "none")
+            firstRefused = $"{check} {detail}, move {WorldMath.Offset(a, b).Length():0.0} m from {(a - shipStart).Length():0.0} m from the ship";
+        return false;
+    }
 
     private StateOutcome TickSearch()
     {
@@ -186,8 +218,34 @@ internal sealed class FindWayHomeState : IFlightState
             if (!search.MoveNext())
             {
                 search = null;
+                if (usesWayOut && !wayOutFailed)
+                {
+                    (wayOutFailed, usesWayOut) = (true, false);
+                    FlightLog.Info($"{context.Tag} WAYHOME no way home over the way out ({refusedRock} moves turned down by rock): planned anew");
+                    return StartPlan(Array.Empty<Vector3D>(), "way out failed") ? StateOutcome.Running : StateOutcome.Fail(StopReason.Blocked);
+                }
+                if (detourPoints.Length > 0 && !viaExit && detourTries < MaxDetourTries)
+                {
+                    detourTries++;
+                    blockedWays.AddRange(detourPoints);
+                    FlightLog.Info($"{context.Tag} WAYHOME no way home over the waypoints round the mother ship ({refusedRock} moves " +
+                                   $"turned down by rock): the next way round (try {detourTries} of {MaxDetourTries})");
+                    return StartPlan(lastSaved, lastWhy) ? StateOutcome.Running : StateOutcome.Fail(StopReason.Blocked);
+                }
+                // The corners found so far are free: the miner flies them and gets nearer, and the flight to home plans its own way
+                // round the mother ship from there (Lone, 11 Dec: M5, 387 m out, was stopped by the one move near her).
+                if (!partialFlown && planned.Count > 0)
+                {
+                    partialFlown = true;
+                    KeepWay(foundCorners);
+                    context.WayRoute = planned.ToArray();
+                    FlightLog.Info($"{context.Tag} WAYHOME no way through free space all the way (rock {refusedRock}, mother box {refusedBox}; " +
+                                   $"the first: {firstRefused}): flies the {planned.Count} corner(s) found, then looks again");
+                    return StateOutcome.Completed;
+                }
                 FlightLog.Warn($"{context.Tag} WAYHOME no way through free space within " +
-                               $"{MiningScenario.FreeWayDistances[^1]:0} m: stopped, pilot interaction required");
+                               $"{MiningScenario.FreeWayDistances[^1]:0} m: stopped, pilot interaction required; moves turned down: " +
+                               $"rock {refusedRock}, mother box {refusedBox}, rays {refusedRays}; the first: {firstRefused}");
                 return StateOutcome.Fail(StopReason.Blocked);
             }
             if (search.Current is not { } way) continue;
@@ -222,7 +280,9 @@ internal sealed class FindWayHomeState : IFlightState
         else found = Array.Empty<Vector3D>();
         if (way.Count == 0) return;
         way.Reverse(); // the way out starts at the dock
-        way.Add(shipStart);
+        // Where the miner is now is a corner of the way only if it is not the last one already: a try that ended where the
+        // last one did added a corner each time (M2, 11 Dec: 4, 5, 6 ... 11 corners from tries that moved 2 m).
+        if ((way[^1] - shipStart).Length() >= MiningScenario.HomeSkipDistance) way.Add(shipStart);
         context.ReplaceWay(way);
         FlightLog.Info($"{context.Tag} WAYHOME way out kept for the next stop: {savedCorners.Length} saved and {found.Length} new corner(s)");
     }
@@ -234,6 +294,40 @@ internal sealed class FindWayHomeState : IFlightState
         // Looked at from the faces the flight leads with (a slanted way leads with more than one): the rays of the look
         // here and of the flight must be the same ones, or a way found clear here stops the flight later.
         return context.LookAlong(way).InTheWay == null;
+    }
+
+    /// <summary>
+    /// The way back over the corners of the way out, from the first one the miner can fly to, when the mother ship has
+    /// moved or turned since the trip began and the straight way home is clear. Null when she has not, or no corner is free.
+    /// </summary>
+    private Vector3D[] WayOutAfterMotherMoved()
+    {
+        (double metres, double degrees) = context.HomeMoved();
+        if (metres < MotherMovedMetres && degrees < MotherTurnedDegrees) return null;
+        Vector3D[] back = context.WayBack();
+        int first = WayBack.FirstClear(back, IsClear);
+        if (first < 0) return null;
+        usesWayOut = true;
+        Vector3D[] route = WayBack.Route(back, first);
+        FlightLog.Info($"{context.Tag} WAYHOME the mother ship moved ({metres:0.0} m, {degrees:0.0} deg): back over " +
+                       $"{route.Length} corner(s) of the way out, from the {first + 1}. newest");
+        return route;
+    }
+
+    /// <summary>
+    /// The saved corners go on only while each is not farther from home than the one before (the miner first): at the first
+    /// one that is, the list is forgotten and the way is planned anew from the last one kept. The place of the miner is the
+    /// start of the way out for the next trip (Lone, 11 Dec).
+    /// </summary>
+    private Vector3D[] NotFurtherFromHome(Vector3D[] route)
+    {
+        if (route.Length == 0) return route;
+        Vector3D home = context.HomePoint(), here = ShipAccess.BoxCentre(context.Grid);
+        Vector3D[] kept = WayBack.NotFurther(route, (here - home).Length(), corner => (corner - home).Length());
+        if (kept.Length < route.Length)
+            FlightLog.Info($"{context.Tag} WAYHOME the next saved corner is farther from home than the one before: " +
+                           $"{route.Length - kept.Length} of {route.Length} corner(s) forgotten, the way is planned anew from the {kept.Length}. one");
+        return kept;
     }
 
     private StateOutcome CheckWay()
@@ -268,6 +362,9 @@ internal sealed class FindWayHomeState : IFlightState
                 return StateOutcome.Fail(StopReason.Blocked);
             }
         }
+        if (saved.Length == 0 && !context.Plan.Level && !wayOutFailed && WayOutAfterMotherMoved() is { } wayOut)
+            saved = wayOut;
+        saved = NotFurtherFromHome(saved);
         // The way from the last saved corner (or from here) to home is looked at too: the mother ship may have moved.
         if (!context.Plan.Level && StartPlan(saved, saved.Length > 0 ? "way back found" : "way clear")) return StateOutcome.Running;
         if (saved.Length > 0)

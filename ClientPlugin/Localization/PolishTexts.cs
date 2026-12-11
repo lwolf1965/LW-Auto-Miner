@@ -88,6 +88,7 @@ internal sealed class PolishTexts : UiTexts
 
     public override string Ready => "Gotowy";
     public override string MinerLost => "Zagubiony: brak zapisanego lotu, doprowadź go do doku";
+    public override string WaitsForPilot => "Czeka na pilota: Dock sprowadzi go do domu";
     public override string PilotInControl => "Pilot steruje";
     public override string UnloadWaiting => "Czeka na rozładunek";
     public override string Undocking => "Odłączanie";

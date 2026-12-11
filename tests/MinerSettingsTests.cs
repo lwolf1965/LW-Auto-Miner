@@ -28,13 +28,15 @@ public static class MinerSettingsTests
     {
         string dir = Path.Combine(Path.GetTempPath(), "lwam-" + System.Guid.NewGuid());
         Directory.CreateDirectory(dir);
+        string file = Path.Combine(dir, "world.settings.json");
         MinerSettings.Reset();
-        MinerSettings.Open(dir);
+        MinerSettings.Begin(file, adoptOld: false);
         MinerSettings.Set("[M1]#1", new MinerSetup(DrillSetting.Down, 55));
         MinerSettings.Set("[M2]#1", new MinerSetup(DrillSetting.Front, 80));
         MinerSettings.Set("[M2]#1", MinerSetup.Default);
+        MinerSettings.SaveTo(file);
         MinerSettings.Reset();
-        MinerSettings.Open(dir);
+        MinerSettings.Begin(file, adoptOld: false);
         Assert.Equal(55, MinerSettings.Spacing("[M1]#1", 90), "saved and read back");
         Assert.True(MinerSettings.Of("[M1]#1").Drills == DrillSetting.Down, "drills read back");
         Assert.True(MinerSettings.Of("[M2]#1") == MinerSetup.Default, "defaults removed");

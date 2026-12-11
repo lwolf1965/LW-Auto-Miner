@@ -18,19 +18,6 @@ public static class SettingsTests
         Assert.True(LineSettings.Default.SpacingShare == 0.90, "share");
     }
 
-    public static void TheDeveloperToolsAreOffUntilConfigXmlSwitchesThemOn()
-    {
-        Assert.True(!new Config().Diagnostics, "off for players");
-        XmlSerializer serializer = new(typeof(Config));
-        using StringWriter writer = new();
-        serializer.Serialize(writer, new Config { Diagnostics = true });
-        Assert.True(writer.ToString().Contains("<Diagnostics>true</Diagnostics>"), "written");
-        using StringReader reader = new(writer.ToString());
-        Assert.True(((Config)serializer.Deserialize(reader))!.Diagnostics, "read back");
-        using StringReader old = new("<Config><MinLineCells>20</MinLineCells></Config>");
-        Assert.True(!((Config)serializer.Deserialize(old))!.Diagnostics, "a file from an older version stays off");
-    }
-
     public static void ValuesAreKeptInRange()
     {
         Config config = new() { MinLineCells = 0, LineSpacingPercent = 100 };

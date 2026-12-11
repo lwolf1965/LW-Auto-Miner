@@ -14,6 +14,14 @@ internal sealed class WayToGate
     private PlaceMove move;
     private Vector3 stop; // where the move goes, as in the route
     private readonly Queue<Vector3D> legs = new(); // moves out to free space, across and in, before the stop
+    private int retries; // the same move again after it ended short, since the last stop reached
+
+    /// <summary>
+    /// A move that ended short after real progress is flown again from where it stopped (M1, 11 Dec 15:43: a heavy ship
+    /// drifted 0.302 m from the line, limit 0.3, after 1.4 of 4.7 m, and the flight stopped as blocked with nothing in the
+    /// way). Two tries; a move that makes no progress is blocked at once.
+    /// </summary>
+    private const int MaxRetries = 2;
 
     public WayToGate(FlightContext context, Quaternion heading)
     {
@@ -33,8 +41,9 @@ internal sealed class WayToGate
         if (PlaceMove.IsNoRoom(step.Failure)) return Blocked();
         if (step.Failure != StopReason.None) return StateOutcome.From(step);
         if (!step.Arrived) return StateOutcome.Running;
-        if (move.FellShort) return Blocked();
+        if (move.FellShort) return FellShort();
         if (legs.Count > 0) return NextLeg();
+        retries = 0;
         Route.Arrived(stop);
         return Route.AtFirst ? Reached() : Next();
     }
@@ -50,8 +59,19 @@ internal sealed class WayToGate
             move = new PlaceMove(context, way, heading, $"back via free space, {legs.Count + 1} moves left");
             return move.TryBegin() ? StateOutcome.Running : StateOutcome.Fail(StopReason.NoThrust);
         }
+        retries = 0;
         Route.Arrived(stop);
         return Route.AtFirst ? Reached() : Next();
+    }
+
+    /// <summary>The move ended short: again from here when it got somewhere (a plain move, not one via free space).</summary>
+    private StateOutcome FellShort()
+    {
+        if (legs.Count > 0 || retries >= MaxRetries || move.Along < MiningScenario.NewLineShort / 2) return Blocked();
+        retries++;
+        FlightLog.Info($"{context.Tag} NEWLINE the way back ended short after {move.Along:0.00} of {move.Length:0.00} m: " +
+                       $"again from here ({retries} of {MaxRetries})");
+        return Next();
     }
 
     private StateOutcome Next()

@@ -35,11 +35,24 @@ internal sealed class ShipCargo
     /// </summary>
     public double? HeldEmptyWeight { get; private set; }
 
+    /// <summary>
+    /// The thrust limits as they were at the undock, with the thrusters on, kept until the trip ends (the miner docks and
+    /// the next trip begins, or the flight stops; Lone 11 Dec). Docked, an automation block may switch the thrusters off
+    /// and the live thrust reads none (M5, 11 Dec). Only damage could change it: a different case.
+    /// </summary>
+    public CargoDrive? HeldDrive { get; private set; }
+
     public CargoLoad Load()
     {
         CargoReading reading = sensors.Read();
+        CargoDrive? held = HeldDrive is { } kept
+            ? reading.Drive is { } live
+                ? live with { Thrust = kept.Thrust, MinSpeed = kept.MinSpeed, MayMiss = kept.MayMiss,
+                    Lift = IsComplete(live) ? live.Lift : kept.Lift }
+                : kept
+            : reading.Drive;
         // No thrust in some direction is not the same as "may carry nothing".
-        if (reading.Drive is not { } drive || !(drive.MinSpeed > 0) || drive.Thrust.FirstMissingExcept(drive.MayMiss) != null)
+        if (held is not { } drive || !(drive.MinSpeed > 0) || drive.Thrust.FirstMissingExcept(drive.MayMiss) != null)
             return new CargoLoad(reading.Cargo, null);
         double mass = HeldEmptyWeight is { } empty ? empty + reading.Cargo : drive.Mass;
         double maxMass = LoadLimits.MaxMassAnyAngle(drive.Thrust, drive.MinSpeed, drive.MayMiss);
@@ -63,4 +76,26 @@ internal sealed class ShipCargo
     }
 
     public void ReleaseEmptyWeight() => HeldEmptyWeight = null;
+
+    private static bool IsComplete(in CargoDrive drive) =>
+        drive.MinSpeed > 0 && drive.Thrust.FirstMissingExcept(drive.MayMiss) == null;
+
+    /// <summary>
+    /// Takes the thrust limits now (at the undock, thrusters on). One that is held stays. False when nothing new was
+    /// taken, also when the reading is not complete.
+    /// </summary>
+    public bool HoldDrive()
+    {
+        if (HeldDrive != null) return false;
+        if (sensors.Read().Drive is not { } drive || !IsComplete(drive)) return false;
+        HeldDrive = drive;
+        return true;
+    }
+
+    /// <summary>The end of the trip: the weight and the thrust limits are read live again.</summary>
+    public void ReleaseTrip()
+    {
+        HeldEmptyWeight = null;
+        HeldDrive = null;
+    }
 }

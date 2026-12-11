@@ -14,7 +14,38 @@ internal sealed class FlyHomeState : IFlightState
     private DetourFlight detour; // around the mother ship first, when the straight way crosses her
     private RouteFlight route; // through the corners found by Find way home, before anything else
 
+    private const double TrafficInterval = 0.5;
+    private double trafficAge = TrafficInterval;
+    private bool holding; // another miner's room is near: the ship stands until it is free
+
     public FlyHomeState(FlightContext context) => this.context = context;
+
+    /// <summary>
+    /// Stands, dampeners holding, while another miner that goes first holds the room ahead, and goes on when it is free.
+    /// The legs stand still too: their clock does not run.
+    /// </summary>
+    private bool HoldsForTraffic(double dt)
+    {
+        trafficAge += dt;
+        if (trafficAge >= TrafficInterval)
+        {
+            trafficAge = 0;
+            bool was = holding;
+            holding = !context.WayIsClear(context.Routes.Home(), holdNear: true);
+            // Only when the wait ends: a reset on every look would log "the way is clear" twice a second.
+            if (was && !holding)
+            {
+                // The legs start again as after a wait for a miner: 11 Dec, M2 stood 3 m short of a 25 m corner after the hold
+                // and ran into the time limit.
+                context.StopWaiting();
+                Resumed();
+            }
+        }
+        if (!holding) return false;
+        context.Input.Check();
+        context.Input.Write(Vector3.Zero);
+        return true;
+    }
 
     public string Status => route != null ? FlightText.Returning(route.Along, route.Length)
         : detour != null ? FlightText.Returning(detour.Along, detour.Length)
@@ -88,6 +119,7 @@ internal sealed class FlyHomeState : IFlightState
 
     public StateOutcome Tick(double dt)
     {
+        if (HoldsForTraffic(dt)) return StateOutcome.Running;
         if (route != null)
         {
             StepState flown = route.Tick(dt);

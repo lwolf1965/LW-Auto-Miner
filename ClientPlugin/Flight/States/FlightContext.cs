@@ -45,10 +45,12 @@ internal sealed class FlightContext
     private string shownTraffic;
 
     /// <summary>Whether no other miner holds a part of the wanted room. If not, <see cref="GetWaitingFor()"/> says who.</summary>
-    public bool WayIsClear(Claim wanted)
+    public bool WayIsClear(Claim wanted, bool holdNear = false)
     {
         List<Claim> others = Traffic.ClaimsExcept(Key).ToList();
-        WaitingFor = TrafficRules.Blockers(wanted, others);
+        List<Blocker> blockers = TrafficRules.Blockers(wanted, others);
+        // On the way home the miner flies on until it is near the room it must not enter, and stops there.
+        WaitingFor = holdNear ? TrafficRules.Close(wanted, others, blockers) : blockers;
         string who = string.Join(",", WaitingFor.Select(b => b.Tag));
         // Logged when who is in the way changes, with the distances to all who fly.
         if (who != shownTraffic)
@@ -239,7 +241,7 @@ internal sealed class FlightContext
         (Line, RockAhead, Drill, CargoFull, Home) = (Vector3.Zero, null, null, false, null);
         (wayFrame, Way) = (null, new List<Vector3>()); // the corners of the last trip are no way for this one
         trail.Clear();
-        Ship.Of(Miner).Cargo.ReleaseEmptyWeight();
+        Ship.Of(Miner).Cargo.ReleaseTrip();
         if (SavePoint != null && !SavePoint.Serves(target.Position))
         {
             FlightLog.Info($"{Tag} SAVEPOINT dropped: the marker is {(target.Position - SavePoint.Marker).Length():0.0} m " +
@@ -280,14 +282,15 @@ internal sealed class FlightContext
     /// A saved flight, to bring the miner home: it counts as called home, so it ends in the dock. The dock moves are
     /// logged from now on, not from the start of the trip.
     /// </summary>
-    public void Restore(SavedFlight saved)
+    public void Restore(SavedFlight saved, bool continueMining = false)
     {
         Trip = saved.Trip;
         Recalled = true;
+        ContinuesMining = continueMining && saved.Job == FlightJob.Mining;
         CargoFull = saved.CargoFull;
         DoneReason = saved.DoneReason;
         Home = saved.Dock.ToDockPose();
-        Way = saved.Way?.Select(v => v.ToVector3()).ToList() ?? new List<Vector3>();
+        Way = WayTrack.Apart(saved.Way?.Select(v => v.ToVector3()) ?? Enumerable.Empty<Vector3>());
         wayFrame = null; // the mother ship as she is now
         dockedAtStart = Home.Place(MotherPose);
         if (saved.Drill is not { } drill) return;
@@ -305,6 +308,83 @@ internal sealed class FlightContext
     }
 
     private DockedPlace dockedAtStart;
+
+    /// <summary>
+    /// A restored flight that went home by itself (not by a Dock press) and was mining when it stopped: in the dock it goes on
+    /// with the next trip (M1, 11 Dec: it docked after a stop and the work ended there).
+    /// </summary>
+    public bool ContinuesMining { get; private set; }
+
+    /// <summary>
+    /// The restored drilling is on the first line of its deposit: that line is the save point again, so that a used-up line
+    /// is followed by another one as in a flight that was never stopped (M1, 11 Dec: after a load it went home with 7800 ore
+    /// cells left). A drilling beside the first line keeps no lines: its first line is not known.
+    /// </summary>
+    private void RestoreLines()
+    {
+        if (Drill == null || Drill.IsBesideTheSavePoint) return;
+        SavePoint = new SavePoint(Drill.Plan, new Pose(Drill.Start.Position, Drill.Start.Orientation), Line, Target.Position);
+        Lines = new LineBook(SavePoint);
+        FlightLog.Info($"{Tag} RESUME the first line is the save point again, other lines can follow");
+    }
+
+    /// <summary>The restored miner turns back to the drill rotation first (it was in the nose circle), then drills on.</summary>
+    public bool StraightenFirst { get; set; }
+
+    /// <summary>The restored miner stands at the end of its line: it flies back to the save point, not on.</summary>
+    public bool AtLineEnd { get; private set; }
+
+    /// <summary>
+    /// A load left the miner in its tunnel while it drilled: it goes on drilling where it is. True when it does (the flight is no
+    /// longer called home); false with <paramref name="why"/> when it cannot, or null when the record was not in a drilling state.
+    /// </summary>
+    public bool ContinueDrilling(SavedFlight saved, out string why)
+    {
+        why = null;
+        if (!ResumeRules.ContinuesInTunnel(saved.State) || Drill == null || saved.Job != FlightJob.Mining) return false;
+        double turned = ShipAccess.AngleDegrees(ShipAccess.GridTransform(Grid).Orientation, Drill.Start.Orientation);
+        bool full = saved.CargoFull || ShipAccess.ReadCargoLoad(Miner).Full;
+        AtLineEnd = false;
+        if (!full && ResumeRules.AtLineEnd(Drill.Depth, Drill.Plan.Length))
+        {
+            // The line is used up: back to the save point, where the next line begins (the cargo has room).
+            AtLineEnd = true;
+            Drill.LineUsedUp = true;
+            Recalled = false;
+            ContinuesMining = false;
+            RestoreLines();
+            FlightLog.Info($"{Tag} RESUME at the end of the line, depth={Drill.Depth:0.000} of {Drill.Plan.Length:0.0}: " +
+                           "back to the save point and a new line");
+            return true;
+        }
+        why = ResumeRules.TunnelProblem(Drill.OffLine, turned, Drill.Depth, Drill.Plan.Length, full);
+        if (why != null) return false;
+        Recalled = false;
+        ContinuesMining = false;
+        StraightenFirst = true;
+        RestoreLines();
+        FlightLog.Info($"{Tag} RESUME in the tunnel at depth={Drill.Depth:0.000} of {Drill.Plan.Length:0.0}, {Drill.DescribeDrift()}: " +
+                       "it straightens and drills on");
+        return true;
+    }
+
+    /// <summary>The player's Dock: the miner docks and stays. False when it did not go on mining anyway.</summary>
+    public bool CancelContinuesMining()
+    {
+        if (!ContinuesMining) return false;
+        ContinuesMining = false;
+        return true;
+    }
+
+    /// <summary>Takes the wish to go on: the flight is no longer called home. False when there was none.</summary>
+    public bool TakeContinuesMining()
+    {
+        if (!ContinuesMining) return false;
+        ContinuesMining = false;
+        Recalled = false;
+        FlightLog.Info($"{Tag} HOME docked after a stop: the work goes on");
+        return true;
+    }
 
     /// <summary>
     /// Where the mother ship stood when the trip began: the axes of the corners of the way out. The rock does not move
@@ -405,9 +485,16 @@ internal sealed class FlightContext
     /// <summary>For the log: how far the dock has moved and turned with the mother ship since the trip started.</summary>
     public string DescribeHomeMove()
     {
+        (double metres, double degrees) = HomeMoved();
+        return $"dock moved {metres:0.00} m and turned {degrees:0.00} deg since the start";
+    }
+
+    /// <summary>How far the dock moved and how much it turned since the trip began.</summary>
+    public (double Metres, double Degrees) HomeMoved()
+    {
         DockedPlace place = HomePlace();
-        return $"dock moved {(place.Pivot - dockedAtStart.Pivot).Length():0.00} m and turned " +
-               $"{ShipAccess.AngleDegrees(place.Orientation, dockedAtStart.Orientation):0.00} deg since the start";
+        return ((place.Pivot - dockedAtStart.Pivot).Length(),
+            ShipAccess.AngleDegrees(place.Orientation, dockedAtStart.Orientation));
     }
 
     public DockedPlace HomePlace() => Home.Place(MotherPose);
@@ -474,6 +561,22 @@ internal sealed class FlightContext
     /// <summary>The rays ignore the miner's own grid only: the mother ship and every other grid is an obstacle.</summary>
     public ObstacleCheck OwnGridCheck() => new(Session, Grid, new[] { Grid });
 
+    /// <summary>Metres to the nearest rock on the four sides of the miner (rays), <see cref="double.MaxValue"/> if none; 0 if unreadable.</summary>
+    public double SideRoomMetres()
+    {
+        try
+        {
+            double least = double.MaxValue;
+            foreach (SideRoom side in ClearanceProbe.Look(Session, Grid, Plan.Nose))
+                if (side.Metres is { } metres) least = Math.Min(least, metres);
+            return least;
+        }
+        catch (Exception)
+        {
+            return 0;
+        }
+    }
+
     public ObstacleCheck DrillPathCheck() => OwnGridCheck();
 
     /// <summary>
@@ -491,5 +594,6 @@ internal sealed class FlightContext
     public StraightLeg InRockLeg(Vector3 axis, Vector3 direction, LegProfile profile, bool contactEndsLeg = false,
         Quaternion? heading = null) =>
         new(Tag, Input, OwnGridCheck(), axis, direction, profile,
-            rockStandOff: null, inRock: true, heading: heading ?? Drill.Start.Orientation) { ContactEndsLeg = contactEndsLeg };
+            rockStandOff: null, inRock: true, heading: heading ?? Drill.Start.Orientation)
+        { ContactEndsLeg = contactEndsLeg, SideRoom = SideRoomMetres };
 }

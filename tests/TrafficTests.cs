@@ -83,6 +83,43 @@ public static class TrafficTests
         Assert.Equal("[M3] [M2]", string.Join(" ", blockers.Select(b => b.Tag)));
     }
 
+    public static void AMinerOnItsWayHomeGoesBeforeOneThatLeavesItsDock()
+    {
+        Claim home = Line("[M5]", P(0), P(100)) with { Remaining = 300 };
+        Claim leaving = Line("[M2]", P(50, -40), P(50, 40)) with { Yielding = true };
+        Assert.Equal(0, TrafficRules.Blockers(home, new[] { leaving }).Count, "the returning miner does not wait for it");
+        Claim wantsOut = Line("[M2]", P(50, -40), P(50, 40)) with { Yielding = true };
+        Assert.Equal("[M5]", TrafficRules.Blockers(wantsOut, new[] { home }).Single().Tag, "the leaving one waits for it");
+    }
+
+    public static void OfTwoMinersOnTheWayHomeTheNearerOneGoesFirst()
+    {
+        Claim near = Line("[M1]", P(0), P(100)) with { Remaining = 100 };
+        Claim far = Line("[M5]", P(50, -40), P(50, 40)) with { Remaining = 300 };
+        Assert.Equal(0, TrafficRules.Blockers(near, new[] { far }).Count, "the near one does not wait");
+        Assert.Equal("[M1]", TrafficRules.Blockers(far, new[] { near }).Single().Tag, "the far one waits for the near one");
+    }
+
+    public static void AMinerAtWorkOrInFlightStillHoldsAMinerOnItsWayHome()
+    {
+        Claim home = Line("[M5]", P(0), P(100)) with { Remaining = 300 };
+        Assert.Equal(1, TrafficRules.Blockers(home, new[] { Line("[M2]", P(50, -40), P(50, 40)) }).Count, "a miner in flight");
+    }
+
+    public static void AMinerFliesOnUntilItIsFiftyMetresFromTheRoomItMustNotEnter()
+    {
+        Claim home = Line("[M5]", P(-300), P(100)) with { Remaining = 400 };
+        Claim ahead = Stands("[M1]", P(50));
+        List<Claim> others = new() { ahead };
+        List<Blocker> blockers = TrafficRules.Blockers(home, others);
+        Assert.Equal(1, blockers.Count, "its way crosses the other ship");
+        Assert.Equal(0, TrafficRules.Close(home, others, blockers).Count, "350 m away: it flies on");
+        Claim middle = home with { Path = new[] { P(-60), P(100) } };
+        Assert.Equal(0, TrafficRules.Close(middle, others, blockers).Count, "110 m away: it still flies on");
+        Claim near = home with { Path = new[] { P(-10), P(100) } };
+        Assert.Equal(1, TrafficRules.Close(near, others, blockers).Count, "60 m away, 68 m is the stop: it waits here");
+    }
+
     private static Dictionary<string, IReadOnlyList<string>> Waits(params (string Tag, string For)[] waits) =>
         waits.ToDictionary(w => w.Tag, w => (IReadOnlyList<string>)w.For.Split(' '));
 

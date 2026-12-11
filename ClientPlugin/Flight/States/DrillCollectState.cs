@@ -24,8 +24,8 @@ internal sealed class DrillCollectState : IFlightState
     private FlightSignal? next; // null: the flight goes on to the end of drilling
     private double startDepth, startCargo, noOreSeconds, oreAge, cargoAge;
     private readonly CargoStall stall = new();
-    private bool reaching, ballLogFailed;
-    private readonly CostMeter ballCost = new();
+    private readonly CargoGrowth growth = new();
+    private bool reaching;
     private Clear clear;
     private double clearDepth, reachSeconds, reached;
     private readonly BodyRescan bodySearch = new();
@@ -59,7 +59,6 @@ internal sealed class DrillCollectState : IFlightState
         reaching = true;
         LookClear();
         FlightLog.Info($"{context.Tag} REACH look at depth={startDepth:0.000}: {clear.Describe()}");
-        LogBalls(toGameLog: true);
         EndReachAtMaterial();
         return Run.Drills.TryStart(DrillMode.Collect) ? StateOutcome.Running : StateOutcome.Fail(StopReason.Error);
     }
@@ -121,38 +120,15 @@ internal sealed class DrillCollectState : IFlightState
         cargoAge = 0;
         CargoLoad load = ShipAccess.ReadCargoLoad(context.Miner);
         if (!reaching) LookClear(); // for the log only
-        LogBalls(toGameLog: false);
         FlightLog.Info($"{context.Tag} CARGO depth={depth:0.000} noProgress={progress.Seconds:0.0} s noOre={noOreSeconds:0.0} s " +
                        $"part={(reaching ? "reach" : "circle")} {clear.Describe()} {lineOre.Describe()} " +
                        $"drills={Run.Drills.Describe()}: {load.CargoMass:0} kg, max {load.MaxMass?.ToString("0") ?? "unknown"} kg");
-        bool full = load.Full || stall.Full(load, elapsed);
+        bool soon = growth.FullSoon(load, elapsed);
+        if (soon && !load.Full)
+            FlightLog.Info($"{context.Tag} CARGO growing {growth.RateKgPerSecond:0} kg/s: {load.CargoMass:0} kg, max {load.MaxMass?.ToString("0")} kg, stopping early");
+        bool full = load.Full || soon || stall.Full(load, elapsed);
         if (full) context.CargoFull = true;
         return full;
-    }
-
-    /// <summary>Log only, see <see cref="CollectBallLog"/>. The first set also goes to the game log.</summary>
-    private void LogBalls(bool toGameLog)
-    {
-        if (ballLogFailed || !Config.Current.Diagnostics) return;
-        try
-        {
-            Stopwatch watch = Stopwatch.StartNew();
-            Quaternion orientation = ShipAccess.GridTransform(context.Grid).Orientation;
-            foreach (string line in CollectBallLog.Describe(context.Miner, Run.Bodies.Found, context.Line,
-                         Vector3.Transform(Vector3.UnitX, orientation),
-                         Vector3.Transform(Vector3.UnitY, orientation)))
-            {
-                string text = FormattableString.Invariant($"{context.Tag} depth={Run.Depth:0.000} {line}");
-                if (toGameLog) FlightLog.Info(text);
-                else FlightLog.Sample(text);
-            }
-            ballCost.Add(watch.Elapsed);
-        }
-        catch (Exception e)
-        {
-            ballLogFailed = true;
-            FlightLog.Warn($"{context.Tag} BALL log stopped, the flight goes on: {e}");
-        }
     }
 
     /// <summary>Straight at up to the drill speed, slower as the material comes near.</summary>
@@ -241,7 +217,6 @@ internal sealed class DrillCollectState : IFlightState
 
     private void End(string why)
     {
-        FlightLog.Info($"{context.Tag} COST collect ball log: {ballCost.Describe()}");
         Run.Drills.Stop();
         if (reaching) reached = Run.Depth - startDepth;
         double cargo = ShipAccess.ReadCargoLoad(context.Miner).CargoMass;

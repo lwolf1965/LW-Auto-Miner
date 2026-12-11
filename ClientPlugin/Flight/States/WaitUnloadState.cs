@@ -20,6 +20,7 @@ internal sealed class WaitUnloadState : IFlightState
     private double checkAge = CheckInterval, emptySeconds, looseSeconds;
     private readonly TestRestartRule testRestart = new();
     private string shownContent, shownProblem;
+    private bool unknownNoted;
     private StartRefusal? blocked;
 
     public WaitUnloadState(FlightContext context) => this.context = context;
@@ -32,8 +33,9 @@ internal sealed class WaitUnloadState : IFlightState
     public StateOutcome Enter()
     {
         DrillRun run = context.Drill;
+        bool wentOn = context.TakeContinuesMining();
         bool repeat = MiningScenario.TestRestart
-            ? TestRestartRule.Repeats(run != null, context.Recalled, run?.StuckText != null)
+            ? TestRestartRule.Repeats(run != null || wentOn, context.Recalled, run?.StuckText != null)
             : context.CargoFull && !context.Recalled && run?.StuckText == null;
         // A used-up line ends the work unless another line may be tried.
         repeat &= run?.LineUsedUp != true || context.CargoFull && context.CanAddLine;
@@ -66,6 +68,11 @@ internal sealed class WaitUnloadState : IFlightState
         if (MiningScenario.TestRestart)
             content += $"; cargo {load.Tonnes:0} / {load.MaxTonnes?.ToString("0") ?? "unknown"} t, " +
                        $"free {TestRestartRule.FreeTonnes(load)?.ToString("0") ?? "unknown"} t";
+        if (load.MaxMass == null && !unknownNoted)
+        {
+            unknownNoted = true;
+            FlightLog.Info($"{context.Tag} WAIT no cargo limit: no thrust is read in the dock (thrusters off?); the next trip starts when the hold is empty");
+        }
         if (content != shownContent)
         {
             shownContent = content;

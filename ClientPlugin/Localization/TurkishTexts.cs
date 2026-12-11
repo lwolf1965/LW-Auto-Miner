@@ -89,6 +89,7 @@ internal sealed class TurkishTexts : UiTexts
 
     public override string Ready => "Hazır";
     public override string MinerLost => "Kayıp: kayıtlı uçuş yok, dok’a uçurun";
+    public override string WaitsForPilot => "Pilotu bekliyor: Dock onu eve getirir";
     public override string PilotInControl => "Pilot kontrolde";
     public override string UnloadWaiting => "Boşaltma bekleniyor";
     public override string Undocking => "Ayrılıyor";

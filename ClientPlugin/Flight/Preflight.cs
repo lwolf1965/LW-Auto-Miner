@@ -35,8 +35,9 @@ internal static class Preflight
         List<DockLink> links = scan.Links.Where(l => l.Grid == miner).ToList();
         // Home is the grid it is docked on now (no tag): this dock sets its home, whatever it was before.
         GridInfo mother = HomeBook.Docked(scan, miner);
-        if (links.Count != 1 || mother == null)
-            return Refuse(links.Count > 1 ? StartProblem.SeveralConnectorsLocked : StartProblem.NotDockedOnMother, out refusal);
+        // Locked with more than one connector (hard to build, possible): the first one on the home is the dock.
+        DockLink dock = mother == null ? null : links.FirstOrDefault(l => l.OtherGrid == mother);
+        if (dock == null) return Refuse(StartProblem.NotDockedOnMother, out refusal);
 
         // The miner's own equipment, working (Lone 3 Dec): the antenna for the way home, the detector for the ore.
         Ship ship = Ship.Of(miner);
@@ -47,7 +48,7 @@ internal static class Preflight
         if (!HomeLink.Linked(session, miner.Grid, mother.Grid))
             return Refuse(StartProblem.NoAntennaLink, out refusal);
 
-        ConnectorComponent connector = links[0].Block.Entity.TryGet<ConnectorComponent>();
+        ConnectorComponent connector = dock.Block.Entity.TryGet<ConnectorComponent>();
         CubeGridComponent grid = miner.Grid;
         if (!CanSteer(miner, out refusal)) return null;
         if (!ShipAccess.TryDepartureAxis(grid, connector, out Vector3 axis, out string axisName))
@@ -88,7 +89,7 @@ internal static class Preflight
         // Last, so that the other reasons show first.
         if (ShipAccess.ReadCargoLoad(miner).OverMax) return Refuse(StartProblem.CargoOverMaximum, out refusal);
 
-        return new FlightPlan(miner, mother, links[0].Block.Entity, connector, axis, axisName, nose, noseName,
+        return new FlightPlan(miner, mother, dock.Block.Entity, connector, axis, axisName, nose, noseName,
             DrillNose.ReadShipPoint(miner, nose), level, cockpit?.Front ?? default);
     }
 

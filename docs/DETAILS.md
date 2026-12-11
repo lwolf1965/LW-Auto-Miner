@@ -89,7 +89,8 @@ While the list is open it does not update. During a flight it stays readable but
 game yet). It is greyed when no ore is detected. The ore names are the game's own, as
 on the HUD markers (the flight log keeps the definition names). The log has `ORELIST` lines at each Start.
 **The tonnage** is the ore predicted in the marker's box, two digits:
-* It is a rough figure: ore cells (1 m) in the box times a cargo mass per cell. Measured per ore (3 Dec: iron 357 kg,
+* It is a rough figure for orientation, for the game as it is (vanilla): ore cells (1 m) in the box times a cargo mass per cell. Mods
+  that change drills, containers or the ore flow give other masses; they are not supported in this figure. Measured per ore (3 Dec: iron 357 kg,
   silicon 194, gold 176, nickel 37, magnesium 39 unchecked); every other ore uses 188 kg. The list is grouped by ore,
   the best trip (tonnes up to the cargo limit, per distance) first. It is all ore in the box, not what a miner
   can collect, and two boxes of one ore that overlap count the shared cells twice.
@@ -279,11 +280,6 @@ while a text is missing. `UiTexts.For(culture)` picks the language from the game
 English. Ore names come from the game in its language. Only English and Russian are reviewed; the others were written
 with Claude. The flight log writes the same status texts as the dialog, in the game language.
 
-**Diagnostics:** `Config.Diagnostics` (Config.xml only, read at game start, off by default) turns on the study tools: the
-manual mining recorder, the mother ship log, the yield probe, the ore detection report and the collect ball log. The
-flight itself needs none of them. Flight and probe logs roll at about 30 million characters (the old file is kept as
-`.previous`).
-
 **Cost lines:** at the end of each flight a `COST` line in the flight log shows how long the ship scan and the
 dialog rows took on the game thread during the flight (count, average, longest, total).
 
@@ -310,9 +306,14 @@ does not put your old settings back; brightness is not changed. Not tested in ga
 **World save:** the flight is not ended. Drills off, input zero, dampeners hold; after the save it goes on in the same
 state (`HOLD` and `CONTINUE` in the log). Not tested in game yet.
 
-**Homes.** A miner's home is the registration grid it is docked on: the grid and the connector, remembered by the grid
-id. No tag is needed on it. It flies from there and returns there, however many registration grids there are. A miner that is not docked has the home of its running flight, else the one it had
-before in this world, else the one in a saved flight that fits it, else the nearest registration grid. The dialog lists
+**Homes.** A miner's home is the registration grid it is docked on (the first locked connector counts, and only a grid
+you own; docking on another grid changes nothing). The grid name, grid id and connector name are kept in the miner's own
+settings and change only when the miner docks on another grid or connector, never by a flight. No tag is needed on the
+grid. It flies from there and returns there, however many registration grids there are. A miner that is not docked has
+the home of its running flight, else the stored home (the grid id changes at every game start, so it is found by grid
+name and connector name: **the home grid's name must be unique** among your grids), else the one it had before in this
+world, else the one in a saved flight that fits it. Without any, it has no home and waits; the dialog offers to assign
+one. The dialog lists
 only the miners of one home: the one nearest to you (of the homes that have miners; the distance is from your
 character, or from what you control). If your place cannot be read, all are listed. Miners that are not listed go
 on flying. Dock all, Stop all and the stop-all key act on the miners of all homes. The flight log says

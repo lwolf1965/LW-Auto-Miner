@@ -88,6 +88,7 @@ internal sealed class ChineseSimplifiedTexts : UiTexts
 
     public override string Ready => "就绪";
     public override string MinerLost => "丢失：没有已保存的航线，请飞回基地";
+    public override string WaitsForPilot => "等待驾驶员：可用 Dock 返回基地";
     public override string PilotInControl => "飞行员控制中";
     public override string UnloadWaiting => "等待卸货";
     public override string Undocking => "正在解除对接";

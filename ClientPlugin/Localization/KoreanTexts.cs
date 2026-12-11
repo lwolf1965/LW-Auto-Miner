@@ -88,6 +88,7 @@ internal sealed class KoreanTexts : UiTexts
 
     public override string Ready => "준비됨";
     public override string MinerLost => "분실: 저장된 비행 없음, 도크로 비행시키세요";
+    public override string WaitsForPilot => "파일럿 대기 중: Dock으로 귀환시킬 수 있습니다";
     public override string PilotInControl => "파일럿 조종 중";
     public override string UnloadWaiting => "하역 대기 중";
     public override string Undocking => "도킹 해제 중";

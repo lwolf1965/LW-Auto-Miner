@@ -195,4 +195,21 @@ public static class SaveTests
             Assert.Equal(FlightState.WaitUnload, state);
         }
     }
+
+    public static void AMinerInItsTunnelDrillsOnAfterALoad()
+    {
+        Assert.True(ResumeRules.ContinuesInTunnel(FlightState.DrillRemove), "remove");
+        Assert.True(ResumeRules.ContinuesInTunnel(FlightState.DrillCollect), "collect");
+        Assert.False(ResumeRules.ContinuesInTunnel(FlightState.Stuck), "an escape goes home");
+        Assert.True(ResumeRules.TunnelProblem(0.009, 9.69, 13.7, 31.4, false) == null, "M1, 11 Dec: in the nose circle");
+    }
+
+    public static void AMinerFarFromItsLineGoesHomeAfterALoad()
+    {
+        Assert.True(ResumeRules.TunnelProblem(0.8, 2, 10, 30, false) != null, "off the line");
+        Assert.True(ResumeRules.TunnelProblem(0.1, 25, 10, 30, false) != null, "turned");
+        Assert.True(ResumeRules.TunnelProblem(0.1, 2, 40, 30, false) != null, "past the end");
+        Assert.True(ResumeRules.TunnelProblem(0.1, 2, 10, 30, true) != null, "cargo full");
+    }
+
 }

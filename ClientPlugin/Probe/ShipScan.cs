@@ -137,6 +137,15 @@ internal sealed class ShipScan
             if (dock != null) Mothers.Add((grid, $"{dock.Grid.MinerTag} is docked on it"));
             else if (HomeRegistry.IsKnown(grid.Grid)) Mothers.Add((grid, "it was a home before"));
         }
+        // A grid id is new after every game start, so a world loaded with the miners outside (11 Dec 14:30) has no id to
+        // know the home by. The saved name does it, when only one of the player's grids has that name.
+        foreach (GridInfo grid in Grids)
+        {
+            if (grid.MinerTag != null || !grid.Yours || Mothers.Any(m => m.Grid == grid) ||
+                !HomeIds.IsKnownName(grid.Name)) continue;
+            if (Grids.Count(g => g.MinerTag == null && g.Yours && g.Name == grid.Name) == 1)
+                Mothers.Add((grid, "its name was a home before"));
+        }
     }
 
     private void AddLinks(GridInfo grid)

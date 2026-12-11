@@ -19,16 +19,16 @@ internal sealed class FlightRoutes
     /// <summary>What the flight holds in a state; null: nothing, it is or waits in its dock.</summary>
     public Claim For(FlightState state) => state switch
     {
-        FlightState.Undock => context.Home == null ? null : Outbound(departing: true),
+        FlightState.Undock => context.Home == null ? null : Outbound(departing: true) with { Yielding = true },
         FlightState.Depart => Outbound(departing: true),
         FlightState.Turn or FlightState.Approach or FlightState.SavePointAlign or FlightState.TunnelFlight =>
             Outbound(departing: false),
         FlightState.DrillRemove or FlightState.DrillCollect or FlightState.GapTravel or FlightState.Stuck or
             FlightState.BackOff or FlightState.NoseCircle or FlightState.ReturnToStart or FlightState.Align or
             FlightState.NewLine => Make(new[] { Centre }, WorkArea),
-        FlightState.FindWayHome => Make(new[] { Centre }),
+        FlightState.FindWayHome => context.Home == null ? Make(new[] { Centre }) : Home(),
         FlightState.FlyHome or FlightState.HomeAlign => Home(),
-        FlightState.LineUp or FlightState.Dock or FlightState.Redock => Make(new[] { Centre, DockCentre }),
+        FlightState.LineUp or FlightState.Dock or FlightState.Redock => Returning(new List<Vector3D> { Centre, DockCentre }),
         _ => null
     };
 
@@ -52,7 +52,15 @@ internal sealed class FlightRoutes
         if (context.Plan.Level && FlyHomeState.IsFarFromHome(context)) AddLevel(path, Centre, context.HomePoint());
         path.Add(context.HomePoint());
         path.Add(DockCentre);
-        return Make(path);
+        return Returning(path);
+    }
+
+    /// <summary>The room of a miner on its way home, with the way it has still to fly.</summary>
+    private Claim Returning(List<Vector3D> path)
+    {
+        double length = 0;
+        for (int i = 1; i < path.Count; i++) length += (path[i] - path[i - 1]).Length();
+        return Make(path) with { Remaining = length };
     }
 
     /// <summary>The corners of the way of a miner with its drills down: above the start and above the goal.</summary>

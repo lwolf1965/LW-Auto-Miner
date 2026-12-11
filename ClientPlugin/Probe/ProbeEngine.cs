@@ -9,23 +9,18 @@ using Keen.VRage.DCS.Components;
 namespace ClientPlugin.Probe;
 
 /// <summary>
-/// Scans every 10 s on the in-process game server. A full report follows a change of layout or docking, and at least
-/// every 60 s.
+/// Scans every 10 s on the in-process game server: the ships and the ore detectors the flight needs.
 /// </summary>
 internal static class ProbeEngine
 {
     private const double ScanSeconds = 10;
-    private const double ReportSeconds = 60;
 
     /// <summary>Entity captured from InputGameComponent.Init, used to reach the scene.</summary>
     public static Entity Host;
 
     private static WeakReference<Session> current;
     public static OreProbe Ore { get; private set; } = new();
-    private static DetectionWatch detection = new();
-    private static long nextScan, nextReport;
-    private static string lastLayout;
-    private static int reportNumber;
+    private static long nextScan;
     private static bool stopped, remoteWarned;
     private static ShipScan lastScan;
 
@@ -57,7 +52,6 @@ internal static class ProbeEngine
             if (client == null || world.Pause.IsPaused || client.Pause.IsPaused || world.IsSaving) return;
 
             FollowWorld(session);
-            MotherLog.OnUpdate(session, lastScan); // its own errors never stop the probe
 
             long now = Stopwatch.GetTimestamp();
             if (stopped || now < nextScan) return;
@@ -65,7 +59,7 @@ internal static class ProbeEngine
 
             if (!session.Scene.IsCurrentThreadDCS())
                 throw new InvalidOperationException("Session.Update ran outside the DCS thread");
-            ScanAndReport(session, now);
+            Scan(session);
         }
         catch (Exception e)
         {
@@ -80,32 +74,16 @@ internal static class ProbeEngine
         if (current != null && current.TryGetTarget(out Session known) && ReferenceEquals(known, session)) return;
         current = new WeakReference<Session>(session);
         Ore = new OreProbe(); // old subscriptions belong to the previous world's entities
-        detection = new DetectionWatch();
-        lastLayout = null;
         lastScan = null;
-        MotherLog.Reset();
-        reportNumber = 0;
         stopped = false;
         nextScan = Stopwatch.GetTimestamp() + TickTime.Ticks(ScanSeconds); // let the world settle first
         ProbeLog.Info("World loaded. First scan in 10 s.");
     }
 
-    /// <summary>A scan, and a full report when the layout or docking changed or the last one is old.</summary>
-    private static void ScanAndReport(Session session, long now)
+    /// <summary>A scan of the ships, and the subscriptions to the ore detectors.</summary>
+    private static void Scan(Session session)
     {
-        Stopwatch watch = Stopwatch.StartNew();
         ShipScan scan = lastScan = ShipScan.Build(session);
         Ore.Attach(scan);
-        if (!Config.Current.Diagnostics) return; // the flight needs the scan and the ore subscriptions, not the report
-        detection.Update(session, scan); // logs on change, between full reports too
-
-        string layout = scan.Layout();
-        if (layout == lastLayout && now < nextReport) return;
-        string reason = layout == lastLayout ? "periodic" : lastLayout == null ? "first scan" : "layout or docking changed";
-        lastLayout = layout;
-        nextReport = now + TickTime.Ticks(ReportSeconds);
-        // On its own: the flight needs the ore subscriptions above even if the report fails.
-        ProbeLog.Try("report", () => ShipReport.Write(session, scan, Ore, detection, ++reportNumber, reason));
-        ProbeLog.Info($"=== end of report {reportNumber} ({watch.Elapsed.TotalMilliseconds:0.0} ms)");
     }
 }

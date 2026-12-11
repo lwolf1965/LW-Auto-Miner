@@ -40,12 +40,16 @@ internal static class HomeRegistry
             try
             {
                 List<DockLink> links = scan.Links.Where(l => l.Grid == miner).ToList();
-                if (links.Count != 1 || HomeBook.Docked(scan, miner) is not { } mother) continue;
-                ConnectorComponent connector = links[0].Block.Entity.TryGet<ConnectorComponent>();
+                if (links.Count == 0 || HomeBook.Docked(scan, miner) is not { } mother) continue;
+                // Docked with more than one connector: the first one that holds the mother ship (Lone 11 Dec).
+                DockLink link = links.First(l => l.OtherGrid == mother);
+                ConnectorComponent connector = link.Block.Entity.TryGet<ConnectorComponent>();
                 if (connector == null) continue;
-                string key = $"{IdOf(mother.Grid)}|{links[0].Block.Name}";
+                string key = $"{IdOf(mother.Grid)}|{link.Block.Name}";
                 Know(IdOf(mother.Grid));
                 if (Last.TryGetValue(miner.Key, out string before) && before == key) continue;
+                // The miner's own config keeps the home (Lone 11 Dec): docking sets it, no flight does.
+                MinerSettings.SetHome(miner.Name, new MinerHome(mother.Name, IdOf(mother.Grid), link.Block.Name));
                 if (!ShipAccess.TryDepartureAxis(miner.Grid, connector, out Vector3 axis, out string axisName) ||
                     !DrillNose.TryFind(miner, out Vector3 nose, out string noseName)) continue;
                 Vector3 shipPoint = DrillNose.ReadShipPoint(miner, nose);
@@ -69,7 +73,7 @@ internal static class HomeRegistry
                 FlightSaveStore.Add(record);
                 Last[miner.Key] = key;
                 FlightLog.Info($"{miner.MinerTag} HOME registered: docked on '{mother.Name}' (grid {record.MotherId}) with " +
-                               $"connector '{links[0].Block.Name}'" + (before == null ? "" : $", before: {before}"));
+                               $"connector '{link.Block.Name}'" + (before == null ? "" : $", before: {before}"));
             }
             catch (Exception e)
             {

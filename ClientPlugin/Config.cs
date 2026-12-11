@@ -41,13 +41,6 @@ public sealed class Config
         set => lineSpacingPercent = LineSettings.SpacingInRange(value);
     }
 
-    /// <summary>
-    /// Switches on the study tools of the developer: the ship report, the mother ship log, the recorder of manual mining, the
-    /// yield probe and the collect logs. They scan the whole world and write big files, so they are off for players. Read
-    /// when the game starts; edit Config.xml to change it.
-    /// </summary>
-    public bool Diagnostics { get; set; }
-
     /// <summary>Stops all miners. There is always one: clearing it brings back the default.</summary>
     public Binding StopKey
     {
@@ -64,5 +57,5 @@ public sealed class Config
 
     internal string Describe() =>
         $"minimum {minLineCells} ore cells (lines and list), line spacing {lineSpacingPercent} % of the drill area, " +
-        $"stop-all key {stopKey.Name}, diagnostics {(Diagnostics ? "on" : "off")}";
+        $"stop-all key {stopKey.Name}";
 }

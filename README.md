@@ -23,8 +23,8 @@ It mines. It does not unload: unloading stays with you or with LW Cargo Manager.
 2. Restart the game.
 
 ## Quick start
-1. Name the miner `[M1]`. Dock it with one connector on a ship or base: that grid is its registration grid (its home). No tag is needed on the home. Only grids you own are used.
-2. To change its home, dock it on another grid or connector.
+1. Name the miner `[M1]`. Dock it on a ship or base: that grid is its registration grid (its home). No tag is needed on the home. Only grids you own are used; docking on a grid you do not own changes nothing. With more than one connector locked, the first one is used.
+2. To change its home, dock it on another grid or connector. The home is kept in the miner's own settings, not in a flight. The home grid's **name must be unique** among your grids: the game gives a grid a new id at every start, so after a load the plugin finds the home again by its grid name and connector name. If two of your grids have the same name, rename one.
 3. The miner needs working antenna, ore detector, gyroscope, cockpit, drills and thrusters in all six directions.
 4. Press **Alt+Insert**, pick the ore, press **Start**. **F3** stops every miner at once.
 
@@ -49,7 +49,6 @@ been checked by native speakers yet: corrections are welcome.
 ## Bug reports
 Open an issue on GitHub and attach the end of `LwAutoMiner-flight.log` from
 `%AppData%\Pulsar\Modern\Data\LwAutoMiner\`. Say what the status showed and what you expected.
-For more detail set `<Diagnostics>true</Diagnostics>` in `Config.xml` (see the manual), play, and attach the extra logs.
 
 ## Build and tests
 `dotnet build LwAutoMiner.sln -c Release` and `dotnet run --project tests`. `Game2` must point at the game's folder.

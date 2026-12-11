@@ -89,6 +89,7 @@ internal sealed class CzechTexts : UiTexts
 
     public override string Ready => "Připraven";
     public override string MinerLost => "Ztracen: žádný uložený let, dovezte ho k doku";
+    public override string WaitsForPilot => "Čeká na pilota: Dock ho přivede domů";
     public override string PilotInControl => "Řídí pilot";
     public override string UnloadWaiting => "Čeká na vyložení";
     public override string Undocking => "Odpojování";

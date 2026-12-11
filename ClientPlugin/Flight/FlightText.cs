@@ -12,6 +12,7 @@ internal static class FlightText
     private static UiTexts Texts => UiTexts.Current;
 
     public static string Ready => Texts.Ready;
+    public static string WaitsForPilot => Texts.WaitsForPilot;
     public static string MinerLost => Texts.MinerLost;
     public static string PilotInControl => Texts.PilotInControl;
     public static string UnloadWaiting => Texts.UnloadWaiting;

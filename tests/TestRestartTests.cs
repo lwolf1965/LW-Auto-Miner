@@ -32,8 +32,19 @@ public static class TestRestartTests
         rule.Ready(Load(130), true, 0.5);
         Assert.True(rule.Ready(Load(130), true, 10), "10 t free");
         TestRestartRule unknown = new();
-        unknown.Ready(new CargoLoad(0, null), true, 0.5);
-        Assert.False(unknown.Ready(new CargoLoad(0, null), true, 60), "no maximum");
+        unknown.Ready(new CargoLoad(40_000, null), true, 0.5);
+        Assert.False(unknown.Ready(new CargoLoad(40_000, null), true, 60), "no maximum, hold not empty");
+    }
+
+    public static void WithoutAMaximumAnEmptyHoldRestarts()
+    {
+        // The thrusters are off in the dock (an automation block), so the thrust limit cannot be read (M5, 11 Dec).
+        TestRestartRule rule = new();
+        Assert.False(rule.Ready(new CargoLoad(0, null), true, 0.5), "first look");
+        Assert.True(rule.Ready(new CargoLoad(0, null), true, 10), "empty and still for ten seconds");
+        TestRestartRule stays = new();
+        stays.Ready(new CargoLoad(400, null), true, 0.5);
+        Assert.True(stays.Ready(new CargoLoad(400, null), true, 10), "400 kg of other items stay");
     }
 
     public static void OnlyANormalTripRepeatsAndOnlyWhileDocked()

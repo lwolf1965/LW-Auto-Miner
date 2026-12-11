@@ -57,8 +57,11 @@ internal static class FlightControl
     private static readonly CostMeter scanCost = new(), rowCost = new();
     private static readonly OreCount oreCount = new();
     private static readonly MinerSheets sheets = new();
-    /// <summary>The last result per miner key, shown until that miner is docked again or started again.</summary>
-    private static readonly Dictionary<string, (string Text, StatusTone Tone, bool LeftDock)> Results = new();
+    /// <summary>
+    /// What is remembered per miner that is not flying (result, go-home tries, base lost, last stop). A pilot or a dock
+    /// clears it; one place instead of the lists that were cleared by different events.
+    /// </summary>
+    private static readonly MinerCases cases = new();
     private static volatile bool canDockAny, canStopAny;
     /// <summary>
     /// The flights in the save file when this world was loaded. Only these can bring a miner home, and only until a
@@ -68,7 +71,6 @@ internal static class FlightControl
 
     /// <summary>Records written during this world join the loaded ones: Dock and going home by itself use them.</summary>
     public static void TakeWritten(SavedFlight flight) => loaded = SaveFormat.Add(loaded, flight);
-    private static readonly HashSet<string> notedSaves = new();
     private static readonly HomeBook homes = new();
     private static string shownHome;
 
@@ -109,7 +111,7 @@ internal static class FlightControl
             }
             if (!updateLifetime) return;
 
-            FollowWorld(session);
+            FollowWorld(session, world);
             if (!session.Scene.IsCurrentThreadDCS())
                 throw new InvalidOperationException("Session.Update ran outside the DCS thread");
 
@@ -148,12 +150,13 @@ internal static class FlightControl
     }
 
     /// <summary>Another world than at the last update: nothing is kept, and its save file records are read.</summary>
-    private static void FollowWorld(Session session)
+    private static void FollowWorld(Session session, WorldSessionComponent world)
     {
         if (current != null && current.TryGetTarget(out Session known) && ReferenceEquals(known, session)) return;
         if (fleet.AnyActive) FlightLog.Warn("World changed during a flight; the flights are dropped.");
         Forget();
         current = new WeakReference<Session>(session);
+        WorldFiles.Attach(world); // reads the world's flight records first
         loaded = FlightSaveStore.Read().ToList();
         FlightLog.Info($"SAVE at world load: {loaded.Count} saved flight records");
     }
@@ -182,7 +185,7 @@ internal static class FlightControl
         // After a load the dialog should show tonnages at once: the markers are counted once without it (4 Dec).
         bool warming = !viewed && !oreWarmed && !paused && !world.IsSaving && now >= nextWarm;
         if (warming) nextWarm = now + TickTime.Ticks(WarmSeconds);
-        if (Commands.IsEmpty && !fleet.AnyActive && !rowsDue && !warming && AutoHome.Count == 0)
+        if (Commands.IsEmpty && !fleet.AnyActive && !rowsDue && !warming && !cases.AnyGoesHome)
         {
             // No new scan just for this: only the seats of the probe's last one are read.
             if (pilotsDue) WatchPilots(ProbeEngine.ScanOf(session));
@@ -285,14 +288,14 @@ internal static class FlightControl
                     ForEachFlight(f => f.Recall());
                     if (cannotStart) break;
                     foreach (GridInfo miner in scan.Miners)
-                        if (fleet.ActiveOf(miner.Key) == null) TryResume(session, scan, miner);
+                        if (fleet.ActiveOf(miner.Key) == null) TryResume(session, scan, miner, byItself: false);
                     break;
                 case DockCommand dock when fleet.ActiveOf(dock.Key) is { } flying:
                     flying.Recall();
                     break;
                 case DockCommand dock when !cannotStart:
                     if (scan.Miners.FirstOrDefault(m => m.Key == dock.Key) is { } stranded)
-                        TryResume(session, scan, stranded);
+                        TryResume(session, scan, stranded, byItself: false);
                     break;
                 case DockCommand:
                     FlightLog.Info("Dock ignored (paused or saving).");
@@ -321,7 +324,7 @@ internal static class FlightControl
     {
         if (scan.Miners.FirstOrDefault(m => m.Key == command.Key) is not { } miner) return;
         if (!MinerSettings.Set(miner.Name, command.Setup)) return;
-        Results.Remove(command.Key); // a refusal that was for the old setting
+        if (cases.Find(command.Key) is { } old) old.Result = null; // a refusal that was for the old setting
         nextRows = 0;
         string spacing = command.Setup.SpacingPercent is { } own ? $"{own} %" : "the plugin setting";
         FlightLog.Info($"{miner.MinerTag} SETUP drills {command.Setup.Drills}, line spacing {spacing} for grid '{miner.Name}'");
@@ -354,7 +357,7 @@ internal static class FlightControl
         {
             // Shown on the row until the miner is started again; another ore may be picked.
             string text = FlightText.Refused(new StartRefusal(StartProblem.OreTooSteep));
-            Results[command.Key] = (text, StatusTone.Problem, false);
+            cases.Of(command.Key).Result = new LastResult(text, StatusTone.Problem, false);
             nextRows = 0;
             FlightLog.Info($"Start of {command.Key} refused: {text}");
             return;
@@ -381,7 +384,7 @@ internal static class FlightControl
 
     private static MinerFlight Begin(MinerFlight next)
     {
-        Results.Remove(next.Key);
+        if (cases.Find(next.Key) is { } begun) begun.Result = null;
         loaded.RemoveAll(f => f.MinerTag == next.Tag && f.MinerName == next.Name && f.MotherName == next.HomeName);
         if (!fleet.AnyActive)
         {
@@ -406,59 +409,58 @@ internal static class FlightControl
             scan.Links.Any(l => l.Grid == miner)) return null;
         if (ResumeRules.Best(loaded, miner.MinerTag, miner.Name, miner.Home.Name,
                 FlightContext.GridPoseOf(miner.Grid)) is not { } match) return null;
-        if (notedSaves.Add($"{miner.Key} {match.Fits}"))
+        if (cases.Of(miner.Key).NoteSaved(match.Fits))
             FlightLog.Info($"{miner.MinerTag} RESUME possible with Dock{(match.Fits ? "" : " from where it is (no record fits)")}: " +
                            $"nearest record saved in {match.Flight.State} at {match.Flight.SavedAt:HH:mm:ss}, " +
                            $"{match.Metres:0.000} m and {match.Degrees:0.00} deg off");
         return match;
     }
 
-    /// <summary>Dock for a miner that a loaded world left outside. False: nothing began; the log says why.</summary>
-    /// <summary>Miners whose base was not found; they wait where they are (Lone 3 Dec).</summary>
-    private static readonly HashSet<CubeGridComponent> WaitingForHome = new();
-
-    /// <summary>The ones the log already said the base is back for.</summary>
-    private static readonly HashSet<CubeGridComponent> TryingToDock = new();
-
     /// <summary>
-    /// A miner whose base is not there stays still. When the base is back, the miner docks by itself: the same as the
-    /// Dock button. Tried again each scan until it begins.
+    /// A miner whose base is not there stays still (Lone 3 Dec). When the base is back, the miner docks by itself: the
+    /// same as the Dock button. Tried again each scan until it begins.
     /// </summary>
     private static void DockWhenHomeIsBack(Session session, ShipScan scan, bool cannotStart)
     {
-        WaitingForHome.RemoveWhere(g => scan.Miners.All(m => m.Grid != g));
+        foreach ((string key, MinerCase gone) in cases.All())
+            if (gone.WaitsForBase && scan.Miners.All(m => m.Key != key)) gone.WaitsForBase = false;
         GoHomeByItself(session, scan, cannotStart);
         foreach (GridInfo miner in scan.Miners)
         {
             if (homes.Lost.Contains(miner.Grid))
             {
-                if (WaitingForHome.Add(miner.Grid)) FlightLog.Info($"{miner.MinerTag} HOME not found: it waits where it is");
+                MinerCase lost = cases.Of(miner.Key);
+                if (!lost.WaitsForBase)
+                {
+                    lost.WaitsForBase = true;
+                    FlightLog.Info($"{miner.MinerTag} HOME not found: it waits where it is");
+                }
                 continue;
             }
-            if (!WaitingForHome.Contains(miner.Grid) || cannotStart || fleet.ActiveOf(miner.Key) != null) continue;
+            if (cases.Find(miner.Key) is not { WaitsForBase: true } waiting || cannotStart ||
+                fleet.ActiveOf(miner.Key) != null) continue;
             if (scan.Links.Any(l => l.Grid == miner) || miner.Home == null)
             {
-                WaitingForHome.Remove(miner.Grid);
+                waiting.WaitsForBase = false;
                 continue;
             }
-            if (TryingToDock.Add(miner.Grid)) FlightLog.Info($"{miner.MinerTag} HOME '{miner.Home.Name}' is back: docking by itself");
-            if (!TryResume(session, scan, miner)) continue;
-            WaitingForHome.Remove(miner.Grid);
-            TryingToDock.Remove(miner.Grid);
+            if (!waiting.BaseBackNoted)
+            {
+                waiting.BaseBackNoted = true;
+                FlightLog.Info($"{miner.MinerTag} HOME '{miner.Home.Name}' is back: docking by itself");
+            }
+            if (!TryResume(session, scan, miner, byItself: true)) continue;
+            waiting.WaitsForBase = false;
+            waiting.BaseBackNoted = false;
         }
     }
 
-    /// <summary>Miners that go home by themselves: left outside by a world load, a pilot who left, a flight that failed.</summary>
-    private static readonly HashSet<CubeGridComponent> AutoHome = new();
-
-    private static readonly Dictionary<CubeGridComponent, int> AutoHomeTries = new();
-    private const int AutoHomeMaxTries = 3;
     private static bool autoHomeChecked;
 
     /// <summary>
     /// A miner with problems always goes home while it has its base in the antenna link (Lone 4 Dec 21:41), unless a rock or
     /// another grid blocks it: those flights stay stopped for the pilot, who leaves the seat and the miner goes home.
-    /// The same as the Dock button.
+    /// The same as the Dock button. The same stop at the same spot twice calls the pilot instead (Lone 11 Dec).
     /// </summary>
     private static void GoHomeByItself(Session session, ShipScan scan, bool cannotStart)
     {
@@ -469,30 +471,33 @@ internal static class FlightControl
             {
                 if (miner.Home == null || fleet.ActiveOn(miner.Grid) != null || scan.Links.Any(l => l.Grid == miner) ||
                     ShipAccess.HasPilot(miner)) continue;
-                AutoHome.Add(miner.Grid);
+                cases.Of(miner.Key).GoesHome = true;
                 FlightLog.Info($"{miner.MinerTag} HOME after the load the miner is outside: it goes home by itself");
             }
         }
-        foreach (CubeGridComponent grid in AutoHome.ToList())
+        foreach ((string key, MinerCase waiting) in cases.All())
         {
-            GridInfo miner = scan.Miners.FirstOrDefault(m => m.Grid == grid);
-            if (miner == null || scan.Links.Any(l => l.Grid == miner))
+            if (!waiting.GoesHome) continue;
+            GridInfo miner = scan.Miners.FirstOrDefault(m => m.Key == key);
+            if (miner == null)
             {
-                AutoHome.Remove(grid);
-                if (miner != null) AutoHomeTries.Remove(grid);
+                waiting.GoesHome = false;
                 continue;
             }
-            if (cannotStart || miner.Home == null || fleet.ActiveOn(grid) != null || ShipAccess.HasPilot(miner)) continue;
-            AutoHome.Remove(grid);
-            int tries = AutoHomeTries.GetValueOrDefault(grid) + 1;
-            AutoHomeTries[grid] = tries;
-            if (tries > AutoHomeMaxTries)
+            if (scan.Links.Any(l => l.Grid == miner))
             {
-                FlightLog.Info($"{miner.MinerTag} HOME by itself: {AutoHomeMaxTries} tries did not dock it, it waits for the pilot");
+                waiting.Docked();
                 continue;
             }
-            FlightLog.Info($"{miner.MinerTag} HOME going home by itself, try {tries}");
-            TryResume(session, scan, miner);
+            if (cannotStart || miner.Home == null || fleet.ActiveOn(miner.Grid) != null || ShipAccess.HasPilot(miner)) continue;
+            waiting.GoesHome = false;
+            if (!waiting.CountTry())
+            {
+                FlightLog.Info($"{miner.MinerTag} HOME by itself: {MinerCase.MaxTries} tries did not dock it, it waits for the pilot");
+                continue;
+            }
+            FlightLog.Info($"{miner.MinerTag} HOME going home by itself, try {waiting.Tries}");
+            TryResume(session, scan, miner, byItself: true);
         }
     }
 
@@ -501,7 +506,9 @@ internal static class FlightControl
         StopReason.TooFast or StopReason.WrongWay or StopReason.TimeLimit or StopReason.TurnFailed or
         StopReason.MotherMoved or StopReason.DockingFailed;
 
-    private static bool TryResume(Session session, ShipScan scan, GridInfo miner)
+    /// <param name="byItself">The miner goes home by itself (a load, a stop): after the dock it goes on mining. A Dock press of the
+    /// pilot ends the work in the dock, as before.</param>
+    private static bool TryResume(Session session, ShipScan scan, GridInfo miner, bool byItself)
     {
         if (Saved(scan, miner) is not { } match) return false;
         // A record that does not fit the place says only where the dock is: home from here, the way found as in any return.
@@ -524,7 +531,13 @@ internal static class FlightControl
         SavedTarget target = saved.Target;
         OreTarget marker = new(new OreName(target.Ore, target.Label ?? target.Ore), target.Position.ToVector3D(),
             target.BoxSize.ToVector3D(), target.Source, target.FromMother);
-        Begin(new MinerFlight(session, plan, marker, fleet, oreCount)).Resume(saved, state, match);
+        MinerCase held = cases.Of(miner.Key);
+        bool goOn = byItself && !held.PilotHome && held.Continues < MinerCase.MaxContinues;
+        if (byItself && !goOn)
+            FlightLog.Info($"{miner.MinerTag} HOME it goes home and stays there: " +
+                           (held.PilotHome ? "a pilot left it" : $"{MinerCase.MaxContinues} stops in a row, the pilot is called"));
+        if (goOn) held.Continues++;
+        Begin(new MinerFlight(session, plan, marker, fleet, oreCount)).Resume(saved, state, match, goOn);
         return true;
     }
 
@@ -536,20 +549,40 @@ internal static class FlightControl
                            $"world blocks {cachedScan?.WorldBlocks} ({cachedScan?.FarBlocks} too far) in {cachedScan?.Grids.Count} grids; " +
                            $"dialog rows {rowCost.Describe()}");
             if (GoesHomeAfter(flight.EndReason) && scan.Miners.FirstOrDefault(m => m.Key == flight.Key) is { } failed)
-                AutoHome.Add(failed.Grid);
+                SendHomeAfterStop(flight, failed);
+            else if (flight.EndReason == StopReason.None) cases.Of(flight.Key).Continues = 0;
             if (flight.FoundNoRock) oreCount.MarkEmpty(flight.Key, flight.Target, Stopwatch.GetTimestamp());
-            if (flight.KeepResult) Results[flight.Key] = (flight.Status, flight.Tone, false);
+            if (flight.KeepResult) cases.Of(flight.Key).Result = new LastResult(flight.Status, flight.Tone, false);
             fleet.Remove(flight);
             nextRows = 0;
         }
-        foreach (string key in Results.Keys.ToList())
+        foreach ((string key, MinerCase held) in cases.All())
         {
             GridInfo miner = scan.Miners.FirstOrDefault(m => m.Key == key);
             bool docked = miner != null && scan.Links.Any(l => l.Grid == miner);
-            (string text, StatusTone tone, bool leftDock) = Results[key];
-            if (!docked) Results[key] = (text, tone, true);
-            else if (leftDock) Results.Remove(key);
+            if (docked) held.Docked();
+            if (held.Result is not { } result) continue;
+            if (!docked) held.Result = result with { LeftDock = true };
+            else if (result.LeftDock) held.Result = null;
         }
+    }
+
+    /// <summary>
+    /// The flight ended for a reason the miner can go home from: it does, unless it is the same stop at the same spot as the
+    /// one before. A try from the same place cannot work (M2, 11 Dec: the same leg failed seven times), so the pilot is called.
+    /// </summary>
+    private static void SendHomeAfterStop(MinerFlight flight, GridInfo miner)
+    {
+        MinerCase held = cases.Of(flight.Key);
+        StopSpot stop = new(flight.EndReason, flight.EndState, flight.EndPlace);
+        if (held.StoppedAgain(stop))
+        {
+            held.GoesHome = false;
+            FlightLog.Info($"{miner.MinerTag} HOME the same stop again at the same spot ({stop.Reason} in {stop.State}): " +
+                           "no new try, it waits for the pilot");
+            return;
+        }
+        held.GoesHome = true;
     }
 
     /// <summary>
@@ -566,8 +599,12 @@ internal static class FlightControl
                 bool flying = fleet.ActiveOn(miner.Grid) != null;
                 PilotChange change = pilots.Update(miner.Key, ShipAccess.HasPilot(miner), flying);
                 if (change == PilotChange.None) continue;
-                if (change == PilotChange.Entered) Results.Remove(miner.Key);
-                if (change == PilotChange.Left && miner.Home != null && fleet.ActiveOn(miner.Grid) == null) AutoHome.Add(miner.Grid);
+                // The pilot sorted it out: what was held against the miner before is old (M2, 11 Dec: after the pilot left, "3 tries
+                // did not dock it" was said without a try, from the count of the tries before).
+                MinerCase held = cases.Of(miner.Key);
+                held.PilotChanged();
+                if (change == PilotChange.Left && miner.Home != null && fleet.ActiveOn(miner.Grid) == null)
+                    (held.GoesHome, held.PilotHome) = (true, true);
                 FlightLog.Info($"PILOT {miner.MinerTag} {change}");
                 StatusLightBlocks.Show(miner.MinerTag, miner,
                     change == PilotChange.Entered ? StatusLights.Pilot : StatusLights.Off);
@@ -616,9 +653,12 @@ internal static class FlightControl
             FlightPlan plan = Preflight.Check(session, scan, miner, ProbeEngine.Ore, out StartRefusal refusal);
             MinerFlight flight = fleet.ActiveOn(miner.Grid);
             bool flying = flight != null;
+            SaveMatch? saved = flying ? null : Saved(scan, miner);
             (string status, StatusTone tone) = flying ? (flight.Status, flight.Tone)
-                : Results.TryGetValue(miner.Key, out (string Text, StatusTone Tone, bool LeftDock) result) ? (result.Text, result.Tone)
+                : cases.Find(miner.Key)?.Result is { } result ? (result.Text, result.Tone)
                 : plan != null ? (FlightText.Ready, StatusTone.Normal)
+                // Outside the dock with a home and a way back: not "not docked", Dock brings it home (M2, 11 Dec).
+                : saved != null && refusal.Problem == StartProblem.NotDockedOnMother ? (FlightText.WaitsForPilot, StatusTone.Waiting)
                 : (FlightText.Refused(refusal), refusal.Problem == StartProblem.CargoOverMaximum
                     ? StatusTone.Waiting // its text is "Unload waiting"
                     : StatusTone.Problem);
@@ -629,7 +669,7 @@ internal static class FlightControl
                     Listed(scan, miner),
                     now, load.MaxMass),
                 CanStart: plan != null && fleet.ActiveOf(miner.Key) == null,
-                CanDock: flying ? flight.CanDock : Saved(scan, miner) != null, CanStop: flying,
+                CanDock: flying ? flight.CanDock : saved != null, CanStop: flying,
                 Mining: flying ? oreCount.WithAmount(miner.Key, Mining(flight.Target, miner), now) : null,
                 Info: sheets.For(scan, miner, now), Setup: MinerSettings.Of(miner.Name)));
         }
@@ -651,6 +691,7 @@ internal static class FlightControl
 
     private static void Forget()
     {
+        WorldFiles.Detach();
         fleet.Clear();
         cachedScan = null;
         lastWholeWorld = 0;
@@ -659,9 +700,8 @@ internal static class FlightControl
         oreOffered = oreWarmed = autoHomeChecked = false;
         sheets.Clear();
         current = null;
-        Results.Clear();
+        cases.Clear();
         loaded = new List<SavedFlight>();
-        notedSaves.Clear();
         homes.Forget();
         HomeRegistry.Forget();
         shownHome = null;

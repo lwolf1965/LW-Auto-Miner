@@ -78,4 +78,13 @@ public static class HomeTests
         Assert.False(MinedRules.IsMined(false, "x : Vanilla\\Items\\Components\\SteelPlate\\SteelPlate.def"), "a part");
         Assert.False(MinedRules.IsMined(false, null), "unknown");
     }
+
+    public static void AHomeNameIsKnownAfterItIsKept()
+    {
+        Assert.True(!HomeIds.IsKnownName("Grid[Nobody]"), "not kept yet");
+        HomeIds.KnowName("Grid[Big Dady]");
+        HomeIds.KnowName(null);
+        Assert.True(HomeIds.IsKnownName("Grid[Big Dady]"), "kept");
+        Assert.True(!HomeIds.IsKnownName(null), "null");
+    }
 }

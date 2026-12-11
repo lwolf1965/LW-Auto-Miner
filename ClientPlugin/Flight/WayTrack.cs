@@ -36,6 +36,18 @@ internal static class WayTrack
     }
 
     /// <summary>
+    /// The way without corners that lie closer than <paramref name="minimum"/> to the one before (saved ways of M2, 11 Dec,
+    /// had six corners 0.0 m apart from tries that did not move).
+    /// </summary>
+    public static List<Vector3> Apart(IEnumerable<Vector3> way, double minimum = 1)
+    {
+        List<Vector3> kept = new();
+        foreach (Vector3 corner in way)
+            if (kept.Count == 0 || (corner - kept[^1]).Length() >= minimum) kept.Add(corner);
+        return kept;
+    }
+
+    /// <summary>
     /// Drops corners until <paramref name="kept"/> are left: each time the one whose loss changes the way least (the most
     /// straight one). The first corner, nearest the dock, and the newest always stay.
     /// </summary>

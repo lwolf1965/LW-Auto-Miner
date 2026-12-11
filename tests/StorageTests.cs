@@ -32,7 +32,6 @@ public static class StorageTests
         {
             Config config = ConfigStorage.Load(folder);
             Assert.Equal(30, config.MinLineCells, "cells");
-            Assert.True(!config.Diagnostics, "developer tools off");
             Assert.True(File.Exists(Path.Combine(folder, "Config.xml")), "file written so that it can be edited");
         }
         finally { Delete(folder); }
@@ -52,14 +51,12 @@ public static class StorageTests
             Config config = ConfigStorage.Load(folder);
             config.MinLineCells = 77;
             config.LineSpacingPercent = 60;
-            config.Diagnostics = true;
             config.SetDrills("Miner [M2]", DrillSetting.Down);
             ConfigStorage.Save(config);
 
             Config read = ConfigStorage.Load(folder);
             Assert.Equal(77, read.MinLineCells, "cells");
             Assert.Equal(60, read.LineSpacingPercent, "spacing");
-            Assert.True(read.Diagnostics, "diagnostics");
             Assert.True(read.DrillsOf("Miner [M2]") == DrillSetting.Down, "drills down by grid name");
             Assert.True(read.DrillsOf("Miner [M3]") == DrillSetting.Front, "others front");
         }
@@ -90,69 +87,6 @@ public static class StorageTests
             Config config = ConfigStorage.Load(folder);
             Assert.Equal(500, config.MinLineCells, "cells top");
             Assert.Equal(50, config.LineSpacingPercent, "spacing bottom");
-        }
-        finally { Delete(folder); }
-    }
-
-    public static void SavedFlightsAreWrittenAndReadBack()
-    {
-        string folder = NewFolder();
-        try
-        {
-            FlightSaveStore.Open(folder);
-            FlightSaveStore.Add(SaveTests.Make(FlightState.FlyHome));
-            FlightSaveStore.Add(SaveTests.Make(FlightState.DrillCollect, tag: "[M2]", drill: true));
-            IReadOnlyList<SavedFlight> read = FlightSaveStore.Read();
-            Assert.Equal(2, read.Count, "two records");
-            Assert.True(read.Any(f => f.MinerTag == "[M2]" && f.Drill != null), "drill record");
-            Assert.True(!File.Exists(Path.Combine(folder, "LwAutoMiner-saved-flights.json.tmp")), "no temporary file left");
-        }
-        finally { Delete(folder); }
-    }
-
-    public static void ABrokenSavedFlightsFileIsNotUsedAndNotOverwritten()
-    {
-        string folder = NewFolder();
-        try
-        {
-            string path = Path.Combine(folder, "LwAutoMiner-saved-flights.json");
-            File.WriteAllText(path, "{ this is not json");
-            FlightSaveStore.Open(folder);
-            Assert.Equal(0, FlightSaveStore.Read().Count, "nothing read");
-            FlightSaveStore.Add(SaveTests.Make(FlightState.FlyHome));
-            Assert.Equal("{ this is not json", File.ReadAllText(path), "the unreadable file is left as it is");
-        }
-        finally { Delete(folder); }
-    }
-
-    public static void AFileFromANewerFormatIsNotOverwritten()
-    {
-        string folder = NewFolder();
-        try
-        {
-            string path = Path.Combine(folder, "LwAutoMiner-saved-flights.json");
-            string newer = "{\"Version\": 99, \"Flights\": []}";
-            File.WriteAllText(path, newer);
-            FlightSaveStore.Open(folder);
-            FlightSaveStore.Add(SaveTests.Make(FlightState.FlyHome));
-            Assert.Equal(newer, File.ReadAllText(path), "kept for the newer plugin");
-        }
-        finally { Delete(folder); }
-    }
-
-    public static void LiveRecordsAreKeptApartAndClearedWhenTheFlightEnds()
-    {
-        string folder = NewFolder();
-        try
-        {
-            FlightSaveStore.Open(folder);
-            SavedFlight live = SaveTests.Make(FlightState.FlyHome);
-            FlightSaveStore.AddLive(live);
-            Assert.Equal(1, FlightSaveStore.Read().Count, "live record is found");
-            FlightSaveStore.Open(folder); // a new game start reads the file again
-            Assert.Equal(1, FlightSaveStore.Read().Count, "and it survives a restart");
-            FlightSaveStore.ClearLive(live.MinerTag, live.MotherName);
-            Assert.Equal(0, FlightSaveStore.Read().Count, "gone when the flight ends");
         }
         finally { Delete(folder); }
     }

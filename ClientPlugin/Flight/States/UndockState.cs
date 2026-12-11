@@ -33,8 +33,20 @@ internal sealed class UndockState : IFlightState
         int switched = Ship.Of(context.Miner).Thrusters.SwitchOn(context.Tag);
         thrustersWaiting = switched > 0;
         if (thrustersWaiting) FlightLog.Info($"{context.Tag} UNDOCK switched on {switched} thrusters, waiting for thrust");
-        else LeaveIfClear();
+        else
+        {
+            HoldThrust();
+            LeaveIfClear();
+        }
         return StateOutcome.Running;
+    }
+
+    /// <summary>The thrust limits count from here to the dock or the stop (Lone 11 Dec).</summary>
+    private void HoldThrust()
+    {
+        ShipCargo cargo = Ship.Of(context.Miner).Cargo;
+        if (cargo.HoldDrive())
+            FlightLog.Info($"{context.Tag} CARGO thrust limits held for this trip: weakest {cargo.HeldDrive!.Value.Thrust.Weakest:0} N");
     }
 
     public StateOutcome Tick(double dt) => leaving ? Release(dt) : Wait(dt);
@@ -51,6 +63,7 @@ internal sealed class UndockState : IFlightState
         if (thrustersWaiting)
         {
             thrusterSeconds += dt;
+            KeepThrustersOn(); // an automation block may switch them off again while the miner is still connected
             if (!Ship.Of(context.Miner).Thrusters.Ready())
             {
                 if (thrusterSeconds <= ThrusterTimeout) return StateOutcome.Running;
@@ -59,6 +72,7 @@ internal sealed class UndockState : IFlightState
                 return StateOutcome.Fail(StopReason.ThrustersDidNotStart);
             }
             thrustersWaiting = false;
+            HoldThrust();
             trafficAge = TrafficInterval; // look at the way at once
             FlightLog.Info($"{context.Tag} UNDOCK thrust is there {thrusterSeconds:0.00} s after the switch-on");
         }
@@ -80,9 +94,20 @@ internal sealed class UndockState : IFlightState
         context.Plan.Connector.RequestDisconnect();
     }
 
+    /// <summary>
+    /// Before the unlock: thrusters that are off are switched on, all of them, so the limits are read with all of them (Lone 11 Dec).
+    /// After the unlock a player who switches them off to save fuel is right: the plugin leaves that alone.
+    /// </summary>
+    private void KeepThrustersOn()
+    {
+        int switched = Ship.Of(context.Miner).Thrusters.SwitchOn(context.Tag);
+        if (switched > 0) FlightLog.Info($"{context.Tag} UNDOCK {switched} thrusters were off again: switched on");
+    }
+
     private StateOutcome Release(double dt)
     {
         seconds += dt;
+        HoldThrust(); // a no-op once it is held; after the unlock the thrusters are the player's: not switched on again
         bool connected = context.Plan.Connector.IsConnected;
         bool parked = context.Grid.HasActiveParkingBrake;
         if (connected || parked)

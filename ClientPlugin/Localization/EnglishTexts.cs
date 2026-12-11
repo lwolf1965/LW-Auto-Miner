@@ -82,6 +82,7 @@ internal sealed class EnglishTexts : UiTexts
 
     public override string Ready => "Ready";
     public override string MinerLost => "Lost: no saved flight, fly it to the dock";
+    public override string WaitsForPilot => "Waits for the pilot: Dock brings it home";
     public override string PilotInControl => "Pilot in control";
     public override string UnloadWaiting => "Unload waiting";
     public override string Undocking => "Undocking";

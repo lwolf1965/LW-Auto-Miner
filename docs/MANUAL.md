@@ -10,10 +10,14 @@ unloading stays with you or with LW Cargo Manager.
 > Alpha: use a test world first. The miner starts docked in open space, not inside a hangar.
 
 ## 1. Setup
-1. Tag each miner `[M1]`, `[M2]` ... in its grid name. Dock it with **one** connector on its home: a base or a ship.
-   The home needs no tag. The grid and the connector that the miner is docked on are its home; the plugin remembers them.
+1. Tag each miner `[M1]`, `[M2]` ... in its grid name. Dock it on its home: a base or a ship (with more than one
+   connector locked, the first one counts). The home needs no tag. The grid and the connector that the miner is docked on
+   are its home; the plugin keeps them in the miner's own settings, one file per world (`LwAutoMiner\Worlds` in the game's user-data folder, written whenever the game saves the world), not in a flight.
    Dock the miner on another grid or connector, by hand, and that is its new home. Several homes are fine.
-2. A miner that was never docked has no home.
+   Docking on a grid that is not yours changes nothing.
+   **The home grid's name must be unique** among your grids. The game gives every grid a new id at each start, so after
+   a load the plugin finds the home again by its grid name and connector name. If two of your grids share a name, rename one.
+2. A miner that was never docked has no home; its dialog offers to assign one, as before.
 3. The miner needs, working, on its own grid: an **antenna** (kept on; the home needs one too), an **ore detector**,
    a **gyroscope**, a **cockpit or flight controls**, **drills**, and **thrusters in all six directions**. A thruster that is
    only switched off counts: the plugin switches thrusters on at undock.
@@ -82,9 +86,6 @@ Pulsar's settings button of the plugin. Saved in `Config.xml` in the plugin data
 
 A running flight keeps its line settings. Press **Stop** and **Start** to use new ones.
 
-**Diagnostics** is not in the window. It is a switch in `Config.xml` for bug hunting: `<Diagnostics>true</Diagnostics>`.
-Close the game, edit the file, start the game. It turns on the world and ship reports, the recorder of manual mining, the
-yield probe and the collect logs. They scan the world and write big files, so leave it off when you just play.
 
 ## 7. Good to know
 * **Language:** the plugin follows the game language. It has 14: English, Czech, German, Spanish, French, Italian, Japanese,
@@ -92,7 +93,9 @@ yield probe and the collect logs. They scan the world and write big files, so le
   shows English. English and Russian are the reviewed ones; the others are not checked by native speakers yet.
 * **All tonnages are approximate.** The plugin counts ore cells in the marker's box and multiplies by a measured mass per cell
   (it differs by ore: iron about 357 kg, silicon 194, gold 176, nickel 37, magnesium 39; other ores use a default).
-  It is enough to decide what to drill, not to plan to the tonne.
+  It is enough to decide what to drill, not to plan to the tonne. The figures are for the game as it is (vanilla): they give the
+  size of a deposit to choose by. Mods that change drills, containers or the ore flow give other numbers, and there are too many
+  combinations to support; the tonnage of a modded game is for orientation only.
 * **Hydrogen tanks:** a tank in `Auto` mode gives and takes hydrogen. A docked miner with full tanks next to a registration grid with
   space can lose its hydrogen to it. Put the miner's tanks in `Charge` mode while docked (the plugin does not
   change tank modes). Thrusters can be left off while docked: the plugin switches them on at undock.
@@ -101,8 +104,7 @@ yield probe and the collect logs. They scan the world and write big files, so le
 
 ## 8. Logs
 `%AppData%\Pulsar\Modern\Data\LwAutoMiner\`: `LwAutoMiner-flight.log` (flights; the first line of a flight shows
-`DLL written <time>`). With Diagnostics on there are also `LwAutoMiner-probe.log`, `LwAutoMiner-mother.log` and
-`LwAutoMiner-manual-*.log`. A log file is closed at about 30 MB: the old one is kept as `.previous` and a new one starts.
+`DLL written <time>`). A log file is closed at about 30 MB: the old one is kept as `.previous` and a new one starts.
 When you report a problem, attach the end of `LwAutoMiner-flight.log`.
 
 ## 9. Known limits (alpha)

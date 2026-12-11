@@ -9,6 +9,7 @@ namespace ClientPlugin.Flight;
 internal sealed class TestRestartRule
 {
     private const double SameCargoKg = 1;
+    private const double EmptyTonnes = 1; // without a maximum (thrusters off in the dock) the hold must be empty but for this
 
     private double? stillMass;
     private double still;
@@ -29,6 +30,14 @@ internal sealed class TestRestartRule
         }
         if (stillMass is { } mass && Math.Abs(load.CargoMass - mass) <= SameCargoKg) still += dt;
         else (stillMass, still) = (load.CargoMass, 0);
-        return still >= MiningScenario.TestRestartStillSeconds && FreeTonnes(load) >= MiningScenario.TestRestartFreeTonnes;
+        return still >= MiningScenario.TestRestartStillSeconds && HasRoom(load);
     }
+
+    /// <summary>
+    /// Room for the next trip. A miner whose thrusters an automation block switches off in the dock has no thrust limit
+    /// (M5, 11 Dec: unloaded at 21:52 and never started); it goes on when its hold is empty, the start check follows.
+    /// </summary>
+    private static bool HasRoom(CargoLoad load) => FreeTonnes(load) is { } free
+        ? free >= MiningScenario.TestRestartFreeTonnes
+        : load.Tonnes <= EmptyTonnes;
 }

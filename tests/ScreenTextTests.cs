@@ -24,7 +24,7 @@ public static class ScreenTextTests
         Assert.Equal("Done, docked", FlightText.Done);
         Assert.Equal("Find way home", FlightText.FindWayHome);
         Assert.Equal("Find way home: no signal", FlightText.FindWayHomeNoSignal);
-        Assert.Equal("Find way home: mother moving", FlightText.FindWayHomeMotherMoving);
+        Assert.Equal("Find way home: registration grid moving", FlightText.FindWayHomeMotherMoving);
     }
 
     public static void UnloadWaitingShowsWhyTheNextTripCannotStart()
@@ -78,7 +78,7 @@ public static class ScreenTextTests
         {
             "Not ready: two grids tagged [M2]",
             "Not ready: more than one connector locked",
-            "Not ready: not docked on mother ship", "Not ready: no antenna", "Not ready: no ore detector",
+            "Not ready: not docked on the registration grid", "Not ready: no antenna", "Not ready: no ore detector",
             "Not ready: no antenna link", "Not ready: someone in cockpit",
             "Not ready: mouse-aim steering active", "Not ready: no flight controls", "Not ready: no working gyroscope",
             "Not ready: connector direction unclear", "Not ready: no thrust along the path", "?",
@@ -163,10 +163,10 @@ public static class ScreenTextTests
         string[] expected = new[]
         {
             "error (see log)", "emergency stop (F3)", "stop button", "off the line", "ship rotated", "too fast",
-            "wrong direction", "mother ship moved", "someone in cockpit", "time limit", "obstacle", "disconnect failed",
+            "wrong direction", "registration grid moved", "someone in cockpit", "time limit", "obstacle", "disconnect failed",
             "parking brake still on", "mouse-aim steering active", "dampeners off", "no thrust", "no working gyroscope",
             "ship lost", "world is closing", "turn failed", "back out blocked", "docking failed", "stuck",
-            "miners wait for each other",
+            "miners wait for each other", "blocked, pilot interaction required",
             "not moving after undock, docked", "not moving after undock, not docked", "home has no power, docked", "home has no power, not docked|cannot hold position, docked|cannot hold position, not docked|thrusters did not start, docked", "error (see log)"
         };
         string[] actual = Enum.GetValues<StopReason>().Select(FlightText.Describe).ToArray();

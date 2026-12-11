@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Reflection;
 using ClientPlugin.Flight;
 using ClientPlugin.Localization;
@@ -35,13 +36,7 @@ public class Plugin : IPlugin
         OreFactors.Open(dataDir);
         MinerSettings.OnProblem = FlightLog.Warn;
         MinerSettings.Open(dataDir);
-        MinerSettings.TakeOver(Config.Current.DrillsDownMiners);
-        bool diagnostics = Config.Current.Diagnostics;
-        if (diagnostics)
-        {
-            ManualRecorder.Open(dataDir);
-            MotherLog.Open(dataDir);
-        }
+        WorldFiles.Open(dataDir);
         FlightLog.Info($"{Name} {Version}. {BuildInfo()}");
         UiTexts.CultureName = GameLanguage.CultureName;
         Config.Current.Apply();
@@ -52,7 +47,6 @@ public class Plugin : IPlugin
             Harmony harmony = new(Name);
             harmony.PatchAll(Assembly.GetExecutingAssembly());
             ProbeLog.Info("Patches applied.");
-            if (diagnostics) YieldProbe.Install(harmony);
         }
         catch (Exception e)
         {

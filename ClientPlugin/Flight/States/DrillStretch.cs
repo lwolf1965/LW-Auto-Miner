@@ -23,6 +23,7 @@ internal sealed class DrillStretch
     private readonly BodyRescan bodySearch = new();
     private readonly LineOreWatch lineOre;
     private bool blocked;
+    private readonly CargoGrowth growth = new();
 
     public DrillStretch(FlightContext context)
     {
@@ -95,11 +96,15 @@ internal sealed class DrillStretch
 
     private void CheckCargo()
     {
+        double elapsed = cargoAge;
         cargoAge = 0;
         CargoLoad load = ShipAccess.ReadCargoLoad(context.Miner);
         LogCargo($"depth={Depth:0.000} noProgress={progress.Seconds:0.0} s restarts={leg.Restarts} " +
                  $"{lineOre.Describe()} drills={run.Drills.Describe()}", load);
-        if (!load.Full) return;
+        bool soon = growth.FullSoon(load, elapsed);
+        if (soon && !load.Full)
+            FlightLog.Info($"{context.Tag} CARGO growing {growth.RateKgPerSecond:0} kg/s: {load.CargoMass:0} kg, max {load.MaxMass?.ToString("0")} kg, stopping early");
+        if (!load.Full && !soon) return;
         context.CargoFull = true;
         leg.EndHere("cargo limit reached");
     }

@@ -5,6 +5,7 @@ using ClientPlugin.Record;
 using ClientPlugin.Ui;
 using HarmonyLib;
 using Keen.Game2.Client.Input;
+using Keen.Game2.Game.SessionComponents;
 using Keen.VRage.Core.Game.Systems;
 
 namespace ClientPlugin.Patches;
@@ -29,7 +30,16 @@ internal static class SessionUpdatePatch
         Hotkeys.Poll(__instance);
         FlightControl.OnUpdate(__instance, __0);
         ProbeEngine.OnUpdate(__instance, __0);
-        ManualRecorder.OnUpdate(__instance, __0);
-        YieldProbe.OnUpdate(__instance, __0);
     }
+}
+
+/// <summary>
+/// The game saves the world (every kind: Save, Save as, autosave, the save when leaving): the miners' settings and homes
+/// are written to the world's own file at the same moment, so after "exit without saving" or a crash they match the save
+/// the world goes back to. Found by name: a renamed method only disables the file (Harmony logs it at start).
+/// </summary>
+[HarmonyPatch(typeof(WorldSessionComponent), "SaveSessionStateToContainerAsync")]
+internal static class WorldSavePatch
+{
+    private static void Prefix(WorldSessionComponent __instance) => WorldFiles.WorldSaving(__instance);
 }

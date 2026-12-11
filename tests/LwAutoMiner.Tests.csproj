@@ -27,6 +27,7 @@
     <Compile Include="../ClientPlugin/Flight/WayBack.cs" Link="Plugin/WayBack.cs" />
     <Compile Include="../ClientPlugin/Flight/WayTrack.cs" Link="Plugin/WayTrack.cs" />
     <Compile Include="../ClientPlugin/Flight/CargoStall.cs" Link="Plugin/CargoStall.cs" />
+    <Compile Include="../ClientPlugin/Flight/CargoGrowth.cs" Link="Plugin/CargoGrowth.cs" />
     <Compile Include="../ClientPlugin/Flight/MotherMotion.cs" Link="Plugin/MotherMotion.cs" />
     <Compile Include="../ClientPlugin/Flight/CollectSweep.cs" Link="Plugin/CollectSweep.cs" />
     <Compile Include="../ClientPlugin/Flight/LineOreRule.cs" Link="Plugin/LineOreRule.cs" />
@@ -93,6 +94,7 @@
     <Compile Include="../ClientPlugin/Flight/StepState.cs" Link="Plugin/StepState.cs" />
     <Compile Include="../ClientPlugin/Flight/StatusLight.cs" Link="Plugin/StatusLight.cs" />
     <Compile Include="../ClientPlugin/Flight/PilotWatch.cs" Link="Plugin/PilotWatch.cs" />
+    <Compile Include="../ClientPlugin/Flight/MinerCase.cs" Link="Plugin/MinerCase.cs" />
     <Compile Include="../ClientPlugin/Flight/GapRules.cs" Link="Plugin/GapRules.cs" />
     <Compile Include="../ClientPlugin/Flight/ReachRules.cs" Link="Plugin/ReachRules.cs" />
     <Compile Include="../ClientPlugin/Flight/PowerTally.cs" Link="Plugin/PowerTally.cs" />
@@ -105,11 +107,8 @@
     <Compile Include="../ClientPlugin/Flight/ResumeRules.cs" Link="Plugin/ResumeRules.cs" />
     <Compile Include="../ClientPlugin/Flight/MinedRules.cs" Link="Plugin/MinedRules.cs" />
     <Compile Include="../ClientPlugin/Ui/OreChoice.cs" Link="Plugin/OreChoice.cs" />
-    <Compile Include="../ClientPlugin/Record/YieldTally.cs" Link="Plugin/YieldTally.cs" />
-    <Compile Include="../ClientPlugin/Record/RecordMath.cs" Link="Plugin/RecordMath.cs" />
     <Compile Include="../ClientPlugin/Record/RayDirections.cs" Link="Plugin/RayDirections.cs" />
     <Compile Include="../ClientPlugin/Record/RunLength.cs" Link="Plugin/RunLength.cs" />
-    <Compile Include="../ClientPlugin/Record/RecordCheck.cs" Link="Plugin/RecordCheck.cs" />
     <Compile Include="../ClientPlugin/KeySettings.cs" Link="Plugin/KeySettings.cs" />
     <Compile Include="../ClientPlugin/Settings/KeyNames.cs" Link="Plugin/KeyNames.cs" />
     <Compile Include="../ClientPlugin/Flight/LineSettings.cs" Link="Plugin/LineSettings.cs" />

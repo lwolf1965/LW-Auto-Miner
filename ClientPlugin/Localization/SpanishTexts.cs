@@ -89,6 +89,7 @@ internal sealed class SpanishTexts : UiTexts
 
     public override string Ready => "Listo";
     public override string MinerLost => "Perdido: sin vuelo guardado, llévelo al muelle";
+    public override string WaitsForPilot => "Espera al piloto: Dock lo lleva a casa";
     public override string PilotInControl => "Piloto al mando";
     public override string UnloadWaiting => "Esperando descarga";
     public override string Undocking => "Desacoplando";

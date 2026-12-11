@@ -53,4 +53,11 @@ public static class ResumePointTests
         Assert.True(Transitions.Next(FlightState.TunnelFlight, FlightSignal.AtResumePoint) == FlightState.DrillCollect,
             "collect, not remove");
     }
+
+    public static void AMinerAtTheEndOfItsLineIsNotAProblemOfTheTunnel()
+    {
+        Assert.True(ResumeRules.AtLineEnd(59.738, 60), "11 Dec: M5 at 59.7 of 60.0 m");
+        Assert.True(!ResumeRules.AtLineEnd(30, 60), "half way");
+        Assert.True(ResumeRules.TunnelProblem(0.04, 6.9, 59.738, 60, false) != null, "the tunnel rule alone still says no");
+    }
 }

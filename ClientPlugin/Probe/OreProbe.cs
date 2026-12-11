@@ -13,7 +13,6 @@ namespace ClientPlugin.Probe;
 /// </summary>
 internal sealed class OreProbe
 {
-    private const int LoggedPerDetector = 20;
 
     internal sealed class Watch
     {
@@ -47,8 +46,7 @@ internal sealed class OreProbe
         OreDetectorComponent.OreDetectionAddedSignal.Subscribe(entity, (_, id, deposit) =>
         {
             watch.Deposits[id] = deposit;
-            if (++watch.Added <= LoggedPerDetector)
-                ProbeLog.Info($"ORE + {watch.Owner}: {ShipReport.Describe(deposit)}");
+            watch.Added++;
         });
         OreDetectorComponent.OreDetectionRemovedSignal.Subscribe(entity, (_, id, _) =>
         {

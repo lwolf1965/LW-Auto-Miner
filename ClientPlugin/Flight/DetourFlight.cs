@@ -31,6 +31,9 @@ internal sealed class DetourFlight
     public double Length => leg?.Length ?? 0;
     public bool Flying => part == Part.Fly;
 
+    /// <summary>The waypoint the flight is at or on its way to.</summary>
+    public Vector3D Current => waypoints[System.Math.Min(next, waypoints.Length - 1)];
+
     public void Resumed() => leg?.Resumed();
 
     /// <summary>The Dock button: no more turning; a leg in flight brakes where it is.</summary>

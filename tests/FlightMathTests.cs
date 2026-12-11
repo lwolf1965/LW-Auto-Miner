@@ -177,4 +177,19 @@ public static class ScenarioAndTextTests
             Assert.True(FlightText.Describe(reason) != fallback, reason + " has no text");
         }
     }
+
+    /// <summary>M1, 11 Dec: 137 t on 107 kN to the side. At the share 0.3 it gets 0.235 m/s2, under the game's 0.3, so the side correction did nothing.</summary>
+    public static void TheInputCapFollowsTheMassAndThrustOfThisStep()
+    {
+        const double thrust = 107_404;
+        Assert.True(FlightMath.TryInput(0.6, 137_128, thrust, thrust, out float loaded), "loaded");
+        Assert.True(loaded * thrust / 137_128 > 0.3, $"loaded ship gets {loaded * thrust / 137_128:0.000} m/s2");
+        Assert.True(loaded <= FlightLimits.MaxHeavyInput, $"loaded {loaded}");
+        Assert.True(FlightMath.TryInput(5, 20_000, thrust, thrust, out float empty), "empty");
+        Assert.Near(0.3, empty, "the same ship without cargo keeps the cap");
+        Assert.True(FlightMath.TryInput(0.6, 137_128, 2 * thrust, 2 * thrust, out float stronger), "two times the engines");
+        Assert.True(stronger < loaded, $"more engines, a smaller share ({stronger} against {loaded})");
+        Assert.True(FlightMath.TryInput(-100, 137_128, thrust, thrust, out float hard), "hard braking");
+        Assert.Near(-FlightLimits.InputCap(137_128, thrust), hard, "the cap works both ways");
+    }
 }

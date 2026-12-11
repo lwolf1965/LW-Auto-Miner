@@ -19,6 +19,7 @@ internal sealed class NoseCircleState : IFlightState
     private GapWatch gap;
     private double startDepth, startCargo, cargoAge;
     private readonly CargoStall stall = new();
+    private readonly CargoGrowth growth = new();
 
     public NoseCircleState(FlightContext context) => this.context = context;
 
@@ -72,7 +73,10 @@ internal sealed class NoseCircleState : IFlightState
             double elapsed = cargoAge;
             cargoAge = 0;
             CargoLoad load = ShipAccess.ReadCargoLoad(context.Miner);
-            if (load.Full || stall.Full(load, elapsed))
+            bool soon = growth.FullSoon(load, elapsed);
+            if (soon && !load.Full)
+                FlightLog.Info($"{context.Tag} CARGO growing {growth.RateKgPerSecond:0} kg/s: {load.CargoMass:0} kg, max {load.MaxMass?.ToString("0")} kg, stopping early");
+            if (load.Full || soon || stall.Full(load, elapsed))
             {
                 context.CargoFull = true;
                 end = "cargo limit reached";

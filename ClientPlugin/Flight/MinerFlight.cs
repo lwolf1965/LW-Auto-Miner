@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using ClientPlugin.Probe;
+using ClientPlugin.Record;
 using Keen.Game2.Simulation.WorldObjects.CubeGrids;
 using Keen.VRage.Core;
 using Keen.VRage.Core.Game.Systems;
@@ -52,6 +53,9 @@ internal sealed class MinerFlight
     /// <summary>The flight ended because the rays saw no rock on the way to the marker.</summary>
     /// <summary>Why the flight ended; None while it runs or when it ended well.</summary>
     public StopReason EndReason { get; private set; }
+    /// <summary>The state the flight was in when it ended, and where the ship was (null when it could not be read).</summary>
+    public FlightState EndState { get; private set; }
+    public Vector3D? EndPlace { get; private set; }
 
     public bool FoundNoRock => context.DoneReason == DoneReason.NoRockAtMarker;
     public string Name => context.Plan.Miner.Name;
@@ -83,7 +87,7 @@ internal sealed class MinerFlight
     /// <summary>
     /// Whether a Dock press still changes something. Also on the way home: it cancels the next trip.
     /// </summary>
-    public bool CanDock => Active && !context.Recalled;
+    public bool CanDock => Active && (!context.Recalled || context.ContinuesMining);
 
     /// <summary>The part of the run in or at the rock: the recorder keeps recording all through it.</summary>
     public bool AtRock => Active && Transitions.IsAtRock(machine.State);
@@ -133,6 +137,7 @@ internal sealed class MinerFlight
         foreach (DrillReach drill in DrillNose.Read(plan.Miner))
             FlightLog.Info($"{Tag} DRILL '{drill.Name}' origin={drill.Origin} toCut={drill.ToCut} cutForward={drill.CutForward}");
         LogLoad();
+        LogDrillTypes();
         FlightLog.Info($"{Tag} game thrust cut-off per world axis (MinSpeed) = {ShipAccess.MinSpeed(Grid)?.ToString("0.######") ?? "not found"}");
         ShipAccess.WriteMovement(Grid, Vector3.Zero);
         ShipAccess.EnsureDampenersOn(Grid);
@@ -147,7 +152,8 @@ internal sealed class MinerFlight
     /// <summary>
     /// Brings home a miner that a loaded world left outside, from <paramref name="first"/> on, and ends in the dock.
     /// </summary>
-    public void Resume(SavedFlight saved, FlightState first, SaveMatch match)
+    /// <param name="continueMining">After the dock the miner goes on with the next trip (it went home by itself, not by a Dock press).</param>
+    public void Resume(SavedFlight saved, FlightState first, SaveMatch match, bool continueMining = false)
     {
         FlightLog.Info($"RESUME {Tag} saved in {saved.State} at {saved.SavedAt:yyyy-MM-dd HH:mm:ss} ({saved.Why}), trip {saved.Trip}, " +
                        $"ore={saved.Target.Ore}; the miner is {match.Metres:0.000} m and {match.Degrees:0.00} deg from the record; " +
@@ -155,9 +161,15 @@ internal sealed class MinerFlight
         FlightLog.Info($"{Tag} HOME '{context.Plan.Mother.Name}' miner key={Key}");
         LogShipPoint(context.Plan);
         LogLoad();
+        LogDrillTypes();
         ShipAccess.WriteMovement(Grid, Vector3.Zero);
         ShipAccess.EnsureDampenersOn(Grid);
-        context.Restore(saved);
+        context.Restore(saved, continueMining);
+        if (continueMining)
+        {
+            if (context.ContinueDrilling(saved, out string why)) first = context.AtLineEnd ? FlightState.ReturnToStart : FlightState.DrillRemove;
+            else if (why != null) FlightLog.Info($"{Tag} RESUME drilling does not go on: {why}; the miner goes home");
+        }
         FlightLog.Info($"{Tag} RESUME {context.DescribeDocking()}");
         Follow(machine.Start(first));
     }
@@ -317,6 +329,12 @@ internal sealed class MinerFlight
     public void Recall()
     {
         if (!CanDock) return;
+        // A miner that goes home by itself to go on mining (also while it waits for another miner): Dock cancels the going on.
+        if (context.CancelContinuesMining())
+        {
+            FlightLog.Info($"{Tag} RECALL dock pressed in state {machine.State}: it docks and stays");
+            return;
+        }
         context.Recalled = true;
         FlightLog.Info($"{Tag} RECALL dock pressed in state {machine.State}: going home");
     }
@@ -389,6 +407,23 @@ internal sealed class MinerFlight
         machine.Resumed();
     }
 
+    /// <summary>Log only: the cut shapes, drilling speed and conversions of the drill types (a mod can change them).</summary>
+    private void LogDrillTypes()
+    {
+        try
+        {
+            foreach (DrillFact fact in DrillFacts.Read(context.Plan.Miner))
+            {
+                if (fact.Warn) FlightLog.Warn($"{Tag} {fact.Text}");
+                else FlightLog.Info($"{Tag} {fact.Text}");
+            }
+        }
+        catch (Exception e)
+        {
+            FlightLog.Warn($"{Tag} DRILLTYPE not readable: {e.Message}");
+        }
+    }
+
     /// <summary>Log only: weight against the highest weight that can start at any angle. No limit is applied.</summary>
     private void LogLoad()
     {
@@ -440,13 +475,15 @@ internal sealed class MinerFlight
     {
         if (!Active) return;
         EndReason = reason;
+        EndState = machine.State;
+        EndPlace = PlaceNow();
         if (reason == StopReason.WorldClosing && !held) Remember("world closing");
         // A miner that stops outside the dock keeps its dock registration, so that Dock works after a load.
         else if (reason != StopReason.WorldClosing) Remember($"flight ended: {reason}");
         FlightSaveStore.ClearLive(Tag, context.Plan.Mother.Name);
         bool released = ReleaseControls(Grid, Tag);
         context.Drill?.Drills.Stop();
-        Ship.Of(context.Miner).Cargo.ReleaseEmptyWeight();
+        Ship.Of(context.Miner).Cargo.ReleaseTrip();
         if (reason != StopReason.WorldClosing) AbandonState();
         endStatus = reason switch
         {
@@ -460,6 +497,18 @@ internal sealed class MinerFlight
         power.End(Tag);
         FlightLog.Info($"END {Tag}: {Status} (flight {flightSeconds:0.0} s, input released={released}, " +
                        $"input differences={context.Input.Differences})");
+    }
+
+    private Vector3D? PlaceNow()
+    {
+        try
+        {
+            return FlightContext.GridPoseOf(Grid).Position;
+        }
+        catch (Exception)
+        {
+            return null; // a lost ship
+        }
     }
 
     /// <summary>Undoes what the state would leave on, as the connector pull of a docking that is not done.</summary>

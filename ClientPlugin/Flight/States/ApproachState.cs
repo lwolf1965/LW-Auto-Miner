@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Keen.VRage.Library.Mathematics;
 
 namespace ClientPlugin.Flight;
@@ -23,6 +24,17 @@ internal sealed class ApproachState : IFlightState
     private Vector3 shift;
     private Vector3D legStart;
 
+    /// <summary>
+    /// The way round the mother ship ended at rock (M5, 11 Dec: the shortest way went up into an asteroid and the flight
+    /// stopped, with the other side of the ship free): the ship comes to rest, then the next way is planned from there.
+    /// </summary>
+    private const int MaxDetourTries = 2;
+    private const double RestSpeed = 0.05, RestWait = 20;
+    private readonly List<Vector3D> blockedWaypoints = new();
+    private StepState detourFailure;
+    private double resting;
+    private bool waitingToRest;
+
     public ApproachState(FlightContext context) => this.context = context;
 
     public string Status => detour != null ? FlightText.Travelling(detour.Along, detour.Length)
@@ -39,11 +51,17 @@ internal sealed class ApproachState : IFlightState
 
     public StateOutcome Enter()
     {
-        // The first trip, straight over open space: if the way crosses the mother ship, go around her first.
-        if (context.SavePoint == null && !context.Plan.Level)
-            detour = MotherDetour.Plan(context, context.Target.Position, "out");
+        // Straight over open space: if the way crosses the mother ship, go around her first. Later trips too: she may have
+        // moved since the last one (M1, 11 Dec: the second trip flew 377 m straight to the save point and met her after 12 m).
+        if (!context.Plan.Level)
+            detour = MotherDetour.Plan(context, DetourGoal(), context.SavePoint == null ? "out" : "out to the save point");
         return detour != null ? StateOutcome.Running : BeginLeg();
     }
+
+    /// <summary>Where the flight is going: the ore marker on the first trip, the save point on later ones.</summary>
+    private Vector3D DetourGoal() => context.SavePoint == null
+        ? context.Target.Position
+        : ShipAccess.BoxCentre(context.Grid) + (Vector3D)context.WayToSavePoint();
 
     private StateOutcome BeginLeg()
     {
@@ -73,10 +91,13 @@ internal sealed class ApproachState : IFlightState
 
     public StateOutcome Tick(double dt)
     {
+        if (waitingToRest) return WaitToRest(dt);
         if (detour != null)
         {
             if (context.Recalled) detour.EndHere("dock button");
             StepState around = detour.Tick(dt);
+            if (around.Failure == StopReason.Obstacle && !context.Recalled && blockedWaypoints.Count < MaxDetourTries)
+                return DetourBlocked(around);
             if (around.Failure != StopReason.None) return StateOutcome.From(around);
             if (!around.Arrived) return StateOutcome.Running;
             detour = null;
@@ -97,6 +118,32 @@ internal sealed class ApproachState : IFlightState
         FlightLog.Info($"{context.Tag} DRILL not started: the rays saw no rock on the way to the marker");
         context.DoneReason = DoneReason.NoRockAtMarker;
         return StateOutcome.Raise(FlightSignal.NoRock);
+    }
+
+    private StateOutcome DetourBlocked(StepState failure)
+    {
+        blockedWaypoints.Add(detour.Current);
+        FlightLog.Info($"{context.Tag} DETOUR blocked at {detour.Along:0.0} of {detour.Length:0.0} m: waits until the ship stands, " +
+                       $"then the next way round (try {blockedWaypoints.Count} of {MaxDetourTries})");
+        (detourFailure, waitingToRest, resting) = (failure, true, 0);
+        context.Input.WriteMoveAndTurn(Vector3.Zero, Vector3.Zero);
+        return StateOutcome.Running;
+    }
+
+    private StateOutcome WaitToRest(double dt)
+    {
+        resting += dt;
+        context.Input.WriteMoveAndTurn(Vector3.Zero, Vector3.Zero);
+        if (context.Recalled) return StateOutcome.Raise(FlightSignal.Recall);
+        if (ShipAccess.Velocity(context.Grid).Length() > RestSpeed && resting < RestWait) return StateOutcome.Running;
+        waitingToRest = false;
+        detour = MotherDetour.Plan(context, DetourGoal(), "out, other way", blockedWaypoints);
+        if (detour == null)
+        {
+            FlightLog.Warn($"{context.Tag} DETOUR no other way round the mother ship is free of the first one that was blocked");
+            return StateOutcome.From(detourFailure);
+        }
+        return StateOutcome.Running;
     }
 
     private StateOutcome Recover(StopReason why)

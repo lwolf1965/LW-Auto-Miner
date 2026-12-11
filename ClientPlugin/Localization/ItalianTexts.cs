@@ -88,6 +88,7 @@ internal sealed class ItalianTexts : UiTexts
 
     public override string Ready => "Pronto";
     public override string MinerLost => "Perso: nessun volo salvato, portalo al dock";
+    public override string WaitsForPilot => "Attende il pilota: Dock lo riporta alla base";
     public override string PilotInControl => "Pilota ai comandi";
     public override string UnloadWaiting => "In attesa dello scarico";
     public override string Undocking => "Distacco";

@@ -97,6 +97,30 @@ public static class ShipCargoTests
         Assert.True(cargo.HeldEmptyWeight == null, "released");
     }
 
+    public static void TheThrustLimitsOfTheUndockCountUntilTheTripEnds()
+    {
+        FakeSensors sensors = new();
+        ShipCargo cargo = new(sensors);
+        double before = cargo.Load().MaxMass!.Value;
+        Assert.True(cargo.HoldDrive(), "taken at the undock");
+        sensors.Down = 0; // an automation block switched the thrusters off in the dock (M5, 11 Dec)
+        Assert.Near(before, cargo.Load().MaxMass!.Value, "still the limit of the undock");
+        Assert.False(cargo.HoldDrive(), "the first one stays");
+        cargo.ReleaseTrip();
+        Assert.True(cargo.Load().MaxMass == null, "read live again");
+    }
+
+    public static void ThrustThatIsNotThereIsNotHeld()
+    {
+        FakeSensors sensors = new() { Down = 0 };
+        ShipCargo cargo = new(sensors);
+        Assert.False(cargo.HoldDrive(), "a direction without thrust");
+        sensors.Down = 600_000;
+        sensors.NoDrive = true;
+        Assert.False(cargo.HoldDrive(), "no drive");
+        Assert.True(cargo.HeldDrive == null, "nothing held");
+    }
+
     public static void TheMaximumIsTheSmallerOfThrustAndStorageAndUnknownWithoutThrust()
     {
         FakeSensors sensors = new() { StorageMax = 1000 };
