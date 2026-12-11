@@ -15,6 +15,11 @@
 * Short legs near rock: the obstacle rays of a turning leg look only 1.5 m past its end, so a short move home beside the rock is not stopped by rock beyond it.
 * A restored flight that goes home by itself (no drill run) finds the asteroid bodies itself and plans its way home like any other.
 * Miner dialog: a click on the miner's name opens its own window with all its data and its settings, Apply and Cancel. The drills side and the line spacing (own value, or the plugin's) are settings of the miner, kept in `LwAutoMiner-miner-settings.json`; the drills dropdown left the ore dialog. Locked during a flight. Texts in all 14 languages.
+* Registration grid: the dock point is reached over a point on the dock line when it lies inside the grid's box (a connector in a recess or on the far side): the way goes round the box to that point and the last move runs along the dock line. Log line `DETOUR home: the dock point is inside her box`.
+* Cargo stall: a hold is called full when little ore comes in only above 0.9 of the load limit (it was half), so a thin deposit or a stuck miner no longer sends a half-empty miner home.
+* A grid is used only when every block the plugin could switch is yours; before, the owner of the first block decided (PluginHub re-review note).
+* Another miner in the way of a leg now makes the miner stand and wait until it is gone, also on the last move into the dock (two miners coming home together); before, only the straight legs waited and the last move ended the flight with "obstacle". The heading is held while it waits, and the time does not count for the leg. After 180 s it stops as with any obstacle.
+* The look along the way home (the check of saved corners and of the planned moves) now looks from the same faces the flight does; a slanted way looked from one face only, so a way found clear could stop the flight later.
 
 ## 0.1.1.0 - first alpha release
 * Flight: undock, fly to an ore marker, drill, come home, dock, wait for unloading, next trip.

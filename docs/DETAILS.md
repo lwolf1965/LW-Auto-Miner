@@ -310,9 +310,9 @@ does not put your old settings back; brightness is not changed. Not tested in ga
 **World save:** the flight is not ended. Drills off, input zero, dampeners hold; after the save it goes on in the same
 state (`HOLD` and `CONTINUE` in the log). Not tested in game yet.
 
-**Homes.** A miner's home is the tagged mother ship it is docked on. It flies from there and returns there, however
-many mother ships there are. A miner that is not docked has the home of its running flight, else the one it had
-before in this world, else the one in a saved flight that fits it, else the nearest mother ship. The dialog lists
+**Homes.** A miner's home is the registration grid it is docked on: the grid and the connector, remembered by the grid
+id. No tag is needed on it. It flies from there and returns there, however many registration grids there are. A miner that is not docked has the home of its running flight, else the one it had
+before in this world, else the one in a saved flight that fits it, else the nearest registration grid. The dialog lists
 only the miners of one home: the one nearest to you (of the homes that have miners; the distance is from your
 character, or from what you control). If your place cannot be read, all are listed. Miners that are not listed go
 on flying. Dock all, Stop all and the stop-all key act on the miners of all homes. The flight log says
@@ -450,12 +450,11 @@ saved to `Config.xml` in the plugin's data folder (see Logs) when the window clo
 
 ## Setup
 1. Creative test world, single player.
-2. Put `[Base 0001]` (a base on the ground) or `[Mother Alpha]` (a ship that travels) in the grid name, or in the
-   name of one of its blocks. After the word comes one id: a number or one word, unique for each home. Both kinds work
-   the same. The old tags `[Big dady]` and `[I a Mama]` still work. There may be several such ships or bases.
-3. Tag each miner the same way: `[M1]`, `[M2]` ... A tag is used once per mother ship; miners of another mother
-   ship may have it too. Dock the miner on its mother ship with one connector. See Homes.
-4. **Antenna:** put an antenna on the miner and keep it switched on. The mother ship needs one too, and the miner
+2. Tag each miner `[M1]`, `[M2]` ... in its grid name, or in the name of one of its blocks. Dock it on its
+   registration grid (a ship or a base) with one connector. The registration grid needs no tag: the grid and the
+   connector the miner is docked on are its home. A tag is used once per registration grid; miners of another one may
+   have it too. There may be several registration grids. See Homes.
+3. **Antenna:** put an antenna on the miner and keep it switched on. The registration grid needs one too, and the miner
    must stay in range. Without the link the miner can fly out and mine, but on the way back it keeps waiting in
    `Find way home: no signal`. Start does not check this yet. Seen in game on 29 Nov: after an antenna was added to
    the waiting miner, the link was found and the flight went on to the way home.

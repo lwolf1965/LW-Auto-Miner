@@ -186,7 +186,7 @@ internal sealed class FlightContext
     /// <param name="across">The way still to go to the line, in world axes.</param>
     public SideLineUp OntoLine(Func<Vector3> across, Quaternion heading, string label) =>
         new(this, Plan.Nose, across,
-            (axis, direction, distance) => new StraightLeg(Tag, Input, new ObstacleCheck(Session, Grid, new[] { Grid }),
+            (axis, direction, distance) => new StraightLeg(Tag, Input, OwnGridCheck(),
                 axis, direction, MiningScenario.LineUp(distance), rockStandOff: null, inRock: true, heading: heading),
             label);
 
@@ -471,7 +471,17 @@ internal sealed class FlightContext
     /// <summary>The drilling of this flight, from the first time Drill is entered.</summary>
     public DrillRun Drill { get; set; }
 
-    public ObstacleCheck DrillPathCheck() => new(Session, Grid, new[] { Grid });
+    /// <summary>The rays ignore the miner's own grid only: the mother ship and every other grid is an obstacle.</summary>
+    public ObstacleCheck OwnGridCheck() => new(Session, Grid, new[] { Grid });
+
+    public ObstacleCheck DrillPathCheck() => OwnGridCheck();
+
+    /// <summary>
+    /// What the rays see along a move of <paramref name="way"/> (world axes), from the faces that lead on that move: the
+    /// same ones the flight itself looks from.
+    /// </summary>
+    public Sighting LookAlong(Vector3 way) =>
+        OwnGridCheck().Find(PlaceMove.AxisFor(this, way), Vector3.Normalize(way), way.Length());
 
     public RockInPath RockInDrillPath() => new(Grid, Drill.Bodies.Found, DrillPathCheck());
 
@@ -480,6 +490,6 @@ internal sealed class FlightContext
     /// </summary>
     public StraightLeg InRockLeg(Vector3 axis, Vector3 direction, LegProfile profile, bool contactEndsLeg = false,
         Quaternion? heading = null) =>
-        new(Tag, Input, new ObstacleCheck(Session, Grid, new[] { Grid }), axis, direction, profile,
+        new(Tag, Input, OwnGridCheck(), axis, direction, profile,
             rockStandOff: null, inRock: true, heading: heading ?? Drill.Start.Orientation) { ContactEndsLeg = contactEndsLeg };
 }

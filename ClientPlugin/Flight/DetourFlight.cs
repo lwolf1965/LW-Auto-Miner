@@ -54,11 +54,7 @@ internal sealed class DetourFlight
                 StepState flown = leg.Tick(dt, context.MotherSpeed);
                 if (!flown.Arrived || flown.Failure != StopReason.None) return flown;
                 if (ended) return Finish();
-                next++;
-                bool more = next < waypoints.Length;
-                turn = new TurnStep(context.Tag, context.Input, context.Plan.Nose, more ? waypoints[next] : finalAim);
-                part = more ? Part.TurnOut : Part.TurnBack;
-                return StepState.Running;
+                return NextWaypoint();
             case Part.TurnBack:
                 if (ended) return Finish();
                 StepState back = turn.Tick(dt, context.MotherSpeed);
@@ -67,6 +63,16 @@ internal sealed class DetourFlight
             default:
                 return StepState.Done;
         }
+    }
+
+    /// <summary>The turn to the next waypoint, or after the last one the turn back to where the flight was going.</summary>
+    private StepState NextWaypoint()
+    {
+        next++;
+        bool more = next < waypoints.Length;
+        turn = new TurnStep(context.Tag, context.Input, context.Plan.Nose, more ? waypoints[next] : finalAim);
+        part = more ? Part.TurnOut : Part.TurnBack;
+        return StepState.Running;
     }
 
     private StepState Finish()
@@ -82,14 +88,10 @@ internal sealed class DetourFlight
         if (distance < MiningScenario.HomeSkipDistance)
         {
             // Already at the waypoint: the next turn.
-            next++;
-            bool more = next < waypoints.Length;
-            turn = new TurnStep(context.Tag, context.Input, context.Plan.Nose, more ? waypoints[next] : finalAim);
-            part = more ? Part.TurnOut : Part.TurnBack;
-            return StepState.Running;
+            return NextWaypoint();
         }
         leg = new StraightLeg(context.Tag, context.Input,
-            new ObstacleCheck(context.Session, context.Grid, new[] { context.Grid }), context.Plan.Nose,
+            context.OwnGridCheck(), context.Plan.Nose,
             way / distance, MiningScenario.Approach(distance), rockStandOff: null);
         if (!leg.TryBegin()) return StepState.Fail(StopReason.NoThrust);
         part = Part.Fly;

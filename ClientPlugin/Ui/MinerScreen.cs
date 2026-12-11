@@ -56,7 +56,12 @@ internal sealed class MinerScreen : ScreenView
     private static readonly IBrush CardBack = Brush(120, 22, 30, 36);
     private static readonly IBrush CardEdge = Brush(150, 70, 96, 116);
     private static bool open;
-    private static MinerScreen current;
+
+    /// <summary>
+    /// Every list that is alive. The game can detach a list (a menu over it) and the list is then no longer "open", so
+    /// a second press made a second list under the first one; Esc then showed the old one with stale rows (Lone 11 Dec).
+    /// </summary>
+    private static readonly List<MinerScreen> Alive = new();
 
     private readonly StackPanel rowsPanel = new() { Spacing = 6, Margin = new Thickness(ListSide, 6) };
     private readonly Dictionary<string, Row> rows = new();
@@ -67,6 +72,7 @@ internal sealed class MinerScreen : ScreenView
     public static void Open() => Dispatcher.UIThread.Post(() =>
     {
         if (open) return;
+        CloseAll(); // an old list that is detached but not gone is closed first
         try
         {
             SharedUIComponent sharedUi = GameAccess.GetSharedUI();
@@ -86,7 +92,20 @@ internal sealed class MinerScreen : ScreenView
     });
 
     /// <summary>Closes the list if it is open (Esc in a miner's dialog closes both).</summary>
-    public static void CloseOpen() => Dispatcher.UIThread.Post(() => current?.Dispose());
+    public static void CloseOpen() => Dispatcher.UIThread.Post(CloseAll);
+
+    private static void CloseAll()
+    {
+        MinerScreen[] lists = Alive.ToArray();
+        Alive.Clear();
+        if (lists.Length > 1) FlightLog.Info($"Dialog: {lists.Length} lists were alive, all closed");
+        foreach (MinerScreen list in lists)
+        {
+            try { list.Dispose(); }
+            catch (Exception e) { FlightLog.Warn("Dialog: a list could not be closed: " + e.Message); }
+        }
+        open = false;
+    }
 
     public MinerScreen()
     {
@@ -96,7 +115,7 @@ internal sealed class MinerScreen : ScreenView
         {
             if (e.Key != Key.Escape) return;
             e.Handled = true;
-            Dispose();
+            CloseAll();
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
     }
 
@@ -105,7 +124,7 @@ internal sealed class MinerScreen : ScreenView
         base.OnAttachedToVisualTree(e);
         if (DataContext is not MinerScreenViewModel model) return;
         open = true;
-        current = this;
+        if (!Alive.Contains(this)) Alive.Add(this);
         model.Refresh = Refresh;
         model.Closed = () => open = false;
     }
@@ -114,7 +133,6 @@ internal sealed class MinerScreen : ScreenView
     {
         base.OnDetachedFromVisualTree(e);
         open = false;
-        if (current == this) current = null;
     }
 
     private void Refresh()
@@ -166,7 +184,7 @@ internal sealed class MinerScreen : ScreenView
         HorizontalAlignment = HorizontalAlignment.Stretch;
         VerticalAlignment = VerticalAlignment.Stretch;
         Background = Brushes.Transparent;
-        Content = Window(layout);
+        Content = DialogFrame.Window(layout);
     }
 
     private static Grid Header()
@@ -209,7 +227,7 @@ internal sealed class MinerScreen : ScreenView
         stopAll.IsEnabled = false;
         stopAll.Click += (_, _) => FlightControl.RequestStopAll();
         Button close = NewButton(texts.CloseButton, 110);
-        close.Click += (_, _) => Dispose();
+        close.Click += (_, _) => CloseAll();
 
         StackPanel footer = new() { Orientation = Orientation.Horizontal, Spacing = 8,
             HorizontalAlignment = HorizontalAlignment.Right };
@@ -217,23 +235,6 @@ internal sealed class MinerScreen : ScreenView
         footer.Children.Add(stopAll);
         footer.Children.Add(close);
         return footer;
-    }
-
-    /// <summary>The framed window in the middle of the darkened screen.</summary>
-    private static Grid Window(Control content)
-    {
-        Border border = new()
-        {
-            Background = new SolidColorBrush(Color.FromArgb(230, 37, 47, 53)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(160, 66, 77, 99)),
-            BorderThickness = new Thickness(1.5),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Child = content,
-        };
-        Grid root = new() { Background = new SolidColorBrush(Color.FromArgb(0x80, 0, 0, 0)) };
-        root.Children.Add(border);
-        return root;
     }
 
     private static IBrush Brush(byte alpha, byte red, byte green, byte blue) =>

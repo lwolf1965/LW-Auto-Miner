@@ -59,7 +59,7 @@ internal sealed class RouteFlight
             leg = next == 0 && context.Drill != null
                 ? context.InRockLeg(axis, direction, profile, contactEndsLeg: false, heading: heading)
                 : new StraightLeg(context.Tag, context.Input,
-                    new ObstacleCheck(context.Session, context.Grid, new[] { context.Grid }), axis, direction, profile,
+                    context.OwnGridCheck(), axis, direction, profile,
                     rockStandOff: null, heading: heading);
             return leg.TryBegin() ? StepState.Running : StepState.Fail(StopReason.NoThrust);
         }

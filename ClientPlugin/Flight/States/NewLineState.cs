@@ -98,8 +98,7 @@ internal sealed class NewLineState : IFlightState
         trail.Add(sidewaysStart);
         Vector3 way = WorldMath.Offset(sidewaysStart, chosen.Point.Start.Position);
         RockPathReport rock = RockPath.Check(context, Run.Bodies.Found, way);
-        Sighting seen = new ObstacleCheck(context.Session, context.Grid, new[] { context.Grid })
-            .Find(PlaceMove.AxisFor(context, way), Vector3.Normalize(way), way.Length());
+        Sighting seen = context.LookAlong(way);
         string rays = seen.InTheWay is { } hit ? $"'{hit.Name}' at {hit.Distance:0.00} m" : "clear";
         FlightLog.Info($"{context.Tag} PATH to {chosen.Place.Name}, {way.Length():0.00} m: data {rock.Describe()}; " +
                        $"rays {rays}");

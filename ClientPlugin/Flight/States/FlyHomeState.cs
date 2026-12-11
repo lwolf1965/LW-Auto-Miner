@@ -81,7 +81,7 @@ internal sealed class FlyHomeState : IFlightState
         // Too short to fly: the turn on the spot that follows does the turning.
         if (distance < MiningScenario.HomeSkipDistance) return StateOutcome.Completed;
         leg = new TurningLeg(context.Tag, context.Input,
-            new ObstacleCheck(context.Session, context.Grid, new[] { context.Grid }),
+            context.OwnGridCheck(),
             centre, way / distance, docked, MiningScenario.Approach(distance));
         return leg.TryBegin() ? StateOutcome.Running : StateOutcome.Fail(StopReason.NoThrust);
     }

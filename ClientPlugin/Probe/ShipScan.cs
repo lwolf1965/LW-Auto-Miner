@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -103,7 +103,7 @@ internal sealed class ShipScan
         foreach (GridInfo grid in scan.Grids)
         {
             // Only the local player's own grids are miners or homes: a guest's grid is none, whatever its names say.
-            grid.Yours = knownPlayer && AccessCheck.CanUse(grid.Blocks[0].Entity, grid.Grid, me);
+            grid.Yours = knownPlayer && AccessCheck.CanUseAll(grid.Blocks.Select(b => b.Entity), grid.Grid, me);
             if (!grid.Yours)
             {
                 if (knownPlayer && NameTags.FindMiner(grid.Blocks.Select(b => b.Name).Prepend(grid.Name)) != null

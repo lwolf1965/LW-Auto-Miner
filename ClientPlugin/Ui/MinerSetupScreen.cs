@@ -163,17 +163,7 @@ internal sealed class MinerSetupScreen : ScreenView
         layout.Children.Add(settingsBox);
         layout.Children.Add(footer);
 
-        Border border = new()
-        {
-            Background = new SolidColorBrush(Color.FromArgb(230, 37, 47, 53)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(160, 66, 77, 99)),
-            BorderThickness = new Thickness(1.5),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Child = layout,
-        };
-        Grid root = new() { Background = new SolidColorBrush(Color.FromArgb(0x80, 0, 0, 0)) };
-        root.Children.Add(border);
+        Grid root = DialogFrame.Window(layout);
 
         HorizontalAlignment = HorizontalAlignment.Stretch;
         VerticalAlignment = VerticalAlignment.Stretch;

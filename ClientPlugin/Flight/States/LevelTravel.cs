@@ -128,7 +128,7 @@ internal sealed class LevelTravel
     {
         Quaternion toShip = Quaternion.Inverse(ShipAccess.ShipTransform(context.Grid).Orientation);
         leg = new StraightLeg(context.Tag, context.Input,
-            new ObstacleCheck(context.Session, context.Grid, new[] { context.Grid }),
+            context.OwnGridCheck(),
             ShipAxes.MoveAxis(Vector3.Transform(direction, toShip)), direction, MiningScenario.Approach(distance),
             rockStandOff: null);
         return leg.TryBegin() ? StateOutcome.Running : StateOutcome.Fail(StopReason.NoThrust);

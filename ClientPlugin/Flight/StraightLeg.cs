@@ -1,4 +1,5 @@
-using System;
+﻿using System;
+using ClientPlugin.Probe;
 using Keen.Game2.Simulation.WorldObjects.CubeGrids;
 using Keen.VRage.Core;
 using Keen.VRage.Library.Mathematics;
@@ -13,9 +14,9 @@ namespace ClientPlugin.Flight;
 /// </summary>
 internal sealed class StraightLeg
 {
-    private const double LogInterval = 0.1;
-    private const double ObstacleInterval = 0.1;
-    private const double HoldSeconds = 1; // how long the ship must stand still to count as stopped
+    private const double LogInterval = FlightLimits.LegLogInterval;
+    private const double ObstacleInterval = FlightLimits.LegObstacleInterval;
+    private const double HoldSeconds = FlightLimits.LegHoldSeconds;
 
     private readonly string tag;
     private readonly ShipInput input;
@@ -40,8 +41,8 @@ internal sealed class StraightLeg
     private int pushSteps;
     private double standSeconds;
     private double? rockAlong;
-    private double? looseUntil;
-    private bool playerLogged;
+    private readonly LooseWatch loose = new();
+    private readonly MinerWait minerWait = new(); // another miner is in the way: the ship stands until it is gone
 
     public StraightLeg(string tag, ShipInput input, ObstacleCheck obstacles, Vector3 axis, Vector3 direction,
         LegProfile profile, double? rockStandOff, bool inRock = false, Quaternion? heading = null)
@@ -76,7 +77,7 @@ internal sealed class StraightLeg
     public StopReason LimitHit { get; private set; }
 
     private double SpeedCap => GapRules.SpeedCap(profile.SpeedCap, Along, SlowStart?.Distance ?? 0,
-        SlowStart?.SpeedCap ?? profile.SpeedCap, looseUntil, MiningScenario.LoosePassSpeed);
+        SlowStart?.SpeedCap ?? profile.SpeedCap, loose.Until, MiningScenario.LoosePassSpeed);
 
     public double Length => profile.Length;
     public double Along { get; private set; }
@@ -143,6 +144,7 @@ internal sealed class StraightLeg
 
     public StepState Tick(double dt, double motherSpeed)
     {
+        if (minerWait.Waiting) return WaitForMiner(dt);
         seconds += dt;
         Moment now = Measure(motherSpeed);
         FlightSample sample = now.Sample;
@@ -287,7 +289,7 @@ internal sealed class StraightLeg
         double range = FlightMath.BrakingDistance(speed, planned) +
                     (rockStandOff is { } gap ? gap + MiningScenario.RockLookAhead : FlightLimits.ObstacleMargin);
         Sighting seen = obstacles.Find(axis, direction, range);
-        NotePlayerAndLoose(seen);
+        loose.Note(tag, seen, Along, announce: profile.SpeedCap > MiningScenario.LoosePassSpeed);
 
         if (seen.InTheWay is { } hit && !hit.IsRock) return Blocked(hit);
         if (inRock) return StepState.Running;
@@ -308,23 +310,31 @@ internal sealed class StraightLeg
 
     private StepState Blocked(in Obstacle hit)
     {
+        // Another miner in the way (M1 and M5 flew to the same waypoint, 11 Dec): wait, then go on. It does not end the flight.
+        if (minerWait.TryBegin(tag, hit)) return StepState.Running;
         FlightLog.Info($"{tag} obstacle '{hit.Name}' at {hit.Distance:0.0} m, parts: {hit.Parts}");
         return StepState.Fail(StopReason.Obstacle, FlightText.Obstacle(hit.Name));
     }
 
-    private void NotePlayerAndLoose(in Sighting seen)
+    /// <summary>Input off (the dampeners hold the ship) while another miner is ahead; the time does not count for the leg.</summary>
+    private StepState WaitForMiner(double dt)
     {
-        if (seen.Player is { } player && !playerLogged)
+        input.Check();
+        // The heading is held while the ship waits: a stale turn rate would let it turn away over a long wait.
+        turnRate = Attitude.LocalRate(ShipAccess.ShipTransform(grid).Orientation, heading, FlightLimits.HeadingGain,
+            FlightLimits.TurnMaxRate);
+        if (!Write(Vector3.Zero)) return StepState.Fail(StopReason.TurnFailed);
+        switch (minerWait.Tick(tag, dt, () => obstacles.Find(axis, direction, FlightLimits.ObstacleMargin + 5)))
         {
-            playerLogged = true;
-            FlightLog.Info($"{tag} PLAYER seen {player:0.0} m ahead: ignored");
+            case MinerWaitVerdict.GaveUp:
+                return StepState.Fail(StopReason.Obstacle, FlightText.Obstacle(minerWait.Name));
+            case MinerWaitVerdict.Gone:
+                obstacleAge = ObstacleInterval; // look at once, other things in the way still stop the flight
+                Resumed();
+                return StepState.Running;
+            default:
+                return StepState.Running;
         }
-        if (seen.Loose is not { } loose) return;
-        double until = Along + loose + MiningScenario.LoosePassMargin;
-        if (looseUntil is { } known && until <= known) return;
-        if ((looseUntil == null || Along >= looseUntil) && profile.SpeedCap > MiningScenario.LoosePassSpeed)
-            FlightLog.Info($"{tag} LOOSE item {loose:0.0} m ahead: at most {MiningScenario.LoosePassSpeed:0} m/s past it");
-        looseUntil = until;
     }
 
     /// <summary>

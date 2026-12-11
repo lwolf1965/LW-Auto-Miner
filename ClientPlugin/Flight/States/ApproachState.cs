@@ -65,7 +65,7 @@ internal sealed class ApproachState : IFlightState
             FlightLog.Info($"{context.Tag} SAVEPOINT approach: {length:0.0} m to the save point");
         // From here the mother ship counts as an obstacle: only the miner's own grid is ignored.
         leg = new StraightLeg(context.Tag, context.Input,
-            new ObstacleCheck(context.Session, context.Grid, new[] { context.Grid }), context.Plan.Nose,
+            context.OwnGridCheck(), context.Plan.Nose,
             context.Line, MiningScenario.Approach(length),
             context.SavePoint == null ? MiningScenario.RockStandOff : null);
         return leg.TryBegin() ? StateOutcome.Running : StateOutcome.Fail(StopReason.NoThrust);

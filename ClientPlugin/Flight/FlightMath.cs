@@ -28,6 +28,9 @@ internal static class FlightLimits
     public const double HeadingGain = 2;
     public const double MaxMotherSpeed = 0.1;     // m/s
     public const double ObstacleMargin = 5;       // m beyond the braking distance
+    public const double LegLogInterval = 0.1;      // s between the samples of a leg in the log
+    public const double LegObstacleInterval = 0.1; // s between the looks ahead of a leg
+    public const double LegHoldSeconds = 1;        // how long the ship must stand still to count as stopped
 
     // Controller (not part of the agreed limits).
     public const double MaxPlannedAcceleration = 0.25; // m/s2, speeding up and the braking curve; a leg may allow more

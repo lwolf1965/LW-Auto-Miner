@@ -31,9 +31,7 @@ internal static class ViaRoute
         {
             Vector3 way = line.Times(-back);
             RockPathReport rock = RockPath.Check(context, bodies, way, centre);
-            Sighting seen = new ObstacleCheck(context.Session, context.Grid, new[] { context.Grid })
-                .Find(PlaceMove.AxisFor(context, way), Vector3.Normalize(way), back);
-            return rock.Clear && seen.InTheWay == null;
+            return rock.Clear && context.LookAlong(way).InTheWay == null;
         }
 
         bool AcrossClear(double back) =>

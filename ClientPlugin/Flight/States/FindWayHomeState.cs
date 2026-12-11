@@ -30,7 +30,13 @@ internal sealed class FindWayHomeState : IFlightState
     private List<Vector3D> planned; // the corners found so far, the saved ones of the way out first
     private Vector3D[] savedCorners; // the corners of the way out the plan starts with, newest first
     private bool viaExit; // home is inside the mother ship's box: the last move is along the dock line, out of the box
+    private Vector3D[] foundCorners = Array.Empty<Vector3D>(); // the corners of the first move, kept once the whole plan is done
     private bool firstSegment; // the move from here (or the last saved corner) is the one that is round the rock
+    private VoxelBodies bodies; // the asteroid bodies: those of the drill run, or found by rays
+
+    /// <summary>The directions a blocked move backs off in, besides the line out of the rock and away from the goal.</summary>
+    private static readonly Vector3[] BackOffAxes =
+        { new(0, 0, 1), new(0, 1, 0), new(0, -1, 0), new(1, 0, 0), new(-1, 0, 0), new(0, 0, -1) };
 
     public FindWayHomeState(FlightContext context) => this.context = context;
 
@@ -95,8 +101,6 @@ internal sealed class FindWayHomeState : IFlightState
     /// and where a move is blocked it backs off, up to 300 m, and looks for a way round. The saved corners were flown
     /// before, but the mother ship may have moved since (Lone 9 Dec: her bottom faced the miners, the pads on top).
     /// </summary>
-    private VoxelBodies bodies;
-
     private bool StartPlan(Vector3D[] saved, string why)
     {
         // A flight restored away from its place has no drill run: the asteroid bodies are found here, with rays.
@@ -121,10 +125,12 @@ internal sealed class FindWayHomeState : IFlightState
         // where blocked, planned round.
         planned = new List<Vector3D>();
         (savedCorners, firstSegment) = (saved, true);
+        foundCorners = Array.Empty<Vector3D>();
         Vector3D last = saved.Length > 0 ? saved[^1] : shipStart;
         targets = new Queue<Vector3D>(saved);
         int kept = targets.Count;
-        foreach (Vector3D waypoint in MotherDetour.Around(context, last, searchTo, out viaExit)) targets.Enqueue(waypoint);
+        foreach (Vector3D waypoint in MotherDetour.Around(context, last, searchTo, "home", out viaExit))
+            targets.Enqueue(waypoint);
         int waypoints = targets.Count - kept;
         targets.Enqueue(searchTo);
         FlightLog.Info($"{context.Tag} WAYHOME {why}: looking for a way through free space from here over " +
@@ -145,8 +151,7 @@ internal sealed class FindWayHomeState : IFlightState
         List<Vector3> retreats = new();
         if (context.Line.LengthSquared() > 0.5f) retreats.Add(-Vector3.Normalize(context.Line));
         if (toGo.LengthSquared() > 0.5f) retreats.Add(-Vector3.Normalize(toGo));
-        foreach (Vector3 axis in new[] { new Vector3(0, 0, 1), new Vector3(0, 1, 0), new Vector3(0, -1, 0), new Vector3(1, 0, 0), new Vector3(-1, 0, 0), new Vector3(0, 0, -1) })
-            retreats.Add(Vector3.Transform(axis, turn));
+        foreach (Vector3 axis in BackOffAxes) retreats.Add(Vector3.Transform(axis, turn));
         search = FreeWay.Search(from, to, retreats, MiningScenario.FreeWayDistances, FreeLeg(shipStart),
             MiningScenario.FreeWayChecks).GetEnumerator();
     }
@@ -156,11 +161,19 @@ internal sealed class FindWayHomeState : IFlightState
     {
         Vector3 way = WorldMath.Offset(a, b);
         if (way.Length() < MiningScenario.HomeSkipDistance) return true;
+        // The body rays reach 80 m: the bodies along this move are found first, or a long move looks clear because the
+        // data has no rock for it (M5, 11 Dec: a planned 300 m leg met terrain after 89 m).
+        bodies.CastAlong(a, Vector3.Normalize(way), way.Length(), motherGrow.X);
         if (!RockPath.Check(context, bodies.Found, way, a).Clear) return false;
         // The mother ship is no rock: her box, widened by the miner's, is in the way except at the dock itself.
         bool atHome = (b - searchTo).Length() < 0.5;
-        if (!(atHome && viaExit) && // the last move along the dock line is out of the box by design
-            SegmentBox.Hits(a, b, motherCentre, motherTurn, atHome ? motherHalf : motherHalf + motherGrow))
+        Vector3 half = atHome ? motherHalf : motherHalf + motherGrow;
+        // A start already inside the widened box (a miner a few metres off her hull, M1 11 Dec) would fail every move: then
+        // only her own box is in the way, and a start inside that (a recess) leaves the box out of the check.
+        if (!atHome && SegmentBox.Hits(a, a, motherCentre, motherTurn, half)) half = motherHalf;
+        bool startInBox = SegmentBox.Hits(a, a, motherCentre, motherTurn, motherHalf);
+        if (!(atHome && viaExit) && !startInBox && // the last move along the dock line is out of the box by design
+            SegmentBox.Hits(a, b, motherCentre, motherTurn, half))
             return false;
         return (a - start).Length() > 0.5 || IsClear(b);
     };
@@ -179,7 +192,7 @@ internal sealed class FindWayHomeState : IFlightState
             }
             if (search.Current is not { } way) continue;
             bool last = targets.Count == 0;
-            if (firstSegment) KeepWay(way[..^1]);
+            if (firstSegment) foundCorners = way[..^1];
             firstSegment = false;
             planned.AddRange(last ? way[..^1] : way); // home itself is flown after the corners
             if (!last)
@@ -188,6 +201,7 @@ internal sealed class FindWayHomeState : IFlightState
                 continue;
             }
             search = null;
+            KeepWay(foundCorners); // only a plan that is found replaces the way out: a failed one left corners behind (11 Dec)
             context.WayRoute = planned.Count > 0 ? planned.ToArray() : null;
             FlightLog.Info($"{context.Tag} WAYHOME way home planned: {planned.Count} corner(s)");
             return StateOutcome.Completed;
@@ -216,12 +230,10 @@ internal sealed class FindWayHomeState : IFlightState
     private bool IsClear(Vector3D to)
     {
         Vector3 way = WorldMath.Offset(ShipAccess.BoxCentre(context.Grid), to);
-        float length = way.Length();
-        if (length < MiningScenario.HomeSkipDistance) return true;
-        Vector3 direction = way / length;
-        Vector3 local = Vector3.Transform(direction, Quaternion.Inverse(ShipAccess.GridTransform(context.Grid).Orientation));
-        Vector3 face = ShipAxes.NearestAxis(local).Axis;
-        return new ObstacleCheck(context.Session, context.Grid, new[] { context.Grid }).Find(face, direction, length).InTheWay == null;
+        if (way.Length() < MiningScenario.HomeSkipDistance) return true;
+        // Looked at from the faces the flight leads with (a slanted way leads with more than one): the rays of the look
+        // here and of the flight must be the same ones, or a way found clear here stops the flight later.
+        return context.LookAlong(way).InTheWay == null;
     }
 
     private StateOutcome CheckWay()
@@ -237,9 +249,7 @@ internal sealed class FindWayHomeState : IFlightState
             if (climb < MiningScenario.LevelShortest) return StateOutcome.Completed;
             (length, direction) = ((float)climb, LevelTravel.Up(context));
         }
-        Vector3 local = Vector3.Transform(direction, Quaternion.Inverse(ShipAccess.GridTransform(context.Grid).Orientation));
-        Vector3 face = ShipAxes.NearestAxis(local).Axis;
-        Sighting seen = new ObstacleCheck(context.Session, context.Grid, new[] { context.Grid }).Find(face, direction, length);
+        Sighting seen = context.LookAlong(direction * length);
         Vector3D[] saved = Array.Empty<Vector3D>();
         if (seen.InTheWay is { } blockedBy)
         {
